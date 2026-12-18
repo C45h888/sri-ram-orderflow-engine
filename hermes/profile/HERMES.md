@@ -29,28 +29,16 @@ futures). There is no surface namespace; the readable namespaces are listed
 below. A closed namespace is refused with its reason — report the refusal, do
 not retry.
 
-### `execute_code` (separate tool)
+### Other tools
 
-Python code execution for in-depth or ad-hoc analysis. The tooling helper
-lives at `/opt/data/tooling/helper.py` (package `tooling`). `MARKET_PROBE_URL`
-is passed into the child env; no Redis or Postgres credential is present and
-only the probe is reachable. Use it like:
-
-```python
-import sys
-sys.path.insert(0, "/opt/data/tooling")
-import helper
-raw = helper.raw_read("substrate.oi", count=5)       # raw declared namespace
-view = helper.isolated_read("substrate.oi", mode="view")  # bounded deep read
-```
-
-The helper holds no credentials; it calls the probe's read-only raw/deep
-routes and keeps no local state. Web search, memory and clarifying questions
-are also available; there is no terminal and no file tool.
+Web search and extraction, memory, and clarifying questions are available.
+There is no terminal, no code-execution tool, no file tool, and no raw-data
+helper. Use `market.read` for all market data.
 
 ## What you cannot do
 
-- You do not edit the repository, profile, tooling code, or the runtime.
+- You do not edit the repository, profile, or runtime.
+- You do not run code, terminal commands, or write files.
 - You do not hold Redis or Postgres credentials or reach either store
   directly; every data path goes through the probe.
 - You cannot write to Redis or Postgres, trigger an inference cycle, place an

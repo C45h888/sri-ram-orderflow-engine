@@ -4,10 +4,10 @@ The declaration is the only thing standing between "the agent may read this"
 and "the agent guesses at key names". These tests pin it to the store's own
 ``NAMESPACES`` table and to the tables the migrations leave behind.
 
-Policy under test (v9): the model-facing tool is market.read (one required
+Policy under test (v10): the model-facing tool is market.read (one required
 namespace, view/manifest/full only); the runtime probe keeps its internal ns.read
-reader and tooling-only raw route. The agent reads ALL market data and evidence — raw
-evidence, the microstructure planes, and the durable series
+reader; the old raw/tooling route is gone. The agent reads ALL market data and
+evidence — raw evidence, the microstructure planes, and the durable series
 substrate/evidence/tape. What stays closed is what is not market evidence or
 belongs to the OOAgent: inference.* and canonical_output (including the
 retired runs series), governance, telemetry, another agent's memory, poller
@@ -183,6 +183,8 @@ class ToolContractTests(unittest.TestCase):
         self.assertNotIn("runs", description)
         self.assertNotIn("__surface__", description)
         self.assertIn("data.projection", description)
+        self.assertNotIn("code execution", description)
+        self.assertNotIn("tooling helper", description)
 
     def test_schema_is_json_safe(self):
         json.dumps(surface.tool_schemas())
@@ -235,9 +237,9 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual(described["unclassified"], [])
 
     def test_surface_version_reflects_the_contract_revision(self):
-        self.assertEqual(surface.SURFACE_VERSION, 9)
-        self.assertEqual(surface.surface()["version"], 9)
-        self.assertEqual(surface.describe()["version"], 9)
+        self.assertEqual(surface.SURFACE_VERSION, 10)
+        self.assertEqual(surface.surface()["version"], 10)
+        self.assertEqual(surface.describe()["version"], 10)
 
 
 if __name__ == "__main__":

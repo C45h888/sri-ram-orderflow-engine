@@ -43,15 +43,10 @@ the runtime map and namespace list. Read both, then follow this.
    see canonical paths/types/lengths (`length_known: false` when unknown),
    then `path="<path>"` with `offset`/`count` to read that branch exactly.
    `mode="full"` returns raw namespace root only and may still truncate.
-5. **Go deep with the separate code-execution tool.** `execute_code` is a
-   separate tool from `market.read`. For ad-hoc multi-namespace or raw
-   analysis use its tooling helper:
-   `sys.path.insert(0, "/opt/data/tooling"); import helper`.
-   `helper.raw_read(namespace, count=...)` returns raw declared namespace
-   payloads; `helper.isolated_read(...)` returns the bounded deep view. The
-   helper holds no Redis/Postgres credential and keeps no state;
-   `MARKET_PROBE_URL` is passed into the child env. Use code for
-   computation/formatting only — never edit files or the runtime.
+5. **Stay inside `market.read` for deep reads.** `mode="manifest"` and
+   `path` with `offset`/`count` are the only drill-down surface. There is no
+   code-execution tool, no terminal, and no raw-data helper. Read published
+   projections directly; do not substitute a missing value.
 6. **Selected namespaces:**
    - State/flow/liquidity: `substrate.tape` (spot/futures flow, CVD, horizons),
      `substrate.density` (rolled magnet, top density bids, significant levels),
@@ -308,8 +303,8 @@ even then do not contradict them).
   OFI, CVD) / projection (reachability, impact) are separate deliverables —
   do not merge them into one essay unless asked.
 - State inference is mandatory: always answer from the live read. Never
-  extrapolate current values from this skill; if skill and code disagree, the
-  live code/data wins.
+  extrapolate current values from this skill; if this doctrine and the live
+  data disagree, the live data wins.
 - When the operator asks "validate/invalidate this using only the data", give
   the data inventory, bifurcated supporting/opposing evidence, weight of
   evidence, data-based conclusion, and a watch-list — no editorial.
@@ -407,24 +402,12 @@ plain-text monitor contract, not the interactive shell:
   premise against the data and say plainly if it is inverted or partial —
   inheriting the premise as a finding has no value.
 
-## 7. Code execution and web
+## 7. Web and data boundary
 
-- **Code execution (separate `execute_code` tool):** use Python for
-  in-depth or ad-hoc analysis of published evidence. Use the tooling
-  helper at `/opt/data/tooling/helper.py`:
-  `sys.path.insert(0, "/opt/data/tooling"); import helper`.
-  `helper.raw_read(namespace, count=...)` reads raw declared namespaces;
-  `helper.isolated_read(...)` reads a bounded deep view.
-  The helper does not build reports or persist state.
-  Three rules:
-  1. A computed number is your working, never the system's evidence: label
-     it derived and show its inputs.
-  2. Never recompute what a normalisation already publishes. If
-     `analysis.regime` says one thing and your arithmetic suggests another,
-     the normalisation wins and the disagreement is the finding.
-  3. Do not edit files or state. The helper has no Redis/Postgres
-     credentials; it reaches only the probe via `MARKET_PROBE_URL`. Compute
-     once, format from the same numbers, never retype a value.
+- **All market data is read through `market.read`.** This runtime has no
+  code-execution tool, no terminal, and no raw-data helper. Do not claim to
+  run code, read files, or write state. If a value is not published, report
+  it as missing rather than calculating a substitute.
 - **Windows and timestamps:** label every window and normalize timestamps by
   magnitude (seconds vs milliseconds) before subtracting; a negative age or
   an age larger than the session is a unit bug, not a market fact.

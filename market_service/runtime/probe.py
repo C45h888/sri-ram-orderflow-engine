@@ -52,7 +52,6 @@ MAX_OFFSET = 200
 #: Highest absolute entry index reachable in one read: a page may start at
 #: ``MAX_OFFSET`` and contain up to ``MAX_COUNT`` entries.
 MAX_PATH_INDEX = MAX_OFFSET + MAX_COUNT - 1
-RAW_MAX_COUNT = 200
 
 _MAX_STRING = 120
 _HISTORY_MAX_FIELDS = 24
@@ -878,100 +877,6 @@ def surface_envelope() -> dict[str, Any]:
         "surface", surface_payload(), segment="control", mode="compact")
 
 
-async def raw_read(
-    namespace: Any,
-    store: RedisRuntimeStore | None = None,
-    symbol: Any = None,
-    venue: Any = None,
-    count: Any = None,
-    offset: Any = None,
-    substrate: Any = None,
-    *,
-    history_fetch: Any = None,
-) -> dict[str, Any]:
-    """Read-only raw namespace read for the tooling layer (no envelope clamp).
-
-    Same declared surface and closed refusals as ``ns.read``. Intended for
-    the Hermes tooling helper/formatter; never exposed in the model tool
-    schema. No writes, no compute.
-    """
-    name = str(namespace or "").strip()
-    if not name:
-        return {"status": "error", "reason": "`namespace` is required",
-                "namespace": name, "data": {}}
-    sym, ven = _symbol(symbol), _venue(venue)
-    closed_reason = surface.closed_series_reason(name)
-    if closed_reason:
-        return {"status": "refused", "reason": closed_reason,
-                "namespace": name, "source": "postgres-durable",
-                "symbol": sym, "venue": ven, "data": {}}
-
-    if name in surface.POSTGRES_SERIES:
-        try:
-            limit = history.clamp_limit(count if count is not None else 10)
-            skip = history.clamp_offset(offset)
-            fetch = history_fetch or history.fetch
-            rows = await fetch(
-                name, sym, venue=ven, substrate=substrate,
-                limit=limit, offset=skip)
-            return {
-                "status": "ok" if rows else "empty",
-                "reason": None if rows else "the series holds nothing for this identity",
-                "namespace": name, "source": "postgres-durable",
-                "symbol": sym, "venue": ven, "age_ms": None,
-                "rows": read_paths.json_safe(rows), "count": len(rows or []),
-                "offset": skip,
-            }
-        except Exception as exc:  # noqa: BLE001 — surfaced as a finding
-            return {"status": "error", "reason": f"{type(exc).__name__}: {exc}",
-                    "namespace": name, "source": "postgres-durable",
-                    "symbol": sym, "venue": ven, "age_ms": None, "rows": []}
-
-    try:
-        spec = surface.require_readable(name)
-    except surface.SurfaceRefusal as exc:
-        return {"status": "refused", "reason": exc.reason,
-                "namespace": name, "source": "redis-live",
-                "symbol": sym, "venue": ven, "age_ms": None, "data": {}}
-
-    ids = _ids(spec.template, sym, ven)
-    store = store or get_store()
-    try:
-        if spec.kind == "stream":
-            try:
-                requested = max(1, min(int(count), RAW_MAX_COUNT))
-            except (TypeError, ValueError):
-                requested = DEFAULT_COUNT
-            skip = _offset(offset)
-            # Fetch from the start so absolute entry offsets match ns.read,
-            # bounded to the readable stream window.
-            fetch_count = min(skip + requested, MAX_OFFSET + MAX_COUNT)
-            fetched = await store.read(name, ids=ids, count=fetch_count) or []
-            payload = fetched[skip:skip + requested] if isinstance(fetched, list) else []
-            present = bool(payload)
-            return {
-                "status": "ok" if present else "empty",
-                "reason": None if present else "no entries at this offset",
-                "namespace": name, "source": "redis-live",
-                "symbol": sym, "venue": ven, "age_ms": _age_ms(payload),
-                "payload": read_paths.json_safe(payload),
-                "count": len(payload), "offset": skip,
-            }
-        payload = await store.read(name, ids=ids, count=count)
-        present = payload is not None and payload != []
-        return {
-            "status": "ok" if present else "empty",
-            "reason": None if present else "the namespace is declared but holds nothing for this identity",
-            "namespace": name, "source": "redis-live",
-            "symbol": sym, "venue": ven, "age_ms": _age_ms(payload),
-            "payload": read_paths.json_safe(payload) if present else None,
-        }
-    except Exception as exc:  # noqa: BLE001 — surfaced as a finding
-        return {"status": "error", "reason": f"{type(exc).__name__}: {exc}",
-                "namespace": name, "source": "redis-live",
-                "symbol": sym, "venue": ven, "age_ms": None}
-
-
 async def _read_postgres_series(
     fetch: Any, count_fn: Any, name: str, sym: str, ven: str, substrate: Any,
     *, limit: int, off: int, requested_mode: str,
@@ -1608,7 +1513,6 @@ __all__ = [
     "get_store",
     "open_store",
     "project",
-    "raw_read",
     "read_tool",
     "scalars",
     "surface_envelope",

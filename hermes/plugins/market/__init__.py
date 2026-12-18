@@ -4,8 +4,7 @@
 in Hermes. Every mode reads ONE namespace through the probe's deepened
 ``/tool/ns.read`` reader: ``view`` (bounded scalar view), ``manifest``
 (canonical child paths) or ``full`` (raw namespace root). ``namespace`` is
-required in every mode. Code execution is a separate toolset/tool and reaches
-the same door through the shipped tooling helper.
+required in every mode.
 
 Stdlib-only: runs inside Hermes' Python venv; holds no Redis or Postgres
 credentials and reaches only ``MARKET_PROBE_URL``.

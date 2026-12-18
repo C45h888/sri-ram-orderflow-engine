@@ -1,9 +1,10 @@
 # Hermes Interpretation Runtime — Integration Design
 
-> Current shell contract (surface v9): `market.read` requires a namespace
+> Current shell contract (surface v10): `market.read` requires a namespace
 > and supports only `view`, `manifest`, `full`. The shell-side formatter,
-> local state writers and cleanup daemon from §20 are retired; that section
-> is historical. The agent reads worker projections and interprets them.
+> local state writers and cleanup daemon, the raw probe route, the Python
+> helper/tooling package, and `execute_code` are retired; §20 is historical.
+> The agent reads worker projections through `market.read` and interprets them.
 > See `docs/GOLD_DECOMPOSITION_SPEC.md` §14 for the deletion scope and
 > verification; no live deployment/parity is asserted by the source cleanup.
 
@@ -1028,6 +1029,9 @@ CLI-mount suites.
 
 ## 20. Revision — Hermes market.read system, gold skeleton, code-exec helper (2026-12-16)
 
+> **Historical.** The raw route, tooling helper and `execute_code` described
+> in this section were removed in §21.
+
 The model-facing `ns.read` tool is removed from the Hermes runtime and replaced
 with `market.read` (exposed `market_read`); the probe keeps its internal
 `/tool/ns.read` deep reader. `__surface__` is removed from the whole system
@@ -1085,3 +1089,24 @@ HTTP declaration.
   `helper.market_state()` and `helper.build_report_from()` work inside the
   tooling env; cleanup worker running in Hermes and logged its boot prune;
   Hermes child env scrub passes `MARKET_PROBE_URL` and strips provider keys.
+
+---
+
+## 21. Revision — raw probe route, helper tooling and code execution pruned (2026-12-18)
+
+`market.read` is now the only model-facing market data path.
+
+- Removed `POST /raw/ns.read`, `probe.raw_read`, the raw HTTP byte-limit
+  configuration, and the tooling-only raw client.
+- Removed `hermes/tooling/` (`helper.py`, `probe_client.py`, `market_read.py`)
+  from the image and profile volume. `render.py` deletes the retired
+  runtime-owned `/opt/data/tooling` directory on boot while preserving
+  workspace state.
+- Removed `execute_code`/`code_execution` from the Hermes platform toolsets
+  and removed `terminal.env_passthrough`; no code execution or terminal is
+  configured.
+- Updated `HERMES.md`, `SOUL.md`, `market-doctrine`, the plugin description
+  and generated `schemas.json`. `SURFACE_VERSION` is now 10.
+
+The model reads published projections and drills with `mode="manifest"` and
+`path`; deeper read-tool work is deferred to the next pass.

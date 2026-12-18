@@ -3,7 +3,7 @@ version: 1.0.0
 description: >
   The runtime shell's market read tool (market.read): isolated namespace
   reads of published runtime projections through the probe's deepened
-  namespace reader. Code execution is a separate tool.
+  namespace reader.
   Contracts are generated from market_service.runtime.surface -> schemas.json.
   This plugin holds no Redis or Postgres credential and reaches only the
   market probe.

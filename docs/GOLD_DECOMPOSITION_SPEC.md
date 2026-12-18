@@ -325,18 +325,16 @@ and automatic creation of the workspace state directory.
 
 `market.read` now requires `namespace`, defaults to `view`, and accepts only
 `view`, `manifest` or `full`. Report mode is rejected before transport. The
-surface contract is version 9; the generated plugin schema matches it.
+surface contract was version 9 at this step; the subsequent prune is version 10.
 SOUL, HERMES, doctrine and plugin descriptions now direct the agent to
 published namespaces rather than a shell-generated report.
 
-The read-only helper and probe client remain shipped: `raw_read` and
-`isolated_read` still use the existing probe routes. No worker logic or Redis
-projection was deleted as part of this cleanup.
+The read-only helper, probe client, `raw_read`, `isolated_read`, the raw
+probe route and `execute_code` are now retired. No worker logic or Redis
+projection was deleted.
 
-Persistent-volume upgrade: render removes only the four retired module names
-and their compiled counterparts from the installed tooling directory. It
-preserves unrelated operator files and historical workspace state; no broad
-state-directory deletion is performed.
+Persistent-volume upgrade: render removes the retired runtime-owned
+`/opt/data/tooling` directory and preserves workspace state.
 
 Verification: full pytest returned 1949 passed, 1 failed, 93 subtests passed.
 The sole failure remains `Kill9ResumeTests.test_restart_converges_to_same_output`
@@ -347,4 +345,3 @@ local stand-in and render an existing home twice to verify idempotent removal.
 
 No Docker rebuild/restart or live-market parity check was performed in this
 pass. Source completion is not a claim that the running container was updated.
-

@@ -172,14 +172,10 @@ behaviour behind a plausible-looking tool name.
 **Action**: rewrite the dispatcher to read replay events into ≥3 blocks (or delete the tool from `TOOL_NAMES`,
 `TOOL_PHASE`, `CAPABILITIES` and the KB prompt that advertises it).
 
-### C6. Two independent HTTP clients inside Hermes (scope-F scout; parent re-verified)
-`hermes/tooling/probe_client.py:46-49` (`call_ns_read` → `POST /tool/ns.read`) and
-`hermes/plugins/market/__init__.py:67-88` (`call_probe` → `POST /tool/{tool}`) each implement the same stdlib
-`urllib` POST + error-envelope handling. Both are **live and contemporaneous** (both post-date `a8e96ad`), so this
-is a straight duplicate, not a retired pair: `probe_client` serves `execute_code`'s `helper.py`
-(wired via `config.yaml.tmpl` `env_passthrough: MARKET_PROBE_URL`), the plugin serves the declared `market.read`
-tool. **Action**: plugin imports `probe_client.call_ns_read` (reuse the `sys.path` shim `helper.py:24-26` already
-uses). **~40 LOC**, risk low.
+### C6. Two independent HTTP clients inside Hermes (resolved — pruned 2026-12-18)
+`hermes/tooling/probe_client.py` and the duplicate `urllib` client were removed together
+with the raw probe route and `execute_code`. `hermes/plugins/market/__init__.py` now owns
+the only Hermes HTTP client, targeting `/tool/ns.read`.
 
 ### C7. Doc/code drift: ARCHITECTURE.md body cites deleted code (scope-F; parent re-verified)
 `ARCHITECTURE.md:3-9` carries a HISTORICAL banner, but the body (~lines 133-200) still reads present-tense
@@ -189,7 +185,7 @@ uses). **~40 LOC**, risk low.
 **Action**: do that rewrite. Risk low, doc-only.
 
 ### C4. Three read surfaces for one dataset
-1. `hermes/plugins/market/__init__.py` + `hermes/tooling/market_read.py` (model-facing `market.read`)
+1. `hermes/plugins/market/__init__.py` (model-facing `market.read`; `hermes/tooling/` is retired)
 2. `market_service/runtime/read_paths.py` + `probe.py` + `surface.py` (probe reads)
 3. `market_service/interaction_plane/reads.py` (CLI segment reads, "moved verbatim out of harness.py")
 and a fourth lens: `substrate_worker/tools.py` / `analysis_worker/tools.py` `read_state`.
@@ -319,7 +315,7 @@ structural win is (~1.5k LOC) but they need runtime verification because they ch
 `substrate_worker/*_worker.py` | "imported only by `__init__`" | they are **registry-driven**: `WORKER_REGISTRY` (`substrate_worker/__init__.py:41`) + `ANALYSIS_WORKER_REGISTRY` (`analysis_worker/__init__.py:36`) instantiate by name |
 `commands/nooa_cli_ext.py` 27 "NOWHERE" symbols | no Python identifier references | click commands registered by decorator (`@store_group.command("namespaces")` etc.), invoked from the CLI string |
 `docker-redis/*.py` | import-unreachable | invoked by `docker-redis/redis-entrypoint.sh:74,79` inside the redis container |
-`hermes/tooling/*` | small, no importers | loaded through `hermes/plugins/market/plugin.yaml` + `hermes/profile/config.yaml.tmpl` (`plugins.enabled: [market]`) |
+`hermes/tooling/*` | removed | retired with the raw route and code-execution helper; not part of the runtime |
 `alembic/versions/*.py` (25 files) | import-unreachable | alembic discovers by file scan — these are live migrations |
 `engine/__init__.py` `_extract_json_object` etc. compat shims | look like leftovers | kept deliberately for test-pinned import paths; deleting them breaks `tests/test_engine.py` only — a judgement call, not free debt |
 
@@ -327,8 +323,8 @@ structural win is (~1.5k LOC) but they need runtime verification because they ch
 
 ## 10. Open questions that need a runtime check (not decidable statically)
 
-1. Is the **hermes `market.read` report parity** still transitional? `docs/RUNTIME_CONFORMITY.md` says the report
-   "still fetches inputs through `POST /raw/ns.read`" — confirm the current path before merging read surfaces.
+1. ~~Is the **hermes `market.read` report parity** still transitional?~~ Resolved: the report/raw path and
+   `execute_code` helper are removed; `market.read` is the only model data path.
 2. Which `substrate.*` namespaces actually carry data at runtime? `read_surface_inventory` enumerates
    `WORKER_REGISTRY` and reports `present: false` for anything never written — worth one `compose up` + probe call
    to confirm the 14 substrate workers are all producing.

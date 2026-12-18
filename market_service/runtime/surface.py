@@ -35,7 +35,7 @@ from typing import Any
 
 from market_service.runtime.redis_store import NAMESPACES, Namespace
 
-SURFACE_VERSION = 9
+SURFACE_VERSION = 10
 
 #: Not market data — the operational/foreign planes. Everything else in
 #: ``NAMESPACES`` is readable.
@@ -295,9 +295,9 @@ def tool_schemas() -> list[dict[str, Any]]:
                 "strings truncated (`omitted`, `withheld_arrays`, "
                 "`truncated_values`); `data.slice` carries `has_more`, "
                 "`next_offset`, `capped`. Closed namespaces are refused with "
-                "the reason — report the refusal, do not retry. For ad-hoc "
-                "deep work use the separate code execution tool and its "
-                "tooling helper."
+                "the reason — report the refusal, do not retry. Use "
+                "`mode=\"manifest\"` and `path` to drill into a bounded view; "
+                "there is no separate raw-data tool."
             ),
             "parameters": {
                 "type": "object",

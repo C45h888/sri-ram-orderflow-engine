@@ -141,58 +141,8 @@ class RedisReadTests(unittest.TestCase):
         self.assertIn("redis down", envelope["reason"])
 
 
-class RawReadTests(unittest.TestCase):
-    """Tooling-only raw read route (read-only, surface enforced, no clamp)."""
-
-    def test_raw_read_returns_unjournaled_payload(self):
-        payload = {"symbol": "SOLUSDT", "big": list(range(100))}
-        result = run(probe.raw_read(
-            "substrate.tape", symbol="solusdt", store=FakeStore({
-                "substrate.tape": payload,
-            })))
-        self.assertEqual(result["status"], "ok")
-        self.assertEqual(result["payload"], payload)
-        self.assertEqual(result["source"], "redis-live")
-        self.assertNotIn("projection", result)
-
-    def test_raw_read_stream_returns_requested_count(self):
-        stream = [{"i": i} for i in range(50)]
-        result = run(probe.raw_read(
-            "micro.ofi", symbol="SOLUSDT", count=12,
-            store=FakeStore({"micro.ofi": stream})))
-        self.assertEqual(result["status"], "ok")
-        self.assertEqual(len(result["payload"]), 12)
-        self.assertEqual(result["payload"][0]["i"], 0)
-
-    def test_raw_read_refuses_closed_redis_and_closed_series(self):
-        for namespace, needle in (
-            ("inference.latest", "OOAgent"),
-            ("governance.latest", "Governance"),
-            ("runs", "inference cycle"),
-            ("canonical_output", "inference cycle"),
-        ):
-            result = run(probe.raw_read(
-                namespace, symbol="SOLUSDT", store=FakeStore()))
-            self.assertEqual(result["status"], "refused", namespace)
-            self.assertIn(needle, result["reason"])
-
-    def test_raw_read_postgres_series_uses_history_fetch(self):
-        rows = [{"id": 1, "payload": {"x": 2}}]
-
-        async def fake(*_a, **_k):
-            return rows
-
-        result = run(probe.raw_read(
-            "substrate", symbol="SOLUSDT", substrate="tape",
-            count=3, history_fetch=fake))
-        self.assertEqual(result["status"], "ok")
-        self.assertEqual(result["rows"], rows)
-        self.assertEqual(result["source"], "postgres-durable")
-
+class SurfaceReadTests(unittest.TestCase):
     def test_surface_namespace_is_gone(self):
-        result = run(probe.raw_read("__surface__", store=FakeStore()))
-        self.assertEqual(result["status"], "refused")
-        self.assertIn("no such namespace", result["reason"])
         envelope = run(probe.dispatch(
             "ns.read", {"namespace": "__surface__"}, store=FakeStore()))
         self.assertEqual(envelope["status"], "refused")

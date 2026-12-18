@@ -80,12 +80,16 @@ class ShippedProfileTests(unittest.TestCase):
 
     def test_the_tool_list_is_the_boundary(self):
         config = yaml.safe_load((self.home / "config.yaml").read_text())
+        self.assertEqual(config["platform_toolsets"]["cli"],
+                         ["market", "web", "memory"])
+        self.assertEqual(config["platform_toolsets"]["telegram"],
+                         ["market", "web", "memory", "clarify"])
         for surface in ("cli", "telegram"):
             toolsets = config["platform_toolsets"][surface]
             self.assertIn("market", toolsets)
-            self.assertIn("code_execution", toolsets)
             # No shell, no repository write access, no browser.
-            for forbidden in ("terminal", "file", "browser", "delegation"):
+            for forbidden in ("code_execution", "terminal", "file",
+                              "browser", "delegation"):
                 self.assertNotIn(forbidden, toolsets)
 
     def test_the_plugin_is_enabled_and_installed(self):
@@ -107,10 +111,15 @@ class ShippedProfileTests(unittest.TestCase):
         self.assertTrue((self.home / "workspace").is_dir())
 
     def test_runtime_map_and_doctrine_are_installed(self):
-        runtime_map = (self.home / "workspace" / "HERMES.md").read_text()
+        runtime_map = " ".join(
+            (self.home / "workspace" / "HERMES.md").read_text().split())
         self.assertIn("`market.read`", runtime_map)
-        self.assertIn("helper.py", runtime_map)
-        self.assertIn("no terminal and no file tool", runtime_map)
+        self.assertIn("no terminal", runtime_map)
+        self.assertIn("no code-execution tool", runtime_map)
+        self.assertIn("no raw-data helper", runtime_map)
+        self.assertNotIn("execute_code", runtime_map)
+        self.assertNotIn("helper.py", runtime_map)
+        self.assertNotIn("raw_read", runtime_map)
         self.assertNotIn("__surface__", runtime_map)
 
         doctrine = self.home / "skills" / "market-doctrine" / "SKILL.md"
@@ -142,7 +151,8 @@ class ShippedProfileTests(unittest.TestCase):
         self.assertIn("data.projection", soul)
         self.assertIn("`__envelope__`", soul)
         self.assertIn("`namespace` is required", soul)
-        self.assertIn("execute_code", soul)
+        self.assertIn("There is no code-execution", soul)
+        self.assertNotIn("execute_code", soul)
         self.assertNotIn("__surface__", soul)
 
     def test_doctrine_explains_bounded_views_and_closed_inference(self):
@@ -162,8 +172,8 @@ class ShippedProfileTests(unittest.TestCase):
         self.assertIn("withheld_arrays", runtime_map)
         self.assertIn("canonical path", runtime_map)
         self.assertIn("market.read", text)
-        self.assertIn("helper.raw_read", text)
-        self.assertIn("helper.isolated_read", text)
+        self.assertNotIn("helper.raw_read", text)
+        self.assertNotIn("helper.isolated_read", text)
         soul = (self.home / "SOUL.md").read_text()
         self.assertIn("withheld_arrays", soul)
         self.assertIn("data.slice.has_more", soul)
@@ -179,7 +189,7 @@ class ShippedProfileTests(unittest.TestCase):
         for needle in ("substrate.tape", "analysis.regime", "micro.ofi",
                        "derivatives.stream", "substrate=<worker>",
                        "data.projection", "mode=\"manifest\"",
-                       "helper.py", 'mode="full"'):
+                       'mode="full"'):
             self.assertIn(needle, runtime_map)
 
     def test_doctrine_compiles_regulation_analysis_and_chat_contract(self):
@@ -199,8 +209,6 @@ class ShippedProfileTests(unittest.TestCase):
             "built from the projections you pulled",
             "meta-signature",
             "market.read",
-            "execute_code",
-            "helper.py",
             "Data-only",
             "No entry, no target, no stop",
             "no execution means no position",
@@ -210,6 +218,10 @@ class ShippedProfileTests(unittest.TestCase):
         self.assertLess(len(text), 100_000)
         for forbidden in ("mcp__redis__", "docker exec", "sol_floor_history",
                           "hermes send", "cronjob_manage", "redis_get"):
+            self.assertNotIn(forbidden, text)
+        for forbidden in ("execute_code", "code_execution", "raw_read",
+                          "helper.py", "helper.raw_read",
+                          "helper.isolated_read", "/opt/data/tooling"):
             self.assertNotIn(forbidden, text)
         for dead in ("__surface__", "ns.read"):
             self.assertNotIn(dead, text)
@@ -231,28 +243,34 @@ class ShippedProfileTests(unittest.TestCase):
                                  "data.report", "helper.market_state",
                                  "helper.build_report", "gold_format.py",
                                  "market_state.py", "state_store.py",
-                                 "state_cleanup.py"):
+                                 "state_cleanup.py", "execute_code",
+                                 "helper.py", "helper.raw_read",
+                                 "helper.isolated_read",
+                                 "/opt/data/tooling"):
                     self.assertNotIn(obsolete, text, str(path))
 
-    def test_only_stateless_read_tooling_is_installed(self):
+    def test_no_tooling_or_code_execution_is_installed(self):
         config = yaml.safe_load((self.home / "config.yaml").read_text())
-        self.assertEqual(
-            config["terminal"]["env_passthrough"], ["MARKET_PROBE_URL"])
-        tooling = self.home / "tooling"
-        self.assertEqual(
-            {path.relative_to(tooling).as_posix() for path in tooling.rglob("*")
-             if path.is_file()},
-            {"__init__.py", "helper.py", "market_read.py", "probe_client.py"})
+        self.assertNotIn("terminal", config)
         self.assertFalse((self.home / "workspace" / "state").exists())
         script = (_REPO / "hermes" / "entrypoint.sh").read_text()
         self.assertNotIn("state_cleanup", script)
         self.assertNotIn("--daemon", script)
         dockerfile = (_REPO / "hermes" / "Dockerfile").read_text()
-        self.assertIn("COPY tooling/ /opt/market/tooling/", dockerfile)
+        self.assertNotIn("COPY tooling/", dockerfile)
+        self.assertFalse((self.home / "tooling").exists())
 
     def test_rerender_does_not_create_workspace_state(self):
         _render_into(Path(self._tmp))
         self.assertFalse((self.home / "workspace" / "state").exists())
+
+    def test_rerender_removes_retired_tooling_from_volume(self):
+        tooling = self.home / "tooling"
+        (tooling / "__pycache__").mkdir(parents=True)
+        (tooling / "helper.py").write_text("# retired runtime-owned helper\n")
+        (tooling / "operator_note.py").write_text("# retired runtime-owned file\n")
+        _render_into(Path(self._tmp))
+        self.assertFalse(tooling.exists())
 
 
 class PlaceholderTests(unittest.TestCase):

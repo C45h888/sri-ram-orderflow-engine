@@ -246,7 +246,6 @@ services:
       READER_DATABASE_URL: postgresql://interpret_ro:${PG_READER_PASSWORD:?Set PG_READER_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-marketflow}
       PROBE_PORT: ${PROBE_PORT:-8050}
       PROBE_BIND_HOST: calculation-probe
-      PROBE_RAW_MAX_RESPONSE_BYTES: ${PROBE_RAW_MAX_RESPONSE_BYTES:-4194304}
     networks:
       default:
         aliases: [calculation-control]

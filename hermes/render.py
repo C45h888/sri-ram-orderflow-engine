@@ -17,7 +17,7 @@ What it renders:
                                                            stops there without
                                                            a .git)
   skills/**         -> $HERMES_HOME/skills/**              (doctrine skill)
-  tooling/**        -> $HERMES_HOME/tooling/**              (read-only probe client/helper)
+  plugins/**        -> $HERMES_HOME/plugins/**              (the market read plugin)
 
 Placeholders use ``${NAME}`` (required — rendering fails loudly if unset) and
 ``${NAME:-default}`` (optional). ``os.path.expandvars`` is deliberately not
@@ -132,23 +132,16 @@ def main() -> int:
     if skills.is_dir():
         _copy_tree(skills, home / "skills")
 
-    tooling = profile.parent / "tooling"
-    if tooling.is_dir():
-        # HERMES_HOME persists across image rebuilds. Copying cannot remove
-        # retired modules, including legacy sibling .pyc files importable
-        # without a source file. Remove only these known retired modules;
-        # never sweep the workspace or the operator's historical state.
-        installed = home / "tooling"
-        for module in ("gold_format", "market_state", "state_store", "state_cleanup"):
-            for suffix in (".py", ".pyc", ".pyo"):
-                (installed / f"{module}{suffix}").unlink(missing_ok=True)
-            cache = installed / "__pycache__"
-            if cache.is_dir():
-                for compiled in cache.glob(f"{module}.*.py[co]"):
-                    compiled.unlink()
-        _copy_tree(tooling, installed)
-    else:
-        print(f"render: WARNING no tooling tree at {tooling}", flush=True)
+    # HERMES_HOME persists across image rebuilds. The retired code-execution
+    # tooling must not remain importable from the volume, so remove only that
+    # runtime-owned directory; never sweep the workspace or operator state.
+    stale_tooling = home / "tooling"
+    if stale_tooling.exists() or stale_tooling.is_symlink():
+        if stale_tooling.is_dir() and not stale_tooling.is_symlink():
+            shutil.rmtree(stale_tooling)
+        else:
+            stale_tooling.unlink()
+        print(f"render: removed retired tooling at {stale_tooling}", flush=True)
 
     plugins = _plugins()
     if plugins.is_dir():

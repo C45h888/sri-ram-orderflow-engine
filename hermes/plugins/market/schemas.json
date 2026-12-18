@@ -1,10 +1,10 @@
 {
-  "surface_version": 9,
+  "surface_version": 10,
   "tools": [
     {
       "name": "market.read",
       "exposed": "market_read",
-      "description": "Read the SOLUSDT runtime market data through one isolated namespace. Pass `namespace` with `mode=\"view\"` (bounded scalar view), `mode=\"manifest\"` (canonical child paths; `length_known` is false when a paged total is unknown), or `mode=\"full\"` (raw namespace root). The reader supports `path`, `offset`, `count`, `substrate` (for namespace=substrate), `symbol` and `venue`. `null` means not provided \u2014 never zero. `data.projection.complete` is false when fields were omitted, arrays withheld, or long strings truncated (`omitted`, `withheld_arrays`, `truncated_values`); `data.slice` carries `has_more`, `next_offset`, `capped`. Closed namespaces are refused with the reason \u2014 report the refusal, do not retry. For ad-hoc deep work use the separate code execution tool and its tooling helper.",
+      "description": "Read the SOLUSDT runtime market data through one isolated namespace. Pass `namespace` with `mode=\"view\"` (bounded scalar view), `mode=\"manifest\"` (canonical child paths; `length_known` is false when a paged total is unknown), or `mode=\"full\"` (raw namespace root). The reader supports `path`, `offset`, `count`, `substrate` (for namespace=substrate), `symbol` and `venue`. `null` means not provided \u2014 never zero. `data.projection.complete` is false when fields were omitted, arrays withheld, or long strings truncated (`omitted`, `withheld_arrays`, `truncated_values`); `data.slice` carries `has_more`, `next_offset`, `capped`. Closed namespaces are refused with the reason \u2014 report the refusal, do not retry. Use `mode=\"manifest\"` and `path` to drill into a bounded view; there is no separate raw-data tool.",
       "parameters": {
         "type": "object",
         "properties": {

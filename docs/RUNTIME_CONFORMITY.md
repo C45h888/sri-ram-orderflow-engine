@@ -36,15 +36,13 @@ The operator interaction shell. Reads published evidence, explains it.
 Never infers canonically.
 
 - Identity: `hermes/profile/SOUL.md` + doctrine skill
-  `hermes/profile/skills/market-doctrine/SKILL.md`. (Per operator request,
-  `hermes/profile/HERMES.md` is frozen for now and is NOT part of this pass.)
+  `hermes/profile/skills/market-doctrine/SKILL.md` + runtime map
+  `hermes/profile/HERMES.md`.
 - Model entry: `market.read` (registered as `market_read`) in
   `hermes/plugins/market/`. Isolated reads go through the probe's bounded
-  `POST /tool/ns.read` route. Until gold parity and shell removal, the report
-  still fetches inputs through `POST /raw/ns.read` and writes shell-local
-  snapshot/floor state. `execute_code` is a separate tool; its helper uses
-  the same probe, including the transitional raw URL. The raw wire limit is
-  not a model-output budget. See `GOLD_DECOMPOSITION_SPEC.md` for retirement.
+  `POST /tool/ns.read` route. The raw probe route, Python helper/tooling
+  package, and `execute_code` have been removed from the runtime. `market_read`
+  is the only model data path.
 - Probe: pure read surface, no writes, calculations, or cycle trigger. It
   uses `PROBE_REDIS_URL` (`interpret`) and `READER_DATABASE_URL`
   (`interpret_ro`), with no fallback to `REDIS_URL` / `DATABASE_URL`.
@@ -77,11 +75,9 @@ Never infers canonically.
   depth capture as one container (`market_service/ingest.py`); the reader
   role converges inside the `db-init` one-shot
   (`market_service/commands/reader_role.py` executing `db/reader_role.sql`).
-- May do: `market_read`, `web_search/extract`, `execute_code` over what it read
-  (ratios/deltas, labelled derived), own notes, clarifying questions.
+- May do: `market_read`, `web_search/extract`, own notes, clarifying questions.
 - Never does: trigger an inference cycle, write to Redis/Postgres, or read OO
-  conclusions (`inference.*` / `canonical_output`). The transitional report
-  is not an inference artifact.
+  conclusions (`inference.*` / `canonical_output`), or run arbitrary code.
 
 ### Deferred C — CodeAct NOOA (explicitly NOT active)
 

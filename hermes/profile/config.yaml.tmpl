@@ -35,22 +35,15 @@ skills:
 plugins:
   # Plugins are opt-in: discovery finds the directory, this list loads it.
   # `market` registers market.read: isolated namespace
-  # reads. Code execution is the separate `code_execution` toolset/tool.
+  # reads.
   enabled: [market]
 
-terminal:
-  # Only this non-secret internal probe URL is passed to execute_code's
-  # scrubbed child env so the tooling helper can reach the probe. No
-  # credentials and no terminal toolset.
-  env_passthrough:
-    - MARKET_PROBE_URL
-
 platform_toolsets:
-  # The agent's whole capability set: the read surface, the web, its own
-  # notes, and code execution so it can analyse what it reads. No terminal
-  # and no file tools — it does not edit the repository.
-  cli: [market, web, memory, code_execution]
-  telegram: [market, web, memory, clarify, code_execution]
+  # The agent's whole capability set: the read surface, the web, and its own
+  # notes. No terminal, no code execution, and no file tools — it does not
+  # edit the repository.
+  cli: [market, web, memory]
+  telegram: [market, web, memory, clarify]
 
 tool_output:
   max_bytes: 50000

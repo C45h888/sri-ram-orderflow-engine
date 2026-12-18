@@ -1,7 +1,7 @@
 # Hermes runtime shell — the interpretation instance for this runtime.
 #
 # Composition, not a fork: the base is the published upstream image and our
-# layer adds a profile, a render step, and (later) the market plugin. Build
+# layer adds a profile, a render step, and the market plugin. Build
 # context is ./hermes, so the repo root — and its live .env — never enters
 # the builder.
 #
@@ -17,7 +17,6 @@ LABEL crypto-ai-anal.component="hermes-runtime-shell" \
 # /opt/data (the profile volume) are upstream's.
 COPY profile/ /opt/market/profile/
 COPY plugins/ /opt/market/plugins/
-COPY tooling/ /opt/market/tooling/
 COPY render.py /opt/market/render.py
 COPY entrypoint.sh /opt/market/entrypoint.sh
 RUN chmod 0755 /opt/market/entrypoint.sh /opt/market/render.py
