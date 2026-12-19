@@ -1,0 +1,5 @@
+name: compute
+version: 1.0.0
+description: Bounded Python calculations over explicit inputs in the isolated Hermes compute service.
+author: crypto-ai-anal
+kind: standalone

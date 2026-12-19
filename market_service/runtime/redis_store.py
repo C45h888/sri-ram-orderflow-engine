@@ -754,6 +754,45 @@ class RedisRuntimeStore:
                 out.append(value)
         return out
 
+    async def read_stream_entries(
+        self, namespace: str, *, ids: dict[str, Any], count: int | None = None,
+        newest_first: bool = True, cursor: str | None = None,
+    ) -> list[tuple[str, dict[str, Any]]]:
+        """Decode stream entries with their Redis entry ids.
+
+        ``cursor`` is an exclusive entry id returned by a previous page. The
+        caller owns ordering and page-size policy; this method only applies
+        the Redis range bounds and decodes valid dict payloads.
+        """
+        self.ns(namespace)
+        key = self.key(namespace, **ids)
+        if newest_first:
+            upper = f"({cursor}" if cursor else "+"
+            rows = await self.redis.xrevrange(
+                key, max=upper, min="-", count=count)
+        else:
+            lower = f"({cursor}" if cursor else "-"
+            rows = await self.redis.xrange(
+                key, min=lower, max="+", count=count)
+        out: list[tuple[str, dict[str, Any]]] = []
+        for entry_id, fields in rows or []:
+            raw = (fields or {}).get("payload")
+            if isinstance(raw, bytes):
+                raw = raw.decode("utf-8", errors="replace")
+            if not isinstance(raw, str):
+                continue
+            try:
+                value = json.loads(raw)
+            except (ValueError, json.JSONDecodeError):
+                continue
+            if isinstance(value, dict):
+                entry_text = (
+                    entry_id.decode("utf-8", errors="replace")
+                    if isinstance(entry_id, bytes) else str(entry_id)
+                )
+                out.append((entry_text, value))
+        return out
+
     async def read_stream_length(
         self, namespace: str, *, ids: dict[str, Any],
     ) -> int:

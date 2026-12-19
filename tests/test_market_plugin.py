@@ -82,7 +82,7 @@ class SchemaFileTests(unittest.TestCase):
         self.assertNotIn("runs", tool["description"])
         self.assertEqual(tool["parameters"]["required"], ["namespace"])
         self.assertEqual(tool["parameters"]["properties"]["mode"]["enum"],
-                         ["view", "manifest", "full"])
+                         ["view", "manifest", "full", "describe"])
         self.assertNotIn("gold", tool["description"].lower())
         self.assertNotIn("data.report", tool["description"])
 
@@ -263,7 +263,7 @@ class HandlerSignatureTests(unittest.TestCase):
             "data": {"payload": {"mid": 100}},
             "null_fields": [], "budget_receipt": {"truncated": False},
         }
-        for mode in (None, "view", "manifest", "full"):
+        for mode in (None, "view", "manifest", "full", "describe"):
             with self.subTest(mode=mode), patch.object(
                     module, "call_probe", return_value=envelope) as probe:
                 args = {"namespace": "substrate.tape", "count": 3}
@@ -275,6 +275,22 @@ class HandlerSignatureTests(unittest.TestCase):
                     "mode": mode or "view",
                 })
                 self.assertEqual(result, {**envelope, "tool": "market.read"})
+
+    def test_handler_forwards_fields_selector_without_changing_mode(self):
+        module = _load_plugin("http://127.0.0.1:9")
+        envelope = {
+            "tool": "ns.read", "status": "ok", "reason": None,
+            "data": {"payload": {"a": 1}},
+            "null_fields": [], "budget_receipt": {"truncated": False},
+        }
+        with patch.object(module, "call_probe", return_value=envelope) as probe:
+            result = json.loads(module._handler("market.read")({
+                "namespace": "raw.latest", "fields": ["a"],
+            }))
+        probe.assert_called_once_with("ns.read", {
+            "mode": "view", "namespace": "raw.latest", "fields": ["a"],
+        })
+        self.assertEqual(result["tool"], "market.read")
 
     def test_report_runner_is_not_available(self):
         self.assertFalse(hasattr(_load_plugin(), "_run_report"))

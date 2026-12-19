@@ -1,10 +1,10 @@
 {
-  "surface_version": 10,
+  "surface_version": 11,
   "tools": [
     {
       "name": "market.read",
       "exposed": "market_read",
-      "description": "Read the SOLUSDT runtime market data through one isolated namespace. Pass `namespace` with `mode=\"view\"` (bounded scalar view), `mode=\"manifest\"` (canonical child paths; `length_known` is false when a paged total is unknown), or `mode=\"full\"` (raw namespace root). The reader supports `path`, `offset`, `count`, `substrate` (for namespace=substrate), `symbol` and `venue`. `null` means not provided \u2014 never zero. `data.projection.complete` is false when fields were omitted, arrays withheld, or long strings truncated (`omitted`, `withheld_arrays`, `truncated_values`); `data.slice` carries `has_more`, `next_offset`, `capped`. Closed namespaces are refused with the reason \u2014 report the refusal, do not retry. Use `mode=\"manifest\"` and `path` to drill into a bounded view; there is no separate raw-data tool.",
+      "description": "Pass `namespace` to read one SOLUSDT runtime namespace through `market.read`. Use `mode=\"view\"` (default; bounded citable scalar view; add `fields` to select canonical paths in one call), `mode=\"manifest\"` (immediate child paths and kinds; `length_known` is false when a paged total is unknown), `mode=\"full\"` (namespace root, still bounded), or `mode=\"describe\"` (static namespace metadata). Use `path` with `offset`/`count` to read a branch or page lists, streams and durable series. Every successful response carries `namespace_info`; data reads also carry `data.projection`; `complete` is false when fields were omitted, arrays withheld, or strings truncated (`omitted`, `withheld_arrays`, `truncated_values`). `data.slice` carries `total`, `returned`, `has_more`, `next_offset`, `capped`. `null` means not provided \u2014 never zero. Closed namespaces are refused with the reason \u2014 report the refusal, do not retry.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -13,9 +13,10 @@
             "enum": [
               "view",
               "manifest",
-              "full"
+              "full",
+              "describe"
             ],
-            "description": "view (default): bounded scalar view of one namespace. manifest: canonical child paths. full: raw namespace root. `namespace` is required in every mode."
+            "description": "view (default): bounded scalar view of one namespace. manifest: canonical child paths. full: namespace root, still bounded. describe: static namespace metadata and source. `namespace` is required in every mode."
           },
           "namespace": {
             "type": "string",
@@ -110,6 +111,19 @@
           "path": {
             "type": "string",
             "description": "Canonical path into the payload (copy paths from mode=manifest), e.g. output.large_prints, futures.order_book.bids, or rows[0].payload. Keys with dots use bracket form [\"53.9\"]."
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "maxItems": 20,
+            "description": "For mode=view on a latest document namespace, select up to 20 canonical paths in one call. Each path must exist; missing paths return an error rather than a partial map."
+          },
+          "cursor": {
+            "type": "string",
+            "description": "Opaque stream-entry cursor from a previous mode=view response (`data.slice.next_cursor`). Continues a newest-first stream page without relying on a shifting offset; stream namespaces only."
           },
           "substrate": {
             "type": "string",

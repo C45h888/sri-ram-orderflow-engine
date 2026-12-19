@@ -21,9 +21,7 @@ agent:
   # and demotes skills to names-only. `auto` is prompt-only, but this
   # instance is never a code workspace — make that explicit.
   coding_context: "off"
-  # The probe line names the container's Python toolchain. Code execution
-  # exists, so it is not useless — but it is one more fact the model carries
-  # every turn, and the doctrine already names what it may run. Off by choice.
+  # The gateway's local Python toolchain is not exposed to the model.
   environment_probe: false
 
 skills:
@@ -34,16 +32,16 @@ skills:
 
 plugins:
   # Plugins are opt-in: discovery finds the directory, this list loads it.
-  # `market` registers market.read: isolated namespace
-  # reads.
-  enabled: [market]
+  # Only the trusted clients and turn middleware run in this process. Model
+  # snippets execute separately in hermes-compute, never in a Hermes plugin.
+  isolation: in_process
+  enabled: [market, compute]
 
 platform_toolsets:
-  # The agent's whole capability set: the read surface, the web, and its own
-  # notes. No terminal, no code execution, and no file tools — it does not
-  # edit the repository.
+  # No terminal, host code execution, or file tools. The Telegram gateway may
+  # delegate derived arithmetic to the isolated compute service after a read.
   cli: [market, web, memory]
-  telegram: [market, web, memory, clarify]
+  telegram: [market, market_compute, web, memory, clarify]
 
 tool_output:
   max_bytes: 50000

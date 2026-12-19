@@ -1,10 +1,13 @@
 # Hermes Interpretation Runtime — Integration Design
 
-> Current shell contract (surface v10): `market.read` requires a namespace
-> and supports only `view`, `manifest`, `full`. The shell-side formatter,
+> Current shell contract (surface v11): `market.read` requires a namespace
+> and supports `view`, `manifest`, `full`, and `describe`, plus `fields`
+> selection for latest document views. The shell-side formatter,
 > local state writers and cleanup daemon, the raw probe route, the Python
 > helper/tooling package, and `execute_code` are retired; §20 is historical.
 > The agent reads worker projections through `market.read` and interprets them.
+> The Telegram gateway's separate, stateless Python `compute` tool requires
+> a current-turn data read and cannot reach the runtime (§23).
 > See `docs/GOLD_DECOMPOSITION_SPEC.md` §14 for the deletion scope and
 > verification; no live deployment/parity is asserted by the source cleanup.
 
@@ -1110,3 +1113,87 @@ HTTP declaration.
 
 The model reads published projections and drills with `mode="manifest"` and
 `path`; deeper read-tool work is deferred to the next pass.
+
+---
+
+## 22. Revision — deeper `market.read` contract (2026-12-18)
+
+The single model read tool now carries more of the navigation and truth
+contract itself:
+
+- `mode="describe"` returns static namespace metadata (`kind`, `source`,
+  `writer`, `meaning`) without touching a store.
+- `fields=[...]` with `mode="view"` selects up to 20 exact canonical paths in
+  one latest-document read. Missing paths are errors, not partial maps.
+- Stream views can page with `cursor=data.slice.next_cursor` via
+  `RedisRuntimeStore.read_stream_entries`; this avoids shifting offset
+  indices for newest-first live streams.
+- Every successful data response carries `data.namespace_info`.
+- `mode="manifest"` now trims children against the actual updated node size,
+  preserves pages, and marks budget-truncated manifests (`page_truncated`,
+  `__manifest__`) instead of silently losing them.
+- Scalar-root manifest truncation, oversized nested list items, top-level
+  dotted keys, timestamp keys (`received_ts_ms`, `exchange_ts_ms`,
+  `generated_at_ms`, ...), and symbol-scoped venue mismatches are corrected.
+- The inline preview limit is now the smaller of the mode roof and the
+  inline limit, so `mode="full"` cannot emit a 16k preview on an 8k budget.
+
+`SURFACE_VERSION` is 11; `schemas.json` was regenerated and the prompt stack
+updated with the new modes and `fields` selection.
+
+---
+
+## 23. Gateway-only derived computation
+
+`compute` is a Hermes tool, not a probe endpoint or a new market source. It is
+on by default for the configured Telegram gateway, not the standalone CLI.
+No upstream terminal, local code execution, or raw-data helper is enabled.
+
+1. `market_read` obtains the relevant published inputs. On a successful
+   `view`/`full` with usable payload/rows (not a preview, empty read, or
+   metadata), the gateway adds a top-level `compute_receipt`.
+2. In a subsequent call, the model passes that receipt, a small Python `code`
+   program, and a non-empty `inputs` JSON object. The program assigns a finite
+   JSON value to `result`. For decimal precision, return a string. Normal
+   `print` output is discarded.
+3. The plugin checks the receipt against the server's session and turn, then
+   forwards only `code` and `inputs`. A previous turn, a different chat,
+   missing context, or a bare tool dispatch cannot execute. This is an
+   ordering gate, not verification that each supplied number was copied
+   correctly. Cite the actual read paths and label the result **derived**.
+
+The handler uses Hermes's [tool execution middleware](https://github.com/NousResearch/hermes-agent/blob/0d1146454c1f98757ec420f14ab480c29dc8367e/apps/docs/content/en/developer-guide/middleware.md)
+and its in-process session context (API checked at the v1.0.3 source pin in
+§11). If a base image does not supply this context, compute fails closed;
+market reads still work. Recheck the middleware on base image upgrades.
+
+### Isolation and limits
+
+- `hermes-compute` has no probe, data, or egress network, published port,
+  secrets, Docker socket, or persistent volumes. A trusted ingress listens
+  only in the container on the private `computeplane` bridge shared with
+  Hermes. Model Python cannot open any sockets, including on that bridge.
+- The service is non-root, with a read-only root, no Linux capabilities,
+  no new privileges, restricted PIDs/memory/CPU, and no retained service
+  logs. A fresh Python process locks down with libseccomp before executing
+  any snippet: no path I/O, socket creation, subprocesses, or cross-process
+  access. The import list is for usability, not a security boundary. The
+  service won't listen if its startup test cannot run under the filter.
+- Limits: 4 KiB code, 16 KiB request, 8 KiB executor response, 2 seconds of
+  worker CPU time, 5 seconds wall-clock, 96 MiB address space, one calculation
+  at a time. No package installation or reusable session. If unavailable or
+  over budget, the tool returns an error; it never falls back to execution in
+  Hermes. Gateway conversation history can still retain tool calls/results.
+- This is Linux container/process isolation, sharing the host kernel; it is
+  not a VM boundary. Use Docker Engine with isolated bridge gateway mode and
+  seccomp support. Keep the host/kernel and base images patched.
+
+To roll out on an already running stack after reviewing the config, run
+`docker compose up -d --build --no-deps hermes-compute hermes`. This recreates
+the gateway as needed without starting or rebuilding its market-data
+dependencies. Check `docker compose ps hermes-compute` for `healthy`. In Telegram,
+ask for a small derived calculation (e.g. percent distance from two published
+prices) and verify a successful `market_read` appears before `compute`, with
+the final output labeled derived and its inputs cited. Use a data view, not
+an inventory-only `describe`. Do not enable the built-in terminal to debug
+this tool.

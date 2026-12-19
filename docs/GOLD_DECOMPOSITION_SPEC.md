@@ -324,8 +324,9 @@ prior-snapshot and floor-history helper APIs. Removed cleanup-daemon startup
 and automatic creation of the workspace state directory.
 
 `market.read` now requires `namespace`, defaults to `view`, and accepts only
-`view`, `manifest` or `full`. Report mode is rejected before transport. The
-surface contract was version 9 at this step; the subsequent prune is version 10.
+`view`, `manifest`, `full` or `describe`. Report mode is rejected before
+transport. The surface contract was version 9 at this step; the subsequent
+prune is version 10 and the read-depth pass is version 11.
 SOUL, HERMES, doctrine and plugin descriptions now direct the agent to
 published namespaces rather than a shell-generated report.
 

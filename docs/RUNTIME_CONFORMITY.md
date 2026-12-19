@@ -40,9 +40,16 @@ Never infers canonically.
   `hermes/profile/HERMES.md`.
 - Model entry: `market.read` (registered as `market_read`) in
   `hermes/plugins/market/`. Isolated reads go through the probe's bounded
-  `POST /tool/ns.read` route. The raw probe route, Python helper/tooling
-  package, and `execute_code` have been removed from the runtime. `market_read`
-  is the only model data path.
+  `POST /tool/ns.read` route with `view`/`manifest`/`full`/`describe` modes
+  and optional `fields` selection for latest views. The raw probe route,
+  Python helper/tooling package, and `execute_code` have been removed from
+  the runtime. `market_read` is the only model-facing market data path.
+- Gateway compute: `compute` runs small, user-requested calculations over
+  explicit JSON values, with no data access. The Hermes plugin requires a
+  successful data `market_read` receipt from the same Telegram turn. Python
+  runs only in the `hermes-compute` container, in a fresh syscall-restricted
+  process. It has no probe/store credentials, persistent mounts, filesystem
+  or network syscalls. Results are derived working, not published evidence.
 - Probe: pure read surface, no writes, calculations, or cycle trigger. It
   uses `PROBE_REDIS_URL` (`interpret`) and `READER_DATABASE_URL`
   (`interpret_ro`), with no fallback to `REDIS_URL` / `DATABASE_URL`.
@@ -66,18 +73,21 @@ Never infers canonically.
   hosts the door and holds BOTH the worker RW creds (`REDIS_URL`,
   `DATABASE_URL`) and the door's reader creds (`PROBE_REDIS_URL`,
   `READER_DATABASE_URL` — distinct env names so the door cannot inherit the
-  write path). `hermes` on `[toolplane, egress]` holds ONLY
-  `MARKET_PROBE_URL` (`http://calculation:${PROBE_PORT:-8050}`),
-  `MINIMAX_API_KEY`, `TELEGRAM_BOT_TOKEN`/`TELEGRAM_ALLOWED_USERS`.
+  write path). `hermes` on `[toolplane, egress, computeplane]` holds a
+  `MARKET_PROBE_URL` (`http://calculation:${PROBE_PORT:-8050}`), a private
+  `HERMES_COMPUTE_URL`, and model/Telegram credentials, not store passwords.
+  Only the Hermes client and the credential-free compute ingress join the
+  internal `computeplane`; the worker cannot use its network sockets.
   It cannot resolve redis/postgres; the former `interpret-read` internal
   network is gone (redis/postgres sit on `default` only, which hermes never
   joins). The ingest plane (`poller`) runs the REST firehose and the WS
   depth capture as one container (`market_service/ingest.py`); the reader
   role converges inside the `db-init` one-shot
   (`market_service/commands/reader_role.py` executing `db/reader_role.sql`).
-- May do: `market_read`, `web_search/extract`, own notes, clarifying questions.
+- May do: `market_read`, bounded gateway `compute`, `web_search/extract`, own
+  notes, clarifying questions.
 - Never does: trigger an inference cycle, write to Redis/Postgres, or read OO
-  conclusions (`inference.*` / `canonical_output`), or run arbitrary code.
+  conclusions (`inference.*` / `canonical_output`), or run gateway-local code.
 
 ### Deferred C — CodeAct NOOA (explicitly NOT active)
 
@@ -113,7 +123,7 @@ Code proof (re-verified 2026-12-15):
 - `docker-compose.yml` (post-consolidation 2026-12-16): `ooagent` on default
   net with RW creds; `calculation` on `[default, toolplane]` with RW worker
   creds + the door's reader creds, and distinct listener aliases on the two
-  networks; `hermes` on `toolplane+egress` with the probe URL only; no
+  networks; `hermes` on `toolplane+egress+computeplane`, with no store URL; no
   `market-probe`, `microstructure-capture`,
   `db-reader-init`, or `interpret-read` anywhere.
 

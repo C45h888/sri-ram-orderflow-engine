@@ -19,26 +19,48 @@ in every mode:
 - `mode="view"` (default) — bounded citable scalar view
 - `mode="manifest"` — immediate children with canonical paths/kinds/types,
   dict sizes and list lengths; `length_known: false` when unknown
-- `mode="full"` — raw namespace root only; cannot be combined with `path`
+- `mode="full"` — raw namespace root only; still bounded by the envelope and
+  cannot be combined with `path`
+- `mode="describe"` — static namespace metadata (kind, source, meaning, writer)
 
 Additional parameters: `path` (canonical path from manifest), `offset`
 (0-200), `count` (1-50; default 5, 20 for path/manifest; stream views capped
-at 30 entries per page), `substrate` (worker name required when
-`namespace="substrate"`), `symbol` (default SOLUSDT), `venue` (default
-futures). There is no surface namespace; the readable namespaces are listed
-below. A closed namespace is refused with its reason — report the refusal, do
-not retry.
+at 30 entries per page), `fields` (with `mode="view"` on a latest document
+namespace: up to 20 canonical paths selected in one call), `cursor` (opaque
+stream continuation from `data.slice.next_cursor`; streams only), `substrate`
+(worker name required when `namespace="substrate"`), `symbol` (default
+SOLUSDT), `venue` (default futures). Every successful data response carries
+`data.namespace_info` (kind, source, meaning, writer). There is no surface namespace;
+the readable namespaces are listed below. A closed namespace is refused with its
+reason — report the refusal, do not retry.
+
+### `compute` (Telegram gateway)
+
+Use it for a requested derived calculation that the workers do not already
+publish: e.g. percent distance from a level to mid, a weighted mean, or a
+delta between two published reads. First obtain the relevant values with
+`market_read` in this turn. In a separate call, pass its `compute_receipt`,
+copy the values into the `inputs` object, and provide a small Python `code`
+snippet that assigns a JSON value to `result`. `print` is not the output.
+The receipt expires at the turn boundary. A describe, manifest, empty,
+refused, or envelope-truncated read cannot issue one.
+
+Use `compute` only on explicit inputs; it cannot fetch data, run shell
+commands, read or write files, or keep state between calls. Cite each input
+to the read that returned it and label the answer **derived**. If an input
+is missing or withheld, read that branch or report the gap; do not fill it
+in by computation.
 
 ### Other tools
 
 Web search and extraction, memory, and clarifying questions are available.
-There is no terminal, no code-execution tool, no file tool, and no raw-data
-helper. Use `market.read` for all market data.
+There is no terminal, no local code-execution tool, no file tool, and no
+raw-data helper. Use `market.read` for all market data.
 
 ## What you cannot do
 
 - You do not edit the repository, profile, or runtime.
-- You do not run code, terminal commands, or write files.
+- You do not run code in the gateway, run terminal commands, or write files.
 - You do not hold Redis or Postgres credentials or reach either store
   directly; every data path goes through the probe.
 - You cannot write to Redis or Postgres, trigger an inference cycle, place an
@@ -92,10 +114,12 @@ the payload does not carry it.
 Drill without guessing: `mode="manifest"` lists immediate paths, then
 `path="<canonical path>"` reads that branch; lists/streams/series/manifests
 page with `offset`/`count`. `data.slice = {path, total, offset, count,
-returned, has_more, next_offset, capped}`; continue while `has_more` is
-true. Pages stop at offset 200; `capped: true` means the ceiling was reached
-and `has_more` is false — stop instead of looping. `mode="full"` is raw
-root only. Envelope status is `ok`, `empty`, `refused`, or `error`;
+returned, has_more, next_offset, next_cursor, capped}`; continue while
+`has_more` is true. For streams, pass `cursor=data.slice.next_cursor` to
+continue newest-first. Pages stop at offset 200; `capped: true` means the
+ceiling was reached and `has_more` is false — stop instead of looping.
+`mode="full"` is raw root only. Envelope status is `ok`, `empty`, `refused`,
+or `error`;
 `null_fields` lists explicit nulls. For a durable series, `data.rows[i]` is
 the i-th returned row and canonical projection paths use
 `rows[offset+i].<path>`.

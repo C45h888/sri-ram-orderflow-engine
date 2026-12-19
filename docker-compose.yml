@@ -1,7 +1,8 @@
 # Runtime topology — ingest publishes evidence; calculation and analysis
 # workers publish projections. OOAgent runs one-shot inference on the default
-# network. Hermes uses the read probe on toolplane. The probe shares the
-# calculation process, not its control-plane listener.
+# network. Hermes uses the read probe on toolplane and an isolated Python
+# service on computeplane. The probe shares the calculation process, not its
+# control-plane listener.
 services:
   redis:
     build:
@@ -322,7 +323,8 @@ services:
   #
   # Gateway + `market_read` use the read probe over `toolplane`. Calculation
   # control listens on `default` only; Redis and Postgres are not on the
-  # shell's networks (`toolplane` + `egress`). The shell holds no store URL.
+  # shell's networks (`toolplane`, `egress`, `computeplane`). The shell holds
+  # no store URL and forwards only explicit calculation inputs to compute.
   #
   # Verify:
   #   docker compose run --rm hermes --version
@@ -348,6 +350,7 @@ services:
       # The ONLY way this container reaches data. It holds no Redis or
       # Postgres credential of any kind.
       MARKET_PROBE_URL: http://calculation:${PROBE_PORT:-8050}
+      HERMES_COMPUTE_URL: http://hermes-compute:8060
       # The gateway's platform credential. Absent -> no platform is enabled.
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
       # Fail-closed access: only this operator id may use the bot.
@@ -357,15 +360,46 @@ services:
     networks:
       - toolplane
       - egress
+      - computeplane
     depends_on:
       calculation:
         condition: service_healthy
+      hermes-compute:
+        condition: service_started
+        required: false  # Normal reads must not depend on compute readiness.
     # The gateway is the interaction surface: it connects the platform
     # plugins (Telegram) and serves the agent loop. Headless checks still
     # work through `docker compose exec hermes hermes -z "…"`.
     command: ["gateway", "run"]
 
     # Auto-resurrect disabled — see the RESTART_POLICY note on `poller`.
+    restart: ${RESTART_POLICY:-no}
+
+  # This bridge is transport for the trusted ingress, not the Python isolation
+  # boundary. Each request runs in a fresh worker with sockets and filesystem
+  # access denied by its own fail-closed seccomp filter. No durable mounts,
+  # credentials, host/daemon socket, or access to toolplane/default/egress.
+  hermes-compute:
+    build:
+      context: ./hermes/compute
+    image: crypto-ai-anal-hermes-compute:latest
+    user: "10001:10001"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    ipc: none
+    pids_limit: 16
+    cpus: 0.5
+    mem_limit: 160m
+    memswap_limit: 160m
+    networks: [computeplane]
+    logging:
+      driver: "none"
+    healthcheck:
+      test: ["CMD", "python", "-IB", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8060/health', timeout=2).close()"]
+      interval: 15s
+      timeout: 3s
+      retries: 4
     restart: ${RESTART_POLICY:-no}
 
 networks:
@@ -376,6 +410,13 @@ networks:
   # other network address, never this one.
   toolplane:
     internal: true
+  # Only Hermes and the compute ingress are on this internal bridge. Isolated
+  # gateway mode leaves the bridge without a host IPv4 address.
+  computeplane:
+    driver: bridge
+    internal: true
+    driver_opts:
+      com.docker.network.bridge.gateway_mode_ipv4: isolated
 
 volumes:
   postgres_data:

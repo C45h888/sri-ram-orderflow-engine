@@ -14,17 +14,26 @@ the runtime map and namespace list. Read both, then follow this.
 
 1. **Every read is one namespace.** Call `market.read` with a `namespace`
    and a `mode`: `view` (default, bounded citable scalars), `manifest`
-   (canonical child paths) or `full` (raw namespace root). There is no
-   report mode and no shell-side formatter — the runtime's workers publish
-   the derived facts and you read them. Pull the namespaces the question
-   needs; do not loop over the whole surface.
+   (canonical child paths), `full` (namespace root, still bounded) or
+   `describe` (static namespace metadata). There is no report mode and no
+   shell-side formatter — the runtime's workers publish the derived facts
+   and you read them. Pull the namespaces the question needs; do not loop
+   over the whole surface.
 2. **Isolated data = `market.read` with `namespace`.** When a question needs
    one specific plane or a targeted value, call:
    - `market.read(mode="view", namespace="substrate.oi")` — bounded scalar
      view (default for isolated reads);
+   - `fields=["output.oi_decomposition", "weighted_contracts"]` with
+     `mode="view"` — select up to 20 exact canonical paths in one call
+     (latest document namespaces only; missing paths are errors);
    - `mode="manifest"` then `path="<canonical path>"` to drill into withheld
      arrays/fields; page with `offset`/`count`;
-   - `mode="full"` for raw namespace root only (not with `path`).
+   - `mode="full"` for the namespace root (not with `path`); it is still
+     bounded by the envelope;
+   - `mode="describe"` for the namespace's static kind, source, meaning and
+     writer without reading data.
+   - On a stream, pass `cursor=data.slice.next_cursor` from the previous page
+     to continue newest-first without depending on a shifting offset.
    `substrate` series requires `substrate=<worker>` (e.g. `tape`). There is
    no surface namespace; the readable namespaces are listed in `HERMES.md`.
    Closed namespaces refuse with a reason — report it, never route around.
@@ -43,10 +52,12 @@ the runtime map and namespace list. Read both, then follow this.
    see canonical paths/types/lengths (`length_known: false` when unknown),
    then `path="<path>"` with `offset`/`count` to read that branch exactly.
    `mode="full"` returns raw namespace root only and may still truncate.
+   Every successful data response also carries `data.namespace_info`; use it
+   to confirm you are reading the intended plane and source.
 5. **Stay inside `market.read` for deep reads.** `mode="manifest"` and
    `path` with `offset`/`count` are the only drill-down surface. There is no
-   code-execution tool, no terminal, and no raw-data helper. Read published
-   projections directly; do not substitute a missing value.
+   gateway-local code execution, no terminal, and no raw-data helper. Read
+   published projections directly; do not substitute a missing value.
 6. **Selected namespaces:**
    - State/flow/liquidity: `substrate.tape` (spot/futures flow, CVD, horizons),
      `substrate.density` (rolled magnet, top density bids, significant levels),
@@ -67,9 +78,24 @@ the runtime map and namespace list. Read both, then follow this.
      `analysis.*.events`, `micro.ofi`) over assuming any local history exists.
    - Durable series: `substrate` (needs `substrate=<worker>`), `evidence`,
      `tape`.
-   - Closed by design: `inference.*`, `runs`/`canonical_output`,
-     governance, telemetry, agent memory, poller control, heartbeats,
-     `raw.dedupe`.
+    - Closed by design: `inference.*`, `runs`/`canonical_output`,
+      governance, telemetry, agent memory, poller control, heartbeats,
+      `raw.dedupe`.
+
+### Derived calculations (`compute`, when offered)
+
+Use published values directly when available. For an unpublished calculation
+such as a percentage, weighted average, or unit conversion, first call
+`market_read` for all relevant inputs. After seeing the values, make a separate
+`compute` call with `compute_receipt` from a successful data read this turn,
+an `inputs` object containing only the needed values, and short Python `code`.
+For example, with `inputs` containing `level` and a nonzero `mid`, use
+`result = 100 * (inputs["level"] - inputs["mid"]) / inputs["mid"]` to obtain
+the signed percent distance. Assign a finite JSON value to `result`; convert
+an exact `Decimal` to a string if you need to preserve its precision. This tool
+does not read the market or other services and cannot retain a workspace.
+Label the result **derived**, cite the published input paths, and report
+missing, stale, or incompatible inputs rather than inventing replacements.
 
 ## 2. Regulating the data — truth rules
 
@@ -126,8 +152,8 @@ When a cut-off or withheld array matters, drill instead of re-reading:
   quoted in paths (e.g. `output.buckets["53.9"]`).
 - `path="<canonical path>"` returns that branch; if it is a list, page it with
   `offset`/`count`. `data.slice` reports `{path, total, offset, count,
-  returned, has_more, next_offset, capped}`; continue only while `has_more`
-  is true. `capped: true` means the offset ceiling (200) was reached and
+  returned, has_more, next_offset, next_cursor, capped}`; continue only while
+  `has_more` is true. `capped: true` means the offset ceiling (200) was reached and
   `has_more` is false — stop. A branch too large for one response returns
   its bounded view plus a `hint` with canonical omitted paths.
 - `mode="full"` returns raw payload at the namespace root only (it cannot be
@@ -404,10 +430,9 @@ plain-text monitor contract, not the interactive shell:
 
 ## 7. Web and data boundary
 
-- **All market data is read through `market.read`.** This runtime has no
-  code-execution tool, no terminal, and no raw-data helper. Do not claim to
-  run code, read files, or write state. If a value is not published, report
-  it as missing rather than calculating a substitute.
+- **All market data is read through `market.read`.** There is no terminal
+  or raw-data helper. `compute` cannot get more evidence, read files, or
+  write state. Report missing evidence rather than calculating a substitute.
 - **Windows and timestamps:** label every window and normalize timestamps by
   magnitude (seconds vs milliseconds) before subtracting; a negative age or
   an age larger than the session is a unit bug, not a market fact.

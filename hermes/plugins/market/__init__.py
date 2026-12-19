@@ -23,7 +23,7 @@ _SCHEMAS_PATH = Path(__file__).with_name("schemas.json")
 _TIMEOUT_S = float(os.environ.get("MARKET_PROBE_TIMEOUT_S", "20"))
 _TOOLSET = "market"
 _TOOL_NAME = "market.read"
-_MODES = ("view", "manifest", "full")
+_MODES = ("view", "manifest", "full", "describe")
 
 
 def _load_schemas() -> list[dict[str, Any]]:
@@ -88,7 +88,8 @@ def _run_isolated(arguments: dict[str, Any], mode: str) -> dict[str, Any]:
     if not namespace:
         return _error(_TOOL_NAME, "`namespace` is required for every market.read mode")
     params: dict[str, Any] = {"mode": mode, "namespace": namespace}
-    for key in ("symbol", "venue", "count", "offset", "path", "substrate"):
+    for key in ("symbol", "venue", "count", "offset", "path", "fields",
+                "cursor", "substrate"):
         if key in arguments and arguments[key] is not None:
             params[key] = arguments[key]
     envelope = call_probe("ns.read", params)

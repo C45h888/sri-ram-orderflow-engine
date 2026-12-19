@@ -98,14 +98,18 @@ def truncate_data(
         rendered = json.dumps(capped, default=str)
     except Exception:
         rendered = str(capped)
-    if len(rendered) <= roof and len(rendered) <= TOOLRESULT_INLINE_LIMIT:
+    limit = min(roof, TOOLRESULT_INLINE_LIMIT)
+    if len(rendered) <= limit:
         return capped, {
             "truncated": bool(list_truncated),
             "roof": roof,
             "mode": mode,
             "chars": len(rendered),
         }
-    preview = rendered[:roof]
+    # The preview must fit the smaller of the mode roof and the inline limit;
+    # otherwise mode=full/snapshot can emit a preview larger than the budget
+    # and a JSON-escaped preview grows again when embedded in the envelope.
+    preview = rendered[:limit]
     return (
         {"_truncated": True, "preview": preview, "chars": len(rendered)},
         {"truncated": True, "roof": roof, "mode": mode, "chars": len(rendered)},

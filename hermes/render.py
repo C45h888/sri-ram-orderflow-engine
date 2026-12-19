@@ -17,7 +17,7 @@ What it renders:
                                                            stops there without
                                                            a .git)
   skills/**         -> $HERMES_HOME/skills/**              (doctrine skill)
-  plugins/**        -> $HERMES_HOME/plugins/**              (the market read plugin)
+  plugins/**        -> $HERMES_HOME/plugins/**              (market read and compute clients)
 
 Placeholders use ``${NAME}`` (required — rendering fails loudly if unset) and
 ``${NAME:-default}`` (optional). ``os.path.expandvars`` is deliberately not

@@ -1,7 +1,7 @@
 # Hermes runtime shell — the interpretation instance for this runtime.
 #
 # Composition, not a fork: the base is the published upstream image and our
-# layer adds a profile, a render step, and the market plugin. Build
+# layer adds a profile, a render step, and the market and compute clients. Build
 # context is ./hermes, so the repo root — and its live .env — never enters
 # the builder.
 #

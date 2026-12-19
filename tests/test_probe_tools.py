@@ -728,6 +728,17 @@ class CliDeepReadTests(unittest.TestCase):
         self.assertEqual(params["offset"], 2)
         self.assertEqual(params["count"], 3)
 
+    def test_fields_and_describe_flags_parse_and_reach_params(self):
+        from market_service.commands import probe_cli
+
+        args = probe_cli.build_parser().parse_args([
+            "read", "--namespace", "raw.latest", "--mode", "describe",
+            "--fields", "output.a", "output.b",
+        ])
+        params = probe_cli._params(args)
+        self.assertEqual(params["mode"], "describe")
+        self.assertEqual(params["fields"], ["output.a", "output.b"])
+
 
 class PaginationCeilingTests(unittest.TestCase):
     """The offset ceiling must terminate paging, never loop on next_offset."""
@@ -1180,6 +1191,183 @@ class TruncatedValueTests(unittest.TestCase):
         projection = envelope["data"]["projection"]
         self.assertFalse(projection["complete"])
         self.assertEqual(projection["omitted"], ["blob"])
+
+
+class DepthContractTests(unittest.TestCase):
+    """Depth improvements: truthful manifests, selection, metadata and scope."""
+
+    class CursorStore(FakeStore):
+        async def read_stream_entries(
+            self, namespace: str, *, ids: dict[str, Any], count: int | None = None,
+            newest_first: bool = True, cursor: str | None = None,
+        ) -> list[tuple[str, dict[str, Any]]]:
+            self.calls.append((namespace, dict(ids), count, cursor))
+            items = self.payloads[namespace]
+            start = len(items) - 1 if cursor is None else int(cursor.split("-")[1]) - 1
+            rows = [(f"id-{i}", items[i]) for i in range(start, -1, -1)]
+            return rows[:count]
+
+    def test_wide_manifest_keeps_children_and_reports_more(self):
+        payload = {f"field_{i:03d}": "x" * 120 for i in range(50)}
+        envelope = run(probe.dispatch(
+            "ns.read",
+            {"namespace": "raw.latest", "symbol": "SOLUSDT",
+             "mode": "manifest", "count": 50},
+            store=FakeStore({"raw.latest": payload})))
+        manifest = envelope["data"]["manifest"]
+        self.assertGreater(len(manifest["children"]), 0)
+        self.assertTrue(envelope["data"]["slice"]["has_more"])
+        self.assertFalse(envelope["data"]["projection"]["complete"])
+
+    def test_manifest_scalar_root_marks_value_truncated(self):
+        envelope = run(probe.dispatch(
+            "ns.read",
+            {"namespace": "raw.latest", "symbol": "SOLUSDT",
+             "mode": "manifest", "path": "blob", "count": 1},
+            store=FakeStore({"raw.latest": {"blob": "y" * 200}})))
+        projection = envelope["data"]["projection"]
+        self.assertFalse(projection["complete"])
+        self.assertIn("blob", projection["truncated_values"])
+
+    def test_nested_list_item_projection_marks_complete_false(self):
+        envelope = run(probe.dispatch(
+            "ns.read",
+            {"namespace": "raw.latest", "symbol": "SOLUSDT",
+             "path": "items", "count": 1},
+            store=FakeStore({"raw.latest": {"items": [[1] * 10_000]}})))
+        projection = envelope["data"]["projection"]
+        self.assertFalse(projection["complete"])
+        self.assertIn("items[0]", projection["withheld_arrays"])
+
+    def test_dotted_top_level_keys_do_not_collide(self):
+        view, omitted = probe.project({"a.b": 1, "a": {"b": 2}})
+        self.assertEqual(view['["a.b"]'], 1)
+        self.assertEqual(view["a.b"], 2)
+        self.assertEqual(omitted, [])
+
+    def test_age_recognizes_received_and_exchange_timestamps(self):
+        old = 1_700_000_000_000
+        for namespace, field in (
+            ("micro.book", "received_ts_ms"),
+            ("micro.book", "exchange_ts_ms"),
+        ):
+            envelope = run(probe.dispatch(
+                "ns.read",
+                {"namespace": namespace, "symbol": "SOLUSDT"},
+                store=FakeStore({namespace: {field: old}})))
+            self.assertIsNotNone(envelope["data"]["age_ms"], field)
+            self.assertGreaterEqual(envelope["data"]["age_ms"], 0, field)
+
+    def test_symbol_scoped_namespace_rejects_non_futures_venue(self):
+        envelope = run(probe.dispatch(
+            "ns.read",
+            {"namespace": "substrate.tape", "symbol": "SOLUSDT",
+             "venue": "spot"},
+            store=FakeStore(PAYLOADS)))
+        self.assertEqual(envelope["status"], "error")
+        self.assertIn("symbol-scoped", envelope["reason"])
+
+    def test_fields_selects_exact_paths_in_one_read(self):
+        payload = {
+            "output": {"oi": {"decomposition": {"label": "LONGS CLOSING"}}},
+            "weighted": 7,
+            "unrelated": "ignored",
+        }
+        envelope = run(probe.dispatch(
+            "ns.read",
+            {"namespace": "raw.latest", "symbol": "SOLUSDT",
+             "fields": ["output.oi.decomposition", "weighted"]},
+            store=FakeStore({"raw.latest": payload})))
+        data = envelope["data"]
+        self.assertEqual(data["payload"], {
+            "output.oi.decomposition": {"label": "LONGS CLOSING"},
+            "weighted": 7,
+        })
+        self.assertTrue(data["projection"]["complete"])
+        self.assertEqual(data["namespace_info"]["id"], "raw.latest")
+
+    def test_fields_miss_is_an_error_with_available_keys(self):
+        envelope = run(probe.dispatch(
+            "ns.read",
+            {"namespace": "raw.latest", "symbol": "SOLUSDT",
+             "fields": ["missing.path"]},
+            store=FakeStore({"raw.latest": {"present": 1}})))
+        self.assertEqual(envelope["status"], "error")
+        self.assertIn("available:", envelope["reason"])
+
+    def test_fields_rejected_for_stream_and_manifest(self):
+        store = FakeStore({"raw.stream": [{"price": 1}]})
+        envelope = run(probe.dispatch(
+            "ns.read",
+            {"namespace": "raw.stream", "symbol": "SOLUSDT",
+             "fields": ["price"]},
+            store=store))
+        self.assertEqual(envelope["status"], "error")
+        self.assertIn("latest document", envelope["reason"])
+        envelope = run(probe.dispatch(
+            "ns.read",
+            {"namespace": "raw.latest", "symbol": "SOLUSDT",
+             "mode": "manifest", "fields": ["a"]},
+            store=FakeStore({"raw.latest": {"a": 1}})))
+        self.assertEqual(envelope["status"], "error")
+        self.assertIn("fields is only supported", envelope["reason"])
+
+    def test_describe_mode_returns_static_metadata_without_a_store(self):
+        envelope = run(probe.dispatch(
+            "ns.read",
+            {"namespace": "substrate.tape", "mode": "describe",
+             "symbol": "SOLUSDT"}))
+        self.assertEqual(envelope["status"], "ok")
+        data = envelope["data"]
+        self.assertEqual(data["namespace"], "substrate.tape")
+        self.assertEqual(data["kind"], "latest")
+        self.assertEqual(data["source"], "redis-live")
+        self.assertTrue(data["meaning"])
+
+    def test_full_preview_respects_the_inline_limit(self):
+        envelope = run(probe.dispatch(
+            "ns.read",
+            {"namespace": "raw.latest", "symbol": "SOLUSDT",
+             "mode": "full"},
+            store=FakeStore({"raw.latest": {"blob": "x" * 12_000}})))
+        self.assertTrue(envelope["budget_receipt"]["truncated"])
+        self.assertLessEqual(len(envelope["data"]["preview"]), 8_000)
+
+    def test_cursor_pages_streams_without_shifting_offsets(self):
+        store = self.CursorStore(
+            {"raw.stream": [{"i": i} for i in range(10)]},
+            lengths={"raw.stream": 10},
+        )
+        first = run(probe.dispatch(
+            "ns.read",
+            {"namespace": "raw.stream", "symbol": "SOLUSDT", "count": 2},
+            store=store))
+        self.assertEqual(first["data"]["payload"], [{"i": 9}, {"i": 8}])
+        self.assertEqual(first["data"]["slice"]["next_cursor"], "id-8")
+        second = run(probe.dispatch(
+            "ns.read",
+            {"namespace": "raw.stream", "symbol": "SOLUSDT", "count": 2,
+             "cursor": first["data"]["slice"]["next_cursor"]},
+            store=store))
+        self.assertEqual(second["data"]["payload"], [{"i": 7}, {"i": 6}])
+        self.assertEqual(second["data"]["slice"]["next_cursor"], "id-6")
+        self.assertEqual(store.calls[-1][3], "id-8")
+
+    def test_cursor_rejects_non_stream_and_path_combinations(self):
+        envelope = run(probe.dispatch(
+            "ns.read",
+            {"namespace": "raw.latest", "symbol": "SOLUSDT",
+             "cursor": "id-1"},
+            store=FakeStore({"raw.latest": {"a": 1}})))
+        self.assertEqual(envelope["status"], "error")
+        self.assertIn("stream namespaces", envelope["reason"])
+        envelope = run(probe.dispatch(
+            "ns.read",
+            {"namespace": "raw.stream", "symbol": "SOLUSDT",
+             "path": "[0].i", "cursor": "id-1"},
+            store=FakeStore({"raw.stream": [{"i": 1}]})))
+        self.assertEqual(envelope["status"], "error")
+        self.assertIn("path", envelope["reason"])
 
 
 class HistoryCountValidationTests(unittest.TestCase):

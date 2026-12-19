@@ -47,9 +47,14 @@ def build_parser() -> argparse.ArgumentParser:
                         help="skip this many entries/rows/children/items")
     parser.add_argument("--path", default=None,
                         help="canonical path into the payload (from mode=manifest)")
+    parser.add_argument("--fields", nargs="+", default=None,
+                        help="canonical paths to select together in one view read")
+    parser.add_argument("--cursor", default=None,
+                        help="opaque stream-entry cursor from a previous page")
     parser.add_argument("--mode", default=None,
-                        choices=("view", "manifest", "full"),
-                        help="view (bounded default), manifest (path index) or full (namespace-root raw)")
+                        choices=("view", "manifest", "full", "describe"),
+                        help="view (bounded default), manifest (path index), "
+                             "full (namespace-root raw) or describe (static metadata)")
     return parser
 
 
@@ -60,7 +65,7 @@ def _params(args: argparse.Namespace) -> dict[str, object]:
     if args.count is None and args.limit is not None:
         args.count = args.limit
     for key in ("symbol", "venue", "namespace", "substrate", "count",
-                "offset", "path", "mode"):
+                "offset", "path", "fields", "cursor", "mode"):
         value = getattr(args, key, None)
         if value is not None:
             params[key] = value

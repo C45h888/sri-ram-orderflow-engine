@@ -83,7 +83,7 @@ class ShippedProfileTests(unittest.TestCase):
         self.assertEqual(config["platform_toolsets"]["cli"],
                          ["market", "web", "memory"])
         self.assertEqual(config["platform_toolsets"]["telegram"],
-                         ["market", "web", "memory", "clarify"])
+                         ["market", "market_compute", "web", "memory", "clarify"])
         for surface in ("cli", "telegram"):
             toolsets = config["platform_toolsets"][surface]
             self.assertIn("market", toolsets)
@@ -94,11 +94,15 @@ class ShippedProfileTests(unittest.TestCase):
 
     def test_the_plugin_is_enabled_and_installed(self):
         config = yaml.safe_load((self.home / "config.yaml").read_text())
-        self.assertEqual(config["plugins"]["enabled"], ["market"])
+        self.assertEqual(config["plugins"]["enabled"], ["market", "compute"])
         plugin = self.home / "plugins" / "market"
         self.assertTrue((plugin / "plugin.yaml").is_file())
         self.assertTrue((plugin / "__init__.py").is_file())
         self.assertTrue((plugin / "schemas.json").is_file())
+        compute = self.home / "plugins" / "compute"
+        self.assertTrue((compute / "plugin.yaml").is_file())
+        self.assertTrue((compute / "__init__.py").is_file())
+        self.assertEqual(config["plugins"]["isolation"], "in_process")
 
     def test_soul_is_installed_at_the_identity_slot(self):
         soul = (self.home / "SOUL.md").read_text()
@@ -115,7 +119,8 @@ class ShippedProfileTests(unittest.TestCase):
             (self.home / "workspace" / "HERMES.md").read_text().split())
         self.assertIn("`market.read`", runtime_map)
         self.assertIn("no terminal", runtime_map)
-        self.assertIn("no code-execution tool", runtime_map)
+        self.assertIn("no local code-execution tool", runtime_map)
+        self.assertIn("compute_receipt", runtime_map)
         self.assertIn("no raw-data helper", runtime_map)
         self.assertNotIn("execute_code", runtime_map)
         self.assertNotIn("helper.py", runtime_map)
@@ -151,7 +156,8 @@ class ShippedProfileTests(unittest.TestCase):
         self.assertIn("data.projection", soul)
         self.assertIn("`__envelope__`", soul)
         self.assertIn("`namespace` is required", soul)
-        self.assertIn("There is no code-execution", soul)
+        self.assertIn("no terminal or gateway-local", soul)
+        self.assertIn("compute_receipt", soul)
         self.assertNotIn("execute_code", soul)
         self.assertNotIn("__surface__", soul)
 
@@ -366,9 +372,9 @@ class EntrypointContractTests(unittest.TestCase):
     def test_compose_service_shares_only_the_probe(self):
         compose = yaml.safe_load((_REPO / "docker-compose.yml").read_text())
         service = compose["services"]["hermes"]
-        # One internal edge to the probe, one egress edge to the model/web.
-        # Redis and Postgres are on neither.
-        self.assertEqual(service["networks"], ["toolplane", "egress"])
+        # Internal edges to the probe and compute, plus egress for model/web.
+        # Redis and Postgres are not on any of these networks.
+        self.assertEqual(service["networks"], ["toolplane", "egress", "computeplane"])
         env = service.get("environment", {})
         for forbidden in ("DATABASE_URL", "REDIS_URL", "READER_DATABASE_URL",
                           "PROBE_REDIS_URL", "POSTGRES_PASSWORD"):
@@ -377,6 +383,31 @@ class EntrypointContractTests(unittest.TestCase):
         self.assertEqual(env["MARKET_PROBE_URL"], "http://calculation:${PROBE_PORT:-8050}")
         # The gateway is the interaction surface.
         self.assertEqual(service.get("command"), ["gateway", "run"])
+        self.assertEqual(env["HERMES_COMPUTE_URL"], "http://hermes-compute:8060")
+
+    def test_compute_has_only_the_private_ingress_and_no_host_or_data_access(self):
+        compose = yaml.safe_load((_REPO / "docker-compose.yml").read_text())
+        services = compose["services"]
+        compute = services["hermes-compute"]
+        self.assertEqual(compute["networks"], ["computeplane"])
+        self.assertEqual({name for name, svc in services.items()
+                          if "computeplane" in svc.get("networks", ())},
+                         {"hermes", "hermes-compute"})
+        self.assertTrue(compose["networks"]["computeplane"]["internal"])
+        self.assertEqual(compute["build"]["context"], "./hermes/compute")
+        self.assertTrue(compute["read_only"])
+        self.assertEqual(compute["user"], "10001:10001")
+        self.assertEqual(compute["cap_drop"], ["ALL"])
+        self.assertIn("no-new-privileges:true", compute["security_opt"])
+        self.assertEqual(compute["ipc"], "none")
+        self.assertGreater(compute["pids_limit"], 0)
+        self.assertIn("cpus", compute)
+        self.assertIn("mem_limit", compute)
+        self.assertEqual(compute["logging"]["driver"], "none")
+        self.assertFalse(services["hermes"]["depends_on"]["hermes-compute"]["required"])
+        for forbidden in ("volumes", "tmpfs", "environment", "env_file", "secrets",
+                          "ports", "devices", "privileged", "cap_add", "pid", "network_mode"):
+            self.assertNotIn(forbidden, compute)
 
     def test_the_probe_door_lives_in_the_calculation_container(self):
         compose = yaml.safe_load((_REPO / "docker-compose.yml").read_text())

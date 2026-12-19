@@ -4,7 +4,7 @@ The declaration is the only thing standing between "the agent may read this"
 and "the agent guesses at key names". These tests pin it to the store's own
 ``NAMESPACES`` table and to the tables the migrations leave behind.
 
-Policy under test (v10): the model-facing tool is market.read (one required
+Policy under test (v11): the model-facing tool is market.read (one required
 namespace, view/manifest/full only); the runtime probe keeps its internal ns.read
 reader; the old raw/tooling route is gone. The agent reads ALL market data and
 evidence — raw evidence, the microstructure planes, and the durable series
@@ -194,8 +194,9 @@ class ToolContractTests(unittest.TestCase):
         props = tool["parameters"]["properties"]
         self.assertIn("path", props)
         self.assertIn("offset", props)
+        self.assertIn("fields", props)
         self.assertEqual(props["mode"]["enum"],
-                         ["view", "manifest", "full"])
+                         ["view", "manifest", "full", "describe"])
         self.assertEqual(tool["parameters"]["required"], ["namespace"])
         self.assertIn("view (default)", props["mode"]["description"])
         self.assertIn("withheld_arrays", tool["description"])
@@ -203,6 +204,8 @@ class ToolContractTests(unittest.TestCase):
         self.assertIn("capped", tool["description"])
         self.assertIn("length_known", tool["description"])
         self.assertIn("manifest", tool["description"])
+        self.assertIn("describe", tool["description"])
+        self.assertIn("fields", tool["description"])
 
 
 class PromptRenderingTests(unittest.TestCase):
@@ -237,9 +240,9 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual(described["unclassified"], [])
 
     def test_surface_version_reflects_the_contract_revision(self):
-        self.assertEqual(surface.SURFACE_VERSION, 10)
-        self.assertEqual(surface.surface()["version"], 10)
-        self.assertEqual(surface.describe()["version"], 10)
+        self.assertEqual(surface.SURFACE_VERSION, 11)
+        self.assertEqual(surface.surface()["version"], 11)
+        self.assertEqual(surface.describe()["version"], 11)
 
 
 if __name__ == "__main__":

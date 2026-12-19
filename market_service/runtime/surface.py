@@ -35,7 +35,7 @@ from typing import Any
 
 from market_service.runtime.redis_store import NAMESPACES, Namespace
 
-SURFACE_VERSION = 10
+SURFACE_VERSION = 11
 
 #: Not market data — the operational/foreign planes. Everything else in
 #: ``NAMESPACES`` is readable.
@@ -193,6 +193,36 @@ def readable_redis_ids() -> frozenset[str]:
     return frozenset(ns.id for ns in readable_redis_namespaces())
 
 
+def describe_namespace(namespace: str) -> dict[str, Any] | None:
+    """Static declaration metadata for one readable Redis or Postgres target."""
+    if namespace in POSTGRES_SERIES:
+        for series, table, meaning in READABLE_POSTGRES:
+            if series == namespace:
+                return {
+                    "namespace": series,
+                    "id": series,
+                    "kind": "series",
+                    "source": "postgres-durable",
+                    "table": table,
+                    "meaning": meaning,
+                    "writer": "durable worker history",
+                    "age_field": None,
+                }
+        return None
+    for ns in readable_redis_namespaces():
+        if ns.id == namespace:
+            return {
+                "namespace": ns.id,
+                "id": ns.id,
+                "kind": ns.kind,
+                "source": "redis-live",
+                "writer": ns.writer,
+                "meaning": ns.meaning,
+                "age_field": ns.age_field,
+            }
+    return None
+
+
 def require_readable(namespace: str) -> Namespace:
     """Return the namespace spec, or refuse with the declared reason."""
     spec = NAMESPACES.get(namespace)
@@ -283,33 +313,37 @@ def tool_schemas() -> list[dict[str, Any]]:
             "name": "market.read",
             "exposed": _exposed("market.read"),
             "description": (
-                "Read the SOLUSDT runtime market data through one isolated "
-                "namespace. Pass `namespace` with `mode=\"view\"` (bounded "
-                "scalar view), `mode=\"manifest\"` (canonical child paths; "
-                "`length_known` is false when a paged total is unknown), or "
-                "`mode=\"full\"` (raw namespace root). The reader supports "
-                "`path`, `offset`, `count`, `substrate` (for "
-                "namespace=substrate), `symbol` and `venue`. `null` means "
-                "not provided — never zero. `data.projection.complete` is "
-                "false when fields were omitted, arrays withheld, or long "
-                "strings truncated (`omitted`, `withheld_arrays`, "
-                "`truncated_values`); `data.slice` carries `has_more`, "
-                "`next_offset`, `capped`. Closed namespaces are refused with "
-                "the reason — report the refusal, do not retry. Use "
-                "`mode=\"manifest\"` and `path` to drill into a bounded view; "
-                "there is no separate raw-data tool."
+                "Pass `namespace` to read one SOLUSDT runtime namespace "
+                "through `market.read`. "
+                "Use `mode=\"view\"` (default; bounded citable scalar view; "
+                "add `fields` to select canonical paths in one call), "
+                "`mode=\"manifest\"` (immediate child paths and kinds; "
+                "`length_known` is false when a paged total is unknown), "
+                "`mode=\"full\"` (namespace root, still bounded), or "
+                "`mode=\"describe\"` (static namespace metadata). Use `path` "
+                "with `offset`/`count` to read a branch or page lists, "
+                "streams and durable series. Every successful response carries "
+                "`namespace_info`; data reads also carry `data.projection`; "
+                "`complete` is false "
+                "when fields were omitted, arrays withheld, or strings "
+                "truncated (`omitted`, `withheld_arrays`, `truncated_values`). "
+                "`data.slice` carries `total`, `returned`, `has_more`, "
+                "`next_offset`, `capped`. `null` means not provided — never "
+                "zero. Closed namespaces are refused with the reason — report "
+                "the refusal, do not retry."
             ),
             "parameters": {
                 "type": "object",
                 "properties": {
                     "mode": {
                         "type": "string",
-                        "enum": ["view", "manifest", "full"],
+                        "enum": ["view", "manifest", "full", "describe"],
                         "description": (
                             "view (default): bounded scalar view of one "
                             "namespace. manifest: canonical child paths. "
-                            "full: raw namespace root. `namespace` is "
-                            "required in every mode."
+                            "full: namespace root, still bounded. describe: "
+                            "static namespace metadata and source. `namespace` "
+                            "is required in every mode."
                         ),
                     },
                     "namespace": {
@@ -364,6 +398,28 @@ def tool_schemas() -> list[dict[str, Any]]:
                             "Keys with dots use bracket form [\"53.9\"]."
                         ),
                     },
+                    "fields": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "minItems": 1,
+                        "maxItems": 20,
+                        "description": (
+                            "For mode=view on a latest document namespace, "
+                            "select up to 20 canonical paths in one call. "
+                            "Each path must exist; missing paths return an "
+                            "error rather than a partial map."
+                        ),
+                    },
+                    "cursor": {
+                        "type": "string",
+                        "description": (
+                            "Opaque stream-entry cursor from a previous "
+                            "mode=view response (`data.slice.next_cursor`). "
+                            "Continues a newest-first stream page without "
+                            "relying on a shifting offset; stream namespaces "
+                            "only."
+                        ),
+                    },
                     "substrate": {
                         "type": "string",
                         "description": "Worker name, required when namespace=substrate.",
@@ -402,7 +458,9 @@ def prompt_section(max_chars: int = 4000) -> str:
     lines.append(
         "DEEP READS: mode=\"manifest\" lists paths; path=\"...\" reads one "
         "branch; offset/count page lists, streams and rows; data.slice.has_more "
-        "tells you to continue; mode=\"full\" is namespace-root raw only.")
+        "tells you to continue; mode=\"full\" is namespace-root raw only; "
+        "mode=\"describe\" gives static metadata; fields=[...] selects paths "
+        "in one view read.")
     lines.append("")
     lines.append("CLOSED — a refusal is a finding; do not retry:")
     lines.extend(f"  {family}: {reason}" for family, reason in _CLOSED_FAMILIES)
@@ -440,6 +498,7 @@ __all__ = [
     "SurfaceRefusal",
     "closed_redis_namespaces",
     "closed_series_reason",
+    "describe_namespace",
     "describe",
     "postgres_surface",
     "prompt_section",

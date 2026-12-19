@@ -61,7 +61,7 @@ _PROJECTION_DISPLAY_LIMIT = 20
 _VIEW_CHAR_BUDGET = max(1_500, TOOLRESULT_INLINE_LIMIT - 2_000)
 _PATH_CHAR_BUDGET = _VIEW_CHAR_BUDGET
 _ENVELOPE_OMISSION = "__envelope__"
-_MODES = ("view", "full", "manifest")
+_MODES = ("view", "manifest", "full", "describe")
 _SIMPLE_KEY = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 
@@ -253,30 +253,31 @@ def project(
 
     # Pass 1 — every depth-0 scalar is considered before any nesting.
     for key, value in payload.items():
+        path = _join_key("", key)
         if isinstance(value, dict):
             if not value:
-                if can_add(key, "{}"):
-                    add(key, "{}")
+                if can_add(path, "{}"):
+                    add(path, "{}")
                 else:
-                    omitted.append(key)
+                    omitted.append(path)
             else:
-                nested.append((key, value))
+                nested.append((path, value))
         elif isinstance(value, (list, tuple)):
             marker = f"[{len(value)} items]"
-            if can_add(key, marker):
-                add(key, marker)
+            if can_add(path, marker):
+                add(path, marker)
                 if value and withheld is not None:
-                    withheld.append(key)
+                    withheld.append(path)
             else:
-                omitted.append(key)
+                omitted.append(path)
         else:
             leaf = _leaf(value)
-            if can_add(key, leaf):
-                add(key, leaf)
+            if can_add(path, leaf):
+                add(path, leaf)
                 if truncated is not None and _leaf_truncates(value):
-                    truncated.append(key)
+                    truncated.append(path)
             else:
-                omitted.append(key)
+                omitted.append(path)
 
     # Pass 2 — nesting, only with what is left. The computed ``output`` is
     # the evidence; wake triggers and provenance are metadata and must never
@@ -284,8 +285,7 @@ def project(
     # map alone can fill the whole field budget). Stable order is preserved
     # within each priority group.
     nested.sort(key=lambda item: 0 if item[0] == "output" else 1)
-    for key, value in nested:
-        path = _join_key("", key)
+    for path, value in nested:
         if exhausted():
             omitted.append(path)
             continue
@@ -334,7 +334,12 @@ def _age_ms(payload: Any) -> int | None:
         payload = payload[0] if payload and isinstance(payload[0], dict) else None
     if not isinstance(payload, dict):
         return None
-    for key in ("computed_at_ms", "observed_at_ms", "updated_at_ms", "generated_at"):
+    for key in (
+        "computed_at_ms", "observed_at_ms", "updated_at_ms", "generated_at_ms",
+        "generated_at", "received_ts_ms", "exchange_ts_ms",
+        "captured_at_ms", "window_end_ms", "computed_at", "observed_at",
+        "captured_at",
+    ):
         value = payload.get(key)
         if value is not None:
             age = read_paths._age_ms(value)
@@ -651,6 +656,8 @@ def _manifest_node(
         "path": path, "kind": "scalar", "type": _scalar_type(value),
         "value": _leaf(value),
     }
+    if _leaf_truncates(value):
+        node["value_truncated"] = True
     return node, None, []
 
 
@@ -739,12 +746,19 @@ def _bounded_path_value(
             # see its scalar shape and drill further via path.
             item = sliced[0]
             item_path = _join_index(base_path, start)
-            view, item_omitted, item_withheld, item_truncated = _project_view(
-                item, max_fields=48, depth=3, max_chars=max(500, budget - 300))
-            sliced = [view]
-            omitted = [_prefix_path(item_path, p) for p in item_omitted]
-            withheld = [_prefix_path(item_path, p) for p in item_withheld]
-            truncated = [_prefix_path(item_path, p) for p in item_truncated]
+            if isinstance(item, (list, tuple)):
+                sliced = [{"__list__": f"{len(item)} items"}]
+                if item:
+                    withheld.append(item_path)
+            else:
+                view, item_omitted, item_withheld, item_truncated = _project_view(
+                    item, max_fields=48, depth=3, max_chars=max(500, budget - 300))
+                sliced = [view]
+                omitted = [_prefix_path(item_path, p) for p in item_omitted]
+                withheld = [_prefix_path(item_path, p) for p in item_withheld]
+                truncated = [_prefix_path(item_path, p) for p in item_truncated]
+                if not isinstance(item, dict) and _leaf_truncates(item):
+                    truncated.append(item_path)
         meta = _slice_meta(base_path, total, offset, count, len(sliced))
         return sliced, omitted, withheld, truncated, meta, None
     if isinstance(value, dict):
@@ -785,12 +799,19 @@ def _bound_list_page(
     if sliced and _json_size(sliced) > budget:
         item = sliced[0]
         item_path = _join_index(base_path, absolute_offset)
-        view, item_omitted, item_withheld, item_truncated = _project_view(
-            item, max_fields=48, depth=3, max_chars=max(500, budget - 300))
-        sliced = [view]
-        omitted = [_prefix_path(item_path, p) for p in item_omitted]
-        withheld = [_prefix_path(item_path, p) for p in item_withheld]
-        truncated = [_prefix_path(item_path, p) for p in item_truncated]
+        if isinstance(item, (list, tuple)):
+            sliced = [{"__list__": f"{len(item)} items"}]
+            if item:
+                withheld.append(item_path)
+        else:
+            view, item_omitted, item_withheld, item_truncated = _project_view(
+                item, max_fields=48, depth=3, max_chars=max(500, budget - 300))
+            sliced = [view]
+            omitted = [_prefix_path(item_path, p) for p in item_omitted]
+            withheld = [_prefix_path(item_path, p) for p in item_withheld]
+            truncated = [_prefix_path(item_path, p) for p in item_truncated]
+            if not isinstance(item, dict) and _leaf_truncates(item):
+                truncated.append(item_path)
     return sliced, omitted, withheld, truncated
 
 
@@ -802,9 +823,18 @@ def _trim_manifest_node(
     if _json_size(node) <= _PATH_CHAR_BUDGET:
         return node, meta
     children = list(node.get("children") or [])
-    while children and _json_size(node) > _PATH_CHAR_BUDGET:
+    trimmed = False
+    while children:
+        candidate = {**node, "children": children}
+        if trimmed:
+            candidate["page_truncated"] = True
+        if _json_size(candidate) <= _PATH_CHAR_BUDGET:
+            break
         children.pop()
+        trimmed = True
     node = {**node, "children": children}
+    if trimmed:
+        node["page_truncated"] = True
     kind = node.get("kind")
     if kind == "dict":
         total = int(node.get("size") or 0)
@@ -819,6 +849,11 @@ def _trim_manifest_node(
         has_more = bool(children) and bool(meta and meta.get("has_more"))
     meta = _slice_meta(
         path, total, offset, count, len(children), has_more=has_more)
+    if trimmed and not children and total is not None and offset < total:
+        # Even one child exceeded the response budget. Never advertise the
+        # same offset as ``next_offset`` (that is a guaranteed loop); mark the
+        # page as capped and let the model drill into a narrower path.
+        meta = {**meta, "has_more": True, "next_offset": None, "capped": True}
     return node, meta
 
 
@@ -829,7 +864,12 @@ def _manifest_projection(manifest: dict[str, Any]) -> dict[str, Any]:
         if isinstance(child, dict) and child.get("value_truncated")
         and isinstance(child.get("path"), str)
     ]
-    return _projection_summary([], len(children), [], truncated)
+    if (manifest.get("value_truncated")
+            and isinstance(manifest.get("path"), str)
+            and manifest["path"]):
+        truncated.append(manifest["path"])
+    omitted = ["__manifest__"] if manifest.get("page_truncated") else []
+    return _projection_summary(omitted, len(children), [], truncated)
 
 
 def _bounded_manifest(
@@ -843,6 +883,91 @@ def _bounded_manifest(
         node, meta = _trim_manifest_node(
             node, meta, path=path, offset=offset, count=count)
     return node, meta
+
+
+def _normalize_fields(value: Any) -> list[str] | None:
+    """Normalize the optional ``fields`` selector; None means invalid."""
+    if value is None or value == "":
+        return []
+    if isinstance(value, str):
+        values = [value]
+    elif isinstance(value, (list, tuple)):
+        values = list(value)
+    else:
+        return None
+    fields: list[str] = []
+    for item in values:
+        text = str(item).strip()
+        if text and text not in fields:
+            fields.append(text)
+    if len(fields) > 20:
+        return None
+    return fields
+
+
+def _select_fields(
+    root: Any,
+    fields: list[str],
+    *,
+    budget: int = _VIEW_CHAR_BUDGET,
+) -> tuple[dict[str, Any], list[str], list[str], list[str]]:
+    """Resolve exact canonical paths into one bounded, citable map.
+
+    The selector is intentionally all-or-nothing: a missing or malformed
+    path raises ``PathError`` rather than silently returning a partial map
+    the model could mistake for complete.
+    """
+    parsed: list[tuple[str, Any]] = []
+    for raw in fields:
+        tokens = _parse_path(raw)
+        parsed.append((_canonical_path(tokens), _resolve_path(root, tokens)))
+
+    per_field = max(300, budget // max(1, len(parsed)))
+    selected: dict[str, Any] = {}
+    omitted: list[str] = []
+    withheld: list[str] = []
+    truncated: list[str] = []
+    for path, value in parsed:
+        value = read_paths.json_safe(value)
+        if isinstance(value, dict):
+            if _json_size(value) <= per_field:
+                selected[path] = value
+            else:
+                view, field_omitted, field_withheld, field_truncated = _project_view(
+                    value, max_fields=48, depth=3, max_chars=per_field)
+                selected[path] = view
+                omitted.extend(_prefix_path(path, p) for p in field_omitted)
+                withheld.extend(_prefix_path(path, p) for p in field_withheld)
+                truncated.extend(_prefix_path(path, p) for p in field_truncated)
+        elif isinstance(value, (list, tuple)):
+            if _json_size(value) <= per_field:
+                selected[path] = list(value)
+            else:
+                selected[path] = f"[{len(value)} items]"
+                if value:
+                    withheld.append(path)
+        else:
+            if _json_size(value) <= per_field:
+                selected[path] = _leaf(value)
+                if _leaf_truncates(value):
+                    truncated.append(path)
+            else:
+                text = value if isinstance(value, str) else str(value)
+                selected[path] = text[: max(1, per_field - 1)] + "…"
+                omitted.append(path)
+    return selected, omitted, withheld, truncated
+
+
+def _namespace_info(name: str) -> dict[str, Any] | None:
+    return surface.describe_namespace(name)
+
+
+def _attach_namespace_info(envelope: dict[str, Any], name: str) -> dict[str, Any]:
+    """Add static declaration metadata to a successful read's data."""
+    info = _namespace_info(name)
+    if info and isinstance(envelope.get("data"), dict):
+        envelope["data"]["namespace_info"] = info
+    return envelope
 
 
 # ---------------------------------------------------------------------------
@@ -1119,6 +1244,7 @@ async def _read_redis_namespace(
     spec: Any, name: str, sym: str, ven: str, *,
     store: RedisRuntimeStore, limit: int, off: int,
     requested_mode: str, path_tokens: list[int | str], path_text: str,
+    fields: list[str] | None = None, cursor: str | None = None,
 ) -> dict[str, Any]:
     ids = _ids(spec.template, sym, ven)
 
@@ -1146,13 +1272,14 @@ async def _read_redis_namespace(
                     reason="the namespace is declared but holds nothing for this identity")
             node = _resolve_path(fetched, path_tokens)
             base = _canonical_path(path_tokens)
+            aged = fetched[idx] if idx < len(fetched) else fetched
             if requested_mode == "manifest":
                 manifest, meta = _bounded_manifest(
                     node, base, offset=off, count=limit)
                 data: dict[str, Any] = {
                     "namespace": name, "source": "redis-live",
                     "symbol": sym, "venue": ven, "count": limit,
-                    "mode": "manifest", "age_ms": _age_ms(fetched),
+                    "mode": "manifest", "age_ms": _age_ms(aged),
                     "path": base, "manifest": manifest,
                     "projection": _manifest_projection(manifest),
                 }
@@ -1166,7 +1293,7 @@ async def _read_redis_namespace(
             data = {
                 "namespace": name, "source": "redis-live",
                 "symbol": sym, "venue": ven, "count": limit,
-                "mode": requested_mode, "age_ms": _age_ms(fetched),
+                "mode": requested_mode, "age_ms": _age_ms(aged),
                 "path": base, "payload": payload,
                 "projection": _projection_summary(
                     omitted, _shown_count(payload), withheld, truncated),
@@ -1215,21 +1342,59 @@ async def _read_redis_namespace(
             return _envelope(
                 "ns.read", data, segment="ledger", mode="snapshot", status="ok")
 
-        total = await _stream_length(store, name, ids)
-        fetch_count = min(off + limit, MAX_OFFSET + MAX_COUNT)
-        raw_payload = await store.read(name, ids=ids, count=fetch_count)
-        entries = raw_payload if isinstance(raw_payload, list) else []
-        if not entries:
-            return _envelope(
-                "ns.read",
-                {"namespace": name, "source": "redis-live",
-                 "symbol": sym, "venue": ven, "count": limit,
-                 "mode": requested_mode, "age_ms": None, "payload": None,
-                 "projection": _projection_summary([], 0, [])},
-                segment="ledger", mode="snapshot", status="empty",
-                reason="the namespace is declared but holds nothing for this identity")
-        page = entries[off:off + limit]
-        full_window = len(entries) >= off + limit
+        if cursor:
+            reader = getattr(store, "read_stream_entries", None)
+            if reader is None:
+                return _error(
+                    "cursor paging requires a store that exposes stream entry ids")
+            rows = await reader(
+                name, ids=ids, count=limit + 1, newest_first=True, cursor=cursor)
+            if not rows:
+                return _envelope(
+                    "ns.read",
+                    {"namespace": name, "source": "redis-live",
+                     "symbol": sym, "venue": ven, "count": limit,
+                     "mode": requested_mode, "age_ms": None, "payload": None,
+                     "slice": {**_slice_meta("", 0, 0, limit, 0, has_more=False),
+                               "next_cursor": None},
+                     "projection": _projection_summary([], 0, [])},
+                    segment="ledger", mode="snapshot", status="empty",
+                    reason="no stream entries after this cursor")
+            page_rows = rows[:limit]
+            page_ids = [str(entry_id) for entry_id, _ in page_rows]
+            entries = [entry for _, entry in page_rows]
+            page = entries
+            total = await _stream_length(store, name, ids)
+            page_off = 0
+            cursor_more = len(rows) > limit
+            cursor_next = page_ids[-1] if cursor_more and page_ids else None
+        else:
+            total = await _stream_length(store, name, ids)
+            fetch_count = min(off + limit, MAX_OFFSET + MAX_COUNT)
+            reader = getattr(store, "read_stream_entries", None)
+            if reader is not None:
+                rows = await reader(
+                    name, ids=ids, count=fetch_count, newest_first=True,
+                    cursor=None)
+                entries = [entry for _, entry in rows]
+                page_ids = [str(entry_id) for entry_id, _ in rows]
+            else:
+                raw_payload = await store.read(name, ids=ids, count=fetch_count)
+                entries = raw_payload if isinstance(raw_payload, list) else []
+                page_ids = []
+            if not entries:
+                return _envelope(
+                    "ns.read",
+                    {"namespace": name, "source": "redis-live",
+                     "symbol": sym, "venue": ven, "count": limit,
+                     "mode": requested_mode, "age_ms": None, "payload": None,
+                     "projection": _projection_summary([], 0, [])},
+                    segment="ledger", mode="snapshot", status="empty",
+                    reason="the namespace is declared but holds nothing for this identity")
+            page = entries[off:off + limit]
+            page_off = off
+            cursor_more = False
+            cursor_next = None
         page_present = bool(page)
         omitted: list[str] = []
         withheld: list[str] = []
@@ -1242,7 +1407,7 @@ async def _read_redis_namespace(
             entries_page = list(page)
             if len(entries_page) > cap:
                 omitted.extend(
-                    f"[{off + index}]"
+                    f"[{page_off + index}]"
                     for index in range(cap, len(entries_page)))
                 entries_page = entries_page[:cap]
             per_entry_chars = (
@@ -1254,7 +1419,7 @@ async def _read_redis_namespace(
                     entry, max_fields=24, depth=2,
                     max_chars=per_entry_chars)
                 projected_entries.append(entry_view)
-                entry_path = f"[{off + index}]"
+                entry_path = f"[{page_off + index}]"
                 omitted.extend(
                     _prefix_path(entry_path, path) for path in entry_omitted)
                 withheld.extend(
@@ -1263,19 +1428,38 @@ async def _read_redis_namespace(
                     _prefix_path(entry_path, path) for path in entry_truncated)
             payload = projected_entries
             returned_entries = len(projected_entries)
-        if total is not None:
-            has_more = off + returned_entries < total
+        if cursor:
+            if returned_entries < len(page_ids):
+                cursor_next = (
+                    page_ids[returned_entries - 1] if returned_entries else None)
+                cursor_more = True
+            has_more = cursor_more
         else:
-            has_more = bool(
-                returned_entries and (
-                    len(entries) >= off + limit
-                    or returned_entries < len(page)))
+            if total is not None:
+                has_more = page_off + returned_entries < total
+            else:
+                has_more = bool(
+                    returned_entries and (
+                        len(entries) >= page_off + limit
+                        or returned_entries < len(page)))
+            if page_ids and has_more and page_off + returned_entries > 0:
+                cursor_next = page_ids[page_off + returned_entries - 1]
+            else:
+                cursor_next = None
         meta = _slice_meta(
-            "", total, off, limit, returned_entries, has_more=has_more)
+            "", total, page_off, limit, returned_entries, has_more=has_more)
+        if cursor:
+            meta = {
+                **meta,
+                "next_offset": None,
+                "next_cursor": cursor_next if has_more else None,
+            }
+        elif page_ids:
+            meta = {**meta, "next_cursor": cursor_next if has_more else None}
         data = {
             "namespace": name, "source": "redis-live",
             "symbol": sym, "venue": ven, "count": limit,
-            "mode": requested_mode, "age_ms": _age_ms(entries),
+            "mode": requested_mode, "age_ms": _age_ms(page),
             "payload": payload, "slice": meta,
             "projection": _projection_summary(
                 omitted, _shown_count(payload), withheld, truncated),
@@ -1299,6 +1483,26 @@ async def _read_redis_namespace(
              "projection": _projection_summary([], 0, [])},
             segment="ledger", mode="snapshot", status="empty",
             reason="the namespace is declared but holds nothing for this identity")
+
+    if fields:
+        selected, omitted, withheld, truncated = _select_fields(raw_payload, fields)
+        return _envelope(
+            "ns.read",
+            {
+                "namespace": name,
+                "source": "redis-live",
+                "symbol": sym,
+                "venue": ven,
+                "count": limit,
+                "mode": "view",
+                "age_ms": age,
+                "payload": selected,
+                "fields": fields,
+                "projection": _projection_summary(
+                    omitted, _shown_count(selected), withheld, truncated),
+            },
+            segment="ledger", mode="snapshot", status="ok",
+        )
 
     if path_tokens:
         node = _resolve_path(raw_payload, path_tokens)
@@ -1380,6 +1584,38 @@ async def _read_redis_namespace(
         reason=None if present else "the namespace is declared but holds nothing for this identity")
 
 
+def _describe_envelope(name: str, sym: str, ven: str) -> dict[str, Any]:
+    """Static metadata for one namespace, without touching a store."""
+    closed_reason = surface.closed_series_reason(name)
+    if closed_reason:
+        return _envelope(
+            "ns.read",
+            {"namespace": name, "source": "postgres-durable",
+             "refused": True, "symbol": sym},
+            segment="ledger", mode="snapshot",
+            status="refused", reason=closed_reason)
+    if name in surface.POSTGRES_SERIES:
+        info = surface.describe_namespace(name) or {}
+        return _envelope(
+            "ns.read",
+            {"mode": "describe", "symbol": sym, "venue": ven, **info},
+            segment="history", mode="snapshot", status="ok")
+    try:
+        surface.require_readable(name)
+    except surface.SurfaceRefusal as exc:
+        return _envelope(
+            "ns.read",
+            {"namespace": name, "source": "redis-live", "refused": True,
+             "symbol": sym},
+            segment="ledger", mode="snapshot",
+            status="refused", reason=exc.reason)
+    info = surface.describe_namespace(name) or {}
+    return _envelope(
+        "ns.read",
+        {"mode": "describe", "symbol": sym, "venue": ven, **info},
+        segment="ledger", mode="snapshot", status="ok")
+
+
 async def read_tool(
     namespace: str,
     store: RedisRuntimeStore | None = None,
@@ -1391,6 +1627,8 @@ async def read_tool(
     *,
     path: Any = None,
     offset: Any = None,
+    fields: Any = None,
+    cursor: Any = None,
     history_fetch: Any = None,
     history_count: Any = None,
 ) -> dict[str, Any]:
@@ -1402,11 +1640,25 @@ async def read_tool(
     if requested_mode not in _MODES:
         return _error(
             f"unknown mode {mode!r}; known: {', '.join(_MODES)}")
+    fields_list = _normalize_fields(fields)
+    if fields_list is None:
+        return _error("fields must be a list of at most 20 canonical paths")
+    if fields_list and requested_mode == "describe":
+        return _error("fields cannot be combined with mode='describe'")
+    if fields_list and requested_mode != "view":
+        return _error("fields is only supported with mode='view'")
+    cursor_text = str(cursor).strip() if cursor is not None else ""
+    if cursor_text and requested_mode != "view":
+        return _error("cursor is only supported with mode='view'")
     path_text = str(path).strip() if path is not None else ""
+    if fields_list and path_text:
+        return _error("fields and path cannot be combined")
     try:
         path_tokens = _parse_path(path_text) if path_text else []
     except PathError as exc:
         return _path_error_envelope(name, path_text, exc.reason)
+    if requested_mode == "describe":
+        return _describe_envelope(name, sym, ven)
     off = _offset(offset)
 
     closed_reason = surface.closed_series_reason(name)
@@ -1419,6 +1671,18 @@ async def read_tool(
             status="refused", reason=closed_reason)
 
     if name in surface.POSTGRES_SERIES:
+        if fields_list:
+            return _error(
+                "fields is supported for latest document namespaces; "
+                "use mode='manifest' and path=... for durable series")
+        if cursor_text:
+            return _error(
+                "cursor is only supported for stream namespaces; "
+                "use mode='manifest' and offset for durable series")
+        if ven != DEFAULT_VENUE and name == "substrate":
+            return _error(
+                f"namespace {name!r} is symbol-scoped and not venue-filtered; "
+                f"the runtime captures {DEFAULT_VENUE} only")
         if requested_mode == "full" and path_tokens:
             return _error(
                 "mode='full' returns the raw namespace root; use "
@@ -1432,10 +1696,11 @@ async def read_tool(
         if count_fn is None and history_fetch is None:
             count_fn = history.count
         try:
-            return await _read_postgres_series(
+            result = await _read_postgres_series(
                 fetch, count_fn, name, sym, ven, substrate,
                 limit=limit, off=off, requested_mode=requested_mode,
                 path_tokens=path_tokens, path_text=path_text)
+            return _attach_namespace_info(result, name)
         except PathError as exc:
             return _path_error_envelope(name, path_text or "rows", exc.reason)
         except Exception as exc:  # noqa: BLE001 — surfaced as a finding
@@ -1456,6 +1721,21 @@ async def read_tool(
             segment="ledger", mode="snapshot",
             status="refused", reason=exc.reason)
 
+    if ven != DEFAULT_VENUE and "{venue}" not in spec.template:
+        return _error(
+            f"namespace {name!r} is symbol-scoped and not venue-filtered; "
+            f"the runtime captures {DEFAULT_VENUE} only")
+    if fields_list and spec.kind == "stream":
+        return _error(
+            "fields is supported for latest document namespaces; "
+            "use mode='manifest' and path/offset for streams")
+    if cursor_text:
+        if spec.kind != "stream":
+            return _error("cursor is only supported for stream namespaces")
+        if path_tokens:
+            return _error("cursor cannot be combined with path")
+        if off != 0:
+            return _error("cursor cannot be combined with offset")
     if requested_mode == "full" and path_tokens:
         return _error(
             "mode='full' returns the raw namespace root; use "
@@ -1467,12 +1747,14 @@ async def read_tool(
     limit = _count(count, default=default_n)
     store = store or get_store()
     try:
-        return await _read_redis_namespace(
+        result = await _read_redis_namespace(
             spec, name, sym, ven, store=store, limit=limit, off=off,
             requested_mode=requested_mode, path_tokens=path_tokens,
-            path_text=path_text)
+            path_text=path_text, fields=fields_list,
+            cursor=cursor_text or None)
+        return _attach_namespace_info(result, name)
     except PathError as exc:
-        return _path_error_envelope(name, path_text, exc.reason)
+        return _path_error_envelope(name, path_text or "fields", exc.reason)
 
 
 # ---------------------------------------------------------------------------
@@ -1499,6 +1781,8 @@ async def dispatch(
             namespace, store, args.get("symbol"), args.get("venue"),
             args.get("count"), args.get("substrate"), args.get("mode"),
             path=args.get("path"), offset=args.get("offset"),
+            fields=args.get("fields"),
+            cursor=args.get("cursor"),
             history_fetch=history_fetch, history_count=history_count)
     except Exception as exc:  # noqa: BLE001 — a tool failure is an envelope
         return _error(f"{type(exc).__name__}: {exc}")
