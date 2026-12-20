@@ -97,6 +97,26 @@ does not read the market or other services and cannot retain a workspace.
 Label the result **derived**, cite the published input paths, and report
 missing, stale, or incompatible inputs rather than inventing replacements.
 
+### Wall analysis sibling (`wall_analysis`, when offered)
+
+Use `wall_analysis` for operator-requested derived wall calculations instead
+of copying wall arrays into `compute`. It is a separate tool with closed
+operations: `snapshot` (bounded current wall picture), `levels` (ranked
+`book_walls` around mid in `band_bps`), `balance` (bid/ask wall aggregates in
+the band), and `context` (published wall_migration/path_absorption/absorption
+state plus derived distances). Optional parameters: `side` (`both`/`bid`/`ask`),
+`band_bps` (1–2000, default 100), `min_notional`, `top_n` (1–20, default 5).
+It requires `compute_receipt` from a successful `market_read` in this turn.
+The plugin reads bounded probe slices itself; you do not paste arrays.
+
+Read `sources`, `warnings`, and published-vs-derived sections. Report degraded
+or insufficient sources, ages, nulls, and list caps plainly; never treat a
+`__truncated__` marker as a level or zero. Use published wall products
+(`analysis.wall_migration`, `analysis.path_absorption`, `substrate.absorption`)
+directly for their published verdicts. Label `wall_analysis` output **derived**
+and cite its sources. Do not use it for imputation, probabilities, orders, or
+recommendations.
+
 ## 2. Regulating the data — truth rules
 
 ### Status and envelope

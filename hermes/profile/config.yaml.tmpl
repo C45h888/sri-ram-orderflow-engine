@@ -38,9 +38,10 @@ plugins:
   enabled: [market, compute]
 
 platform_toolsets:
-  # No terminal, host code execution, or file tools. The Telegram gateway may
-  # delegate derived arithmetic to the isolated compute service after a read.
-  cli: [market, web, memory]
+  # No terminal, host code execution, or file tools. The CLI and Telegram
+  # surfaces may delegate derived arithmetic to the isolated compute service
+  # after a read.
+  cli: [market, market_compute, web, memory]
   telegram: [market, market_compute, web, memory, clarify]
 
 tool_output:

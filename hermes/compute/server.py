@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
 import selectors
@@ -18,6 +19,20 @@ _REQUEST_BYTES = 16_384
 _RESPONSE_BYTES = 8_192
 _WALL_S = 5
 _RUNNER = str(Path(__file__).with_name("runner.py").resolve())
+_WALL_RUNNER = str(Path(__file__).with_name("wall_runner.py").resolve())
+
+
+def _load_wall_module():
+    spec = importlib.util.spec_from_file_location(
+        "compute_wall_supervisor", Path(__file__).with_name("wall.py"))
+    if spec is None or spec.loader is None:
+        raise RuntimeError("Could not load wall operations")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+_WALL = _load_wall_module()
 
 
 def _error(reason: str) -> dict:
@@ -62,6 +77,9 @@ def _collect(child: subprocess.Popen, deadline: float) -> dict:
         if isinstance(reply, dict) and reply.get("status") == "ok" and "result" in reply:
             json.dumps(reply["result"], allow_nan=False)
             return {"status": "ok", "result": reply["result"]}
+        if isinstance(reply, dict) and reply.get("status") == "insufficient":
+            if isinstance(reply.get("reason"), str) and reply["reason"]:
+                return {"status": "insufficient", "reason": reply["reason"][:200]}
         if isinstance(reply, dict) and reply.get("status") == "error":
             if isinstance(reply.get("reason"), str):
                 return _error(reply["reason"][:200])
@@ -95,6 +113,44 @@ def calculate(body: bytes) -> dict:
         return _error("The isolated compute process is unavailable.")
 
 
+def calculate_wall(body: bytes) -> dict:
+    if len(body) > _REQUEST_BYTES:
+        return _error("The wall analysis request exceeds its 16 KiB limit.")
+    try:
+        request = json.loads(body.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError, RecursionError):
+        return _error("Expected a finite JSON wall analysis request.")
+    problem = _WALL.validate_request(request)
+    if problem:
+        return _error(f"Invalid wall analysis request: {problem}")
+    try:
+        encoded = json.dumps(
+            request, ensure_ascii=True, allow_nan=False, separators=(",", ":")
+        ).encode("utf-8")
+    except (TypeError, ValueError, RecursionError):
+        return _error("Wall analysis request must be finite JSON.")
+    if len(encoded) > _REQUEST_BYTES:
+        return _error("The wall analysis request exceeds its 16 KiB limit.")
+    deadline = time.monotonic() + _WALL_S
+    try:
+        with os.fdopen(os.memfd_create("wall-input", os.MFD_CLOEXEC), "w+b") as buf:
+            buf.write(encoded)
+            buf.seek(0)
+            with subprocess.Popen(
+                [sys.executable, "-IB", _WALL_RUNNER], cwd="/", env={}, stdin=buf,
+                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, close_fds=True,
+            ) as child:
+                try:
+                    return _collect(child, deadline)
+                finally:
+                    if child.poll() is None:
+                        child.kill()
+    except subprocess.TimeoutExpired:
+        return _error("The wall calculation exceeded its time limit.")
+    except (AttributeError, OSError):
+        return _error("The isolated wall process is unavailable.")
+
+
 class Handler(BaseHTTPRequestHandler):
     def setup(self) -> None:
         self.request.settimeout(3)
@@ -118,7 +174,7 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(404, _error("Unknown compute route."))
 
     def do_POST(self) -> None:  # noqa: N802
-        if self.path != "/compute":
+        if self.path not in ("/compute", "/wall"):
             self.reply(404, _error("Unknown compute route."))
             return
         lengths = self.headers.get_all("Content-Length") or []
@@ -136,7 +192,7 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(400, _error("Incomplete compute request."))
             return
         # HTTPServer handles one request at a time, including worker execution.
-        self.reply(200, calculate(body))
+        self.reply(200, calculate(body) if self.path == "/compute" else calculate_wall(body))
 
 
 def main() -> None:
@@ -147,6 +203,22 @@ def main() -> None:
     }).encode())
     if check != {"status": "ok", "result": 6}:
         raise SystemExit(f"compute startup self-check failed: {check.get('reason')}")
+    wall_check = calculate_wall(json.dumps({
+        "operation": "balance",
+        "scope": {"symbol": "SOLUSDT", "venue": "futures"},
+        "params": {"band_bps": 100, "min_notional": 0, "side": "both", "top_n": 5},
+        "inputs": {
+            "mid": 100.0,
+            "mid_source": "selfcheck",
+            "book_walls": {
+                "bids": [{"price": 99.0, "qty": 1.0, "notional": 99.0}],
+                "asks": [{"price": 101.0, "qty": 1.0, "notional": 101.0}],
+            },
+        },
+    }, separators=(",", ":")).encode())
+    if (wall_check.get("status") != "ok"
+            or (wall_check.get("result") or {}).get("total_wall_count") != 2):
+        raise SystemExit(f"wall startup self-check failed: {wall_check.get('reason')}")
 
     def stop(*_args):
         raise SystemExit(0)

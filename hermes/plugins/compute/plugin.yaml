@@ -1,5 +1,8 @@
 name: compute
-version: 1.0.0
-description: Bounded Python calculations over explicit inputs in the isolated Hermes compute service.
+version: 1.1.0
+description: >
+  Isolated compute plugin: the bounded explicit-input Python compute tool and
+  the wall_analysis sibling tool over bounded probe wall slices, both using
+  the credential-free Hermes compute service.
 author: crypto-ai-anal
 kind: standalone

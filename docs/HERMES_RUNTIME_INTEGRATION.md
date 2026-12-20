@@ -6,8 +6,11 @@
 > local state writers and cleanup daemon, the raw probe route, the Python
 > helper/tooling package, and `execute_code` are retired; §20 is historical.
 > The agent reads worker projections through `market.read` and interprets them.
-> The Telegram gateway's separate, stateless Python `compute` tool requires
-> a current-turn data read and cannot reach the runtime (§23).
+> The CLI and Telegram surfaces' separate, stateless Python `compute` tool
+> requires a current-turn data read and cannot reach the runtime (§23). A
+> sibling `wall_analysis` tool fetches bounded wall slices through the probe
+> plugin side and runs trusted wall operations in the same isolated service
+> (§23.1).
 > See `docs/GOLD_DECOMPOSITION_SPEC.md` §14 for the deletion scope and
 > verification; no live deployment/parity is asserted by the source cleanup.
 
@@ -1143,15 +1146,17 @@ updated with the new modes and `fields` selection.
 
 ---
 
-## 23. Gateway-only derived computation
+## 23. CLI and Telegram derived computation
 
 `compute` is a Hermes tool, not a probe endpoint or a new market source. It is
-on by default for the configured Telegram gateway, not the standalone CLI.
+on for both the configured Telegram gateway and the classic CLI. TUI, desktop,
+ACP, and other surfaces are not allowed.
 No upstream terminal, local code execution, or raw-data helper is enabled.
 
 1. `market_read` obtains the relevant published inputs. On a successful
    `view`/`full` with usable payload/rows (not a preview, empty read, or
-   metadata), the gateway adds a top-level `compute_receipt`.
+   metadata), the plugin adds a top-level `compute_receipt` on an allowed
+   surface.
 2. In a subsequent call, the model passes that receipt, a small Python `code`
    program, and a non-empty `inputs` JSON object. The program assigns a finite
    JSON value to `result`. For decimal precision, return a string. Normal
@@ -1164,8 +1169,10 @@ No upstream terminal, local code execution, or raw-data helper is enabled.
 
 The handler uses Hermes's [tool execution middleware](https://github.com/NousResearch/hermes-agent/blob/0d1146454c1f98757ec420f14ab480c29dc8367e/apps/docs/content/en/developer-guide/middleware.md)
 and its in-process session context (API checked at the v1.0.3 source pin in
-§11). If a base image does not supply this context, compute fails closed;
-market reads still work. Recheck the middleware on base image upgrades.
+§11 and re-verified on the rebuilt `1.0.8` pinned image, whose `context_surface()`
+returns `"cli"` and whose tool-call identity carries `session_id`/`turn_id`).
+If a base image does not supply this context, compute fails closed; market
+reads still work. Recheck the middleware on base image upgrades.
 
 ### Isolation and limits
 
@@ -1197,3 +1204,35 @@ prices) and verify a successful `market_read` appears before `compute`, with
 the final output labeled derived and its inputs cited. Use a data view, not
 an inventory-only `describe`. Do not enable the built-in terminal to debug
 this tool.
+
+### 23.1 Wall analysis sibling (`wall_analysis`)
+
+`wall_analysis` is a sibling tool in the same `compute` plugin and
+`market_compute` toolset, exposed on both `telegram` and `cli` with the same
+same-session/same-turn `compute_receipt` gate. `compute` itself is unchanged:
+explicit JSON `inputs` + Python `code`, with no market data access.
+
+The trusted Hermes plugin fetches bounded wall slices through
+`MARKET_PROBE_URL` (its existing probe-only path) and compacts them before
+sending a closed typed request (`operation`, `scope`, `params`, `inputs`) to
+`POST /wall` on `hermes-compute`. It never sends model-authored Python.
+`hermes-compute` validates the request and runs trusted operations in a
+locked worker with the same seccomp/resource limits as `runner.py`; the
+container keeps no probe/store credentials, mounts, or additional network
+access.
+
+Operations: `snapshot`, `levels`, `balance`, and `context`; parameters are
+bounded (`side`, `band_bps` 1–2000, `min_notional`, `top_n` 1–20). Results
+are bounded summaries under the existing 8 KiB reply ceiling, with `sources`
+metadata (namespace, status, age/timestamps, warnings), explicit
+published-vs-derived sections, preserved nulls, and honest `insufficient` /
+`error` statuses. The plugin never uses
+`substrate.density.output.fut_significant_levels` (its worker cap leaves
+128 low-bid entries plus a `"__truncated__"` marker; use `book_walls`,
+`ask_wall_ladder`, absorption, and `wall_migration` instead). Separate probe
+reads are not one atomic snapshot; source timestamps/ages are reported.
+
+Roll out with `docker compose up -d --build --no-deps hermes-compute hermes`.
+Exercise `snapshot`, `levels`, `balance`, and `context` from both CLI and
+Telegram, including a missing/empty source and a same-turn receipt failure;
+confirm the compute tool still returns its existing results.

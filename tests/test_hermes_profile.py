@@ -81,12 +81,13 @@ class ShippedProfileTests(unittest.TestCase):
     def test_the_tool_list_is_the_boundary(self):
         config = yaml.safe_load((self.home / "config.yaml").read_text())
         self.assertEqual(config["platform_toolsets"]["cli"],
-                         ["market", "web", "memory"])
+                         ["market", "market_compute", "web", "memory"])
         self.assertEqual(config["platform_toolsets"]["telegram"],
                          ["market", "market_compute", "web", "memory", "clarify"])
         for surface in ("cli", "telegram"):
             toolsets = config["platform_toolsets"][surface]
             self.assertIn("market", toolsets)
+            self.assertIn("market_compute", toolsets)
             # No shell, no repository write access, no browser.
             for forbidden in ("code_execution", "terminal", "file",
                               "browser", "delegation"):
@@ -121,6 +122,9 @@ class ShippedProfileTests(unittest.TestCase):
         self.assertIn("no terminal", runtime_map)
         self.assertIn("no local code-execution tool", runtime_map)
         self.assertIn("compute_receipt", runtime_map)
+        self.assertIn("compute` (CLI and Telegram)", runtime_map)
+        self.assertIn("wall_analysis", runtime_map)
+        self.assertNotIn("compute` (Telegram gateway)", runtime_map)
         self.assertIn("no raw-data helper", runtime_map)
         self.assertNotIn("execute_code", runtime_map)
         self.assertNotIn("helper.py", runtime_map)
@@ -158,6 +162,7 @@ class ShippedProfileTests(unittest.TestCase):
         self.assertIn("`namespace` is required", soul)
         self.assertIn("no terminal or gateway-local", soul)
         self.assertIn("compute_receipt", soul)
+        self.assertIn("wall_analysis", soul)
         self.assertNotIn("execute_code", soul)
         self.assertNotIn("__surface__", soul)
 
@@ -215,6 +220,7 @@ class ShippedProfileTests(unittest.TestCase):
             "built from the projections you pulled",
             "meta-signature",
             "market.read",
+            "wall_analysis",
             "Data-only",
             "No entry, no target, no stop",
             "no execution means no position",

@@ -11,7 +11,7 @@
 # No gateway, no Telegram, no Redis, no Postgres — those are later phases.
 #
 #   ./scripts/hermes_shell_check.sh            # full run
-#   ./scripts/hermes_shell_check.sh --no-model # skip step 5 (no key needed)
+#   ./scripts/hermes_shell_check.sh --no-model # structural checks only (no model calls)
 set -u
 
 cd "$(dirname "$0")/.." || exit 1
@@ -24,9 +24,23 @@ ok()   { printf '  PASS  %s\n' "$1"; }
 bad()  { printf '  FAIL  %s\n' "$1"; FAILED=$((FAILED + 1)); }
 skip() { printf '  SKIP  %s\n' "$1"; }
 
-# `docker compose run` inherits stdin; a closed stdin makes the CLI think it
-# is non-interactive in ways that change the dispatcher path.
-run_hermes() { docker compose run --rm -T hermes "$@" 2>&1; }
+# Prefer the already-running service: Hermes 1.0.8 routes `-z` through the
+# profile gateway, which a sibling one-shot compose-run container cannot reach.
+# Flags run through the `hermes` CLI; file commands run directly via exec.
+HERMES_RUNNING=0
+if docker compose ps --status running --services 2>/dev/null | grep -qx hermes; then
+    HERMES_RUNNING=1
+fi
+run_hermes() {
+    if [ "$HERMES_RUNNING" -eq 1 ]; then
+        case "${1:-}" in
+            -*) docker compose exec -T hermes hermes "$@" 2>&1 ;;
+            *)  docker compose exec -T hermes "$@" 2>&1 ;;
+        esac
+    else
+        docker compose run --rm -T hermes "$@" 2>&1
+    fi
+}
 
 echo "== 1. base image =="
 BASE=$(docker compose config 2>/dev/null | awk '/HERMES_IMAGE/{print $2; exit}')
@@ -34,8 +48,10 @@ echo "  base: ${BASE:-unknown}"
 if docker image inspect "${BASE%%@*}" >/dev/null 2>&1; then
     DIGEST=$(docker image inspect --format '{{index .RepoDigests 0}}' "${BASE%%@*}" 2>/dev/null)
     ok "base image present (${DIGEST:-no digest})"
+elif docker image inspect "$BASE" >/dev/null 2>&1; then
+    ok "base image present ($BASE)"
 else
-    bad "base image missing — docker pull ${BASE}"
+    skip "base image is resolved from the pinned digest at build time ($BASE)"
 fi
 
 echo "== 2. build =="
@@ -68,6 +84,11 @@ case "$CFG" in
     *'${'*) bad "an unresolved placeholder survived rendering" ;;
     *)      ok "no unresolved placeholders" ;;
 esac
+case "$CFG" in
+    *'cli: [market, market_compute, web, memory]'*)
+        ok "CLI toolset includes market_compute" ;;
+    *)  bad "CLI toolset does not include market_compute" ;;
+esac
 
 SOUL=$(run_hermes cat /opt/data/SOUL.md)
 case "$SOUL" in
@@ -76,11 +97,23 @@ case "$SOUL" in
 esac
 
 echo "== 5. toolset selection =="
-TOOLS=$(run_hermes -z "List the names of the tools you can call, one per line, and nothing else." || true)
-case "$TOOLS" in
-    *web_search*|*web*) ok "web toolset is reachable" ;;
-    *)                  bad "web toolset not visible (model path may be down)"; printf '%s\n' "$TOOLS" | head -10 ;;
-esac
+if [ "$RUN_MODEL" -eq 0 ]; then
+    skip "toolset model listing (--no-model)"
+else
+    TOOLS=$(run_hermes -z "List the names of the tools you can call, one per line, and nothing else." || true)
+    case "$TOOLS" in
+        *web_search*|*web*) ok "web toolset is reachable" ;;
+        *)                  bad "web toolset not visible (model path may be down)"; printf '%s\n' "$TOOLS" | head -10 ;;
+    esac
+    case "$TOOLS" in
+        *compute*) ok "compute tool is reachable on the CLI surface" ;;
+        *)         bad "compute tool not visible on the CLI surface" ;;
+    esac
+    case "$TOOLS" in
+        *wall_analysis*) ok "wall_analysis tool is reachable on the CLI surface" ;;
+        *)               bad "wall_analysis tool not visible on the CLI surface" ;;
+    esac
+fi
 
 echo "== 6. model path =="
 if [ "$RUN_MODEL" -eq 0 ]; then

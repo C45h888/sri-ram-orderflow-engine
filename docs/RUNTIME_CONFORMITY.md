@@ -5,6 +5,10 @@ split as running now (2026-12-15). When this file conflicts with an older
 doc, this file wins. Older docs are kept for provenance but must carry a
 `SUPERSEDED` / `HISTORICAL` banner that points here.
 
+The [Hermes migration contract](HERMES_MIGRATION_CONTRACT.md) describes the
+target after OOAgent retirement. It does not change the currently deployed
+boundaries below.
+
 ## 1. The two runtimes (plus one deferred)
 
 ### Runtime A — OO Agent (`market_service/nooa_harness/` + `ooagent` service)
@@ -44,12 +48,21 @@ Never infers canonically.
   and optional `fields` selection for latest views. The raw probe route,
   Python helper/tooling package, and `execute_code` have been removed from
   the runtime. `market_read` is the only model-facing market data path.
-- Gateway compute: `compute` runs small, user-requested calculations over
-  explicit JSON values, with no data access. The Hermes plugin requires a
-  successful data `market_read` receipt from the same Telegram turn. Python
-  runs only in the `hermes-compute` container, in a fresh syscall-restricted
-  process. It has no probe/store credentials, persistent mounts, filesystem
-  or network syscalls. Results are derived working, not published evidence.
+- CLI and Telegram compute: `compute` runs small, user-requested calculations
+  over explicit JSON values, with no data access. The Hermes plugin allows the
+  `telegram` and `cli` surfaces only and requires a successful data
+  `market_read` receipt from the same session and turn. Python runs only in
+  the `hermes-compute` container, in a fresh syscall-restricted process. It
+  has no probe/store credentials, persistent mounts, filesystem or network
+  syscalls. Results are derived working, not published evidence.
+- Wall analysis sibling: `wall_analysis` is registered in the same `compute`
+  plugin and `market_compute` toolset for CLI and Telegram, with the same
+  receipt and surface gates. It fetches bounded wall slices through the
+  probe from the trusted plugin and sends a closed typed request to the
+  isolated compute service, which runs trusted wall operations in a locked
+  worker (no model code, no probe/store network or credentials). Results
+  carry source ages/status and derived metrics; published wall products stay
+  published evidence.
 - Probe: pure read surface, no writes, calculations, or cycle trigger. It
   uses `PROBE_REDIS_URL` (`interpret`) and `READER_DATABASE_URL`
   (`interpret_ro`), with no fallback to `REDIS_URL` / `DATABASE_URL`.
@@ -84,8 +97,9 @@ Never infers canonically.
   depth capture as one container (`market_service/ingest.py`); the reader
   role converges inside the `db-init` one-shot
   (`market_service/commands/reader_role.py` executing `db/reader_role.sql`).
-- May do: `market_read`, bounded gateway `compute`, `web_search/extract`, own
-  notes, clarifying questions.
+- May do: `market_read`, bounded CLI/Telegram `compute`, sibling
+  `wall_analysis` (derived wall metrics), `web_search/extract`, own notes,
+  clarifying questions.
 - Never does: trigger an inference cycle, write to Redis/Postgres, or read OO
   conclusions (`inference.*` / `canonical_output`), or run gateway-local code.
 

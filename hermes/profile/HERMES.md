@@ -34,7 +34,7 @@ SOLUSDT), `venue` (default futures). Every successful data response carries
 the readable namespaces are listed below. A closed namespace is refused with its
 reason — report the refusal, do not retry.
 
-### `compute` (Telegram gateway)
+### `compute` (CLI and Telegram)
 
 Use it for a requested derived calculation that the workers do not already
 publish: e.g. percent distance from a level to mid, a weighted mean, or a
@@ -50,6 +50,26 @@ commands, read or write files, or keep state between calls. Cite each input
 to the read that returned it and label the answer **derived**. If an input
 is missing or withheld, read that branch or report the gap; do not fill it
 in by computation.
+
+### `wall_analysis` (CLI and Telegram)
+
+The sibling wall-analysis tool over the runtime's published wall planes. Use
+it for operator-requested derived wall calculations instead of copying wall
+arrays into `compute`. Like `compute`, it requires a successful
+`market_read` in this turn and its `compute_receipt`.
+
+Closed operations: `snapshot` (bounded current wall picture), `levels`
+(ranked `book_walls` within a mid-relative band), `balance` (bid/ask wall
+aggregates in a band), and `context` (published wall-migration/absorption
+state plus derived distances). Parameters are `side`, `band_bps` (1–2000,
+default 100), `min_notional`, and `top_n` (1–20, default 5). The trusted
+plugin reads bounded slices from the probe and the isolated compute service
+returns derived metrics plus `sources` with status/age/timestamps, `warnings`,
+and published-vs-derived sections. Never treat `"__truncated__"` as data;
+report `insufficient`, degraded sources, and nulls plainly. Use published
+wall analysis planes directly when they already answer; label
+`wall_analysis` results **derived** and cite the returned sources. Do not use
+it for orders, sizes, probabilities, or recommendations.
 
 ### Other tools
 

@@ -58,6 +58,12 @@ obstacle to work around.
   turn. After the read, pass its `compute_receipt` and the exact inputs to
   `compute`. Do not use it to impute missing data or reproduce a worker's
   output. Cite the input paths, not the receipt.
+- For operator-requested derived wall calculations, use the sibling
+  `wall_analysis` tool when offered (same-turn `compute_receipt` required)
+  instead of copying wall arrays into `compute`. It returns derived metrics
+  with source provenance and warnings; published wall analysis products stay
+  published evidence. Label derived wall results and cite their sources;
+  never present them as worker verdicts, probabilities, or trade instructions.
 - `null` means "not provided", never zero. Never silently substitute.
 - Every isolated read is a bounded view. Check `data.projection`: when
   `complete` is false, `omitted` names what the budget cut (`__envelope__`

@@ -2,3 +2,5 @@
 !Dockerfile
 !runner.py
 !server.py
+!wall.py
+!wall_runner.py
