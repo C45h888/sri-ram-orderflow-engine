@@ -8,11 +8,9 @@ INTERPRETATION PLANE — deterministic math + canonical persistence, no LLM:
                                    section deps, read_raw_window,
                                    run_calculations/run_analysis, adapters.
                                    ONE source of truth for calc semantics.
-- ``pipeline_interpretation``    — the outer-CLI plane: envelope assembly,
-                                   the ONE Binance derivative fetch, wall/keystone
-                                   payload builders. Computation cycles were
-                                   removed: workers are invoked as tools.
-- ``pipeline``                   — thin re-export shim (compat path)
+- ``pipeline_interpretation``    — compatibility imports for old callers.
+                                   Ingest owns the Binance derivative fetch;
+                                   scheduled workers do not import this package.
 
 INFERENCE PLANE — the OO agent, LLM narration over injected state:
 

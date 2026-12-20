@@ -15,8 +15,9 @@ from __future__ import annotations
 
 import asyncio
 import unittest
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, call, patch
 
+from market_service.clients.binance_derivatives import fetch_derivative_evidence
 from market_service.poller import (
     _derivative_refresh_seconds,
     _derivative_warm_loop,
@@ -95,7 +96,7 @@ class WarmOneSymbolTests(unittest.TestCase):
                 return deriv
 
             with patch(
-                "market_service.nooa_harness.pipeline_interpretation.fetch_derivative_evidence",
+                "market_service.poller.fetch_derivative_evidence",
                 side_effect=fake_fetch,
             ):
                 _run(_warm_one_symbol(client, store, "SOLUSDT", cross_asset=False))
@@ -115,17 +116,39 @@ class WarmOneSymbolTests(unittest.TestCase):
         """A failed refresh is logged, not raised — workers stay dormant correctly."""
         client = MagicMock()
         store = MagicMock()
-        store.publish_derivative_evidence = AsyncMock(side_effect=RuntimeError("redis down"))
+        store.publish = AsyncMock()
 
         async def fake_fetch(_client, _symbol, include_cross_asset=True):
             raise RuntimeError("binance 503")
 
         with patch(
-            "market_service.nooa_harness.pipeline_interpretation.fetch_derivative_evidence",
+            "market_service.poller.fetch_derivative_evidence",
             side_effect=fake_fetch,
         ):
             # No exception should escape.
             _run(_warm_one_symbol(client, store, "SOLUSDT", cross_asset=False))
+        store.publish.assert_not_awaited()
+
+
+class DerivativeFetchTests(unittest.IsolatedAsyncioTestCase):
+    async def test_cross_asset_rows_preserve_symbol_after_one_failure(self):
+        client = MagicMock()
+        for name in ("fut_open_interest_history", "fut_taker_buy_sell", "fut_top_long_short_accounts",
+                     "fut_long_short_ratio", "fut_klines", "fut_funding_history"):
+            setattr(client, name, AsyncMock(return_value=[]))
+        client.spot_24h = AsyncMock(side_effect=[{"symbol": "BTCUSDT"}, None])
+        own_funding = {"last_funding_rate": "0.0001"}
+        eth_funding = {"last_funding_rate": "0.0002"}
+        client.fut_funding = AsyncMock(side_effect=[own_funding, RuntimeError("fixture failure"), eth_funding])
+
+        result = await fetch_derivative_evidence(client, "SOLUSDT", macro_symbols=("BTCUSDT", "ETHUSDT"))
+
+        self.assertEqual(result["futures"]["funding"], own_funding)
+        self.assertEqual(result["cross_asset"], {
+            "tickers_24h": [{"symbol": "BTCUSDT"}],
+            "funding": [{"symbol": "ETHUSDT", "funding": eth_funding}],
+        })
+        client.fut_funding.assert_has_awaits([call("SOLUSDT"), call("BTCUSDT"), call("ETHUSDT")])
 
 
 class WarmLoopTests(unittest.TestCase):
@@ -147,7 +170,7 @@ class WarmLoopTests(unittest.TestCase):
             raise asyncio.CancelledError()
 
         with patch(
-            "market_service.nooa_harness.pipeline_interpretation.fetch_derivative_evidence",
+            "market_service.poller.fetch_derivative_evidence",
             side_effect=fake_fetch,
         ), patch("market_service.poller.asyncio.sleep", side_effect=fake_sleep):
             with self.assertRaises(asyncio.CancelledError):

@@ -1,9 +1,7 @@
-"""Derivative-cache shared contract (moved verbatim from nooa_harness/bedrock.py).
+"""Shared derivative-cache freshness and merge rules.
 
-The FETCH is interpretation-plane only (pipeline_interpretation.
-fetch_derivative_evidence — the one Binance touch). What lives here is the
-cache READING contract both planes use: freshness check + merge into the
-evidence shape.
+The poller collects this cache via ``clients.binance_derivatives``. Consumers
+use the cached evidence without contacting Binance.
 """
 
 from __future__ import annotations

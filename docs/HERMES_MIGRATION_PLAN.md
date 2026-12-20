@@ -1,10 +1,10 @@
 # Hermes migration delivery plan
 
-**Status: Proposed.** This is the implementation and sign-off plan for the
+This is the implementation and sign-off plan for the
 [target contract](HERMES_MIGRATION_CONTRACT.md), not a claim about what is
 deployed. [Runtime Conformity](RUNTIME_CONFORMITY.md) describes the current
-split. Findings below are from the repository; production usage and coverage
-must be measured in Stage 0.
+split. The [Stage 0–1 evidence record](HERMES_MIGRATION_BASELINE.md) separates
+local acceptance results from open operator and production checks.
 
 **First milestone:** `poller`, `calculation`, `analysis`, and the existing
 Hermes `market_read` all keep working with the OOAgent package unavailable to
@@ -38,8 +38,8 @@ inventory as “no callers.”
 
 | Commit | Change | What must stay the same |
 |---|---|---|
-| **1. Neutral adapter validators** | Move the implementation in [`nooa_harness/contracts.py`](../market_service/nooa_harness/contracts.py) to a calculation-owned module (e.g. `calculations/adapter_contracts.py`). Point [`composition.py`](../market_service/calculations/composition.py#L123-L132) at it. Keep a legacy re-export if needed; one implementation and one `ContractViolation` type. Both governor manifests load `composition.SUBSTRATE_GRAPH` via [`governance/manifest.py`](../market_service/governance/manifest.py#L111-L157). | Conversion rules, errors, section bindings, manifest contents and worker payload shapes. Don't move or redesign the manifests as part of this fix. |
-| **2. Neutral derivative fetcher** | Move `fetch_derivative_evidence` and its local helpers from [`pipeline_interpretation.py`](../market_service/nooa_harness/pipeline_interpretation.py#L65-L156) to an ingest/Binance client module. Leave the cache contract in `runtime/derivatives.py`; re-export the fetcher from the old module while needed. Point [`_warm_one_symbol`](../market_service/poller.py#L548-L573) and [its mock points](../tests/test_poller_derivative_warm.py#L80-L158) at the neutral path. | Endpoint arguments, optional cross-asset inputs, per-endpoint failure/null behavior, derivative payloads and refresh cadence. `_warm_one_symbol` logs and swallows failures, so a healthy raw poller does **not** prove derivatives work. |
+| **1. Neutral adapter validators** | Move the implementation from [`nooa_harness/contracts.py`](../market_service/nooa_harness/contracts.py) to [`calculations/adapter_contracts.py`](../market_service/calculations/adapter_contracts.py). Point [`composition.py`](../market_service/calculations/composition.py) at it. Keep a legacy re-export; one implementation and one `ContractViolation` type. Both governor manifests load `composition.SUBSTRATE_GRAPH` via [`governance/manifest.py`](../market_service/governance/manifest.py#L111-L157). | Conversion rules, errors, section bindings, manifest contents and worker payload shapes. Don't move or redesign the manifests as part of this fix. |
+| **2. Neutral derivative fetcher** | Move `fetch_derivative_evidence` and its local helpers from [`pipeline_interpretation.py`](../market_service/nooa_harness/pipeline_interpretation.py) to [`clients/binance_derivatives.py`](../market_service/clients/binance_derivatives.py). Leave the cache contract in `runtime/derivatives.py`; re-export the fetcher from the old module while needed. Point [`_warm_one_symbol`](../market_service/poller.py#L549-L571) and [its mock points](../tests/test_poller_derivative_warm.py) at the neutral path. | Endpoint arguments, optional cross-asset inputs, per-endpoint failure/null behavior, derivative payloads and refresh cadence. `_warm_one_symbol` logs and swallows failures, so a healthy raw poller does **not** prove derivatives work. |
 
 **PR checklist:**
 
@@ -58,6 +58,8 @@ inventory as “no callers.”
    enough: the shared image still copies the old package. Start with a smoke
    outside pytest, since the [global conftest](../tests/conftest.py#L11-L19)
    imports the engine at collection time; scope that fixture in Stage 2.
+   The [Stage 1 regression guard](../tests/test_stage1_data_plane.py) also
+   checks governor construction and derivative publication in a fresh process.
 3. Over repeat refreshes, verify advancing derivative timestamps, eligible
    worker outputs and heartbeats within baseline tolerances, and a successful
    existing probe read. Compare cadence, payload shape and consumer groups;

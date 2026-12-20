@@ -24,6 +24,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from market_service.clients.binance import Binance, normalize_fut_trade, normalize_spot_trade
+from market_service.clients.binance_derivatives import fetch_derivative_evidence
 from market_service.config import Settings
 from market_service.rate_limit import IpBanError, RateLimitError
 from market_service.runtime.redis_store import RedisRuntimeStore
@@ -560,9 +561,6 @@ async def _warm_one_symbol(
     correct behaviour under partial failure.
     """
     try:
-        from market_service.nooa_harness.pipeline_interpretation import (
-            fetch_derivative_evidence,
-        )
         deriv = await fetch_derivative_evidence(
             client, symbol, include_cross_asset=cross_asset,
         )

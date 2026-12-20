@@ -66,6 +66,7 @@ from market_service.analysis.wall_migration import (
 from market_service.analysis.wall_migration import (
     fuel_ratio as wall_fuel_ratio,
 )
+from market_service.calculations import adapter_contracts as C
 from market_service.calculations.substrates.anchors import (
     compute_round_anchors,
     derive_round_anchors,
@@ -121,7 +122,6 @@ from market_service.calculations.substrates.volume_profile import (
     volume_profile_summary,
 )
 from market_service.config import Settings
-from market_service.nooa_harness import contracts as C
 
 log = logging.getLogger(__name__)
 
