@@ -108,8 +108,8 @@ calculation container                 COMPUTATION
         │  substrate_worker/control_client.py — the one sanctioned seam
         │
 inference plane (nooa_harness)        SEMANTIC AUTHORITY
-├── decides WHEN a calculation must run; requests it over the plane above
-└── reached one-shot: harness --inference --task, or nooa market inference run
+├── may request a resident calculation decision; workers retain their fire gates
+└── reached one-shot: nooa market inference run
 
 harness.py                            READ / INTERPRET
 ├── worker state, canonical envelope, Redis projections, poller control
@@ -123,30 +123,27 @@ that key) and consumes its stream entries with `noack=True`. That is why
 invocation is centralised — enforced by
 `tests/test_worker_construction_boundary.py`.
 
-**CLI mount points:**
+**Operator commands** (repository cutover; see the
+[Stage 2 runbook](docs/HERMES_MIGRATION_STAGE2.md)):
 
 ```bash
-# VSCode shell (uses .venv; repo .env is loaded non-clobbering)
-./nooa market read SOLUSDT                         # canonical envelope
-./nooa market substrate-read SOLUSDT               # warm-plane worker state
-./nooa market memory recall --session-id <UUID>    # MemoryNode recall
-
-# Task-directed inference — the only trigger; there is no autonomous firing
-./nooa market inference run SOLUSDT --force --task "is sell pressure exhausting?"
-
-# Docker runtime (tools profile, one-shot)
-docker compose --profile tools run --rm nooa market read SOLUSDT
-docker compose --profile tools run --rm harness SOLUSDT --substrate-read --json
-
-# Request a fire-tick from the calculation plane (operator escape hatch).
-# Needs `--profile substrates up -d calculation`; CALC_CONTROL_URL points at it.
-./nooa market substrate invoke SOLUSDT density
+docker compose exec -T poller python -m market_service.commands.poller_control status
+docker compose exec -T calculation python -m market_service.commands.probe_cli \
+  read --namespace substrate.tape --symbol SOLUSDT
+# Observe the next normal resident decision; this does not force the worker to fire.
+docker compose exec -T calculation python -m market_service.commands.worker_control invoke SOLUSDT tape
 ```
 
-The `market` group is the **sole direct caller** of the python objects in
-`market_service/nooa_harness/`. The outer `harness.py` never imports anything
-from `market_service/nooa_harness/` except the one-shot inference runner
-behind `--inference`.
+The supported operator route no longer calls the `nooa market` mount. The
+existing `./nooa market inference run …` analyst entry point and the legacy
+operator commands are retained for compatibility and rollback, not silently
+invoked by any of the new commands. No production callers were moved here.
+
+**Offline calculations:** The Stage 2B source registry replays 21 typed
+operations from saved inputs with `python -m market_service.commands.calculate
+--request request.json --frame frozen.json`. See the
+[operation matrix and runtime map](docs/HERMES_STAGE2B_RUNTIME_MAP.md). This
+path is not deployed or exposed to Hermes.
 
 ## Analyst contract objects (schema v2)
 

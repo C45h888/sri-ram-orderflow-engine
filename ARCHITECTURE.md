@@ -261,10 +261,12 @@ Boundaries that hold by construction:
   sequence + time + state, so retries collapse to one row. Projections are
   pure reducers over ordered events and rebuild from PostgreSQL.
 
-Operator reads: `nooa market telemetry status` and
-`nooa market telemetry read --plane <plane> --owner <owner> --subject-id <id>`
-(add `--rebuild` to restore a Redis projection from the durable ledger). The
-agent plane gets no arbitrary telemetry access.
+Operator reads use `docker compose exec -T calculation python -m
+market_service.commands.operator_inspect telemetry status` or `telemetry read
+--plane <plane> --owner <owner> --subject-id <id>`. Projection rebuild remains
+separate explicit legacy maintenance, not a read flag on this path. See the
+[operator runbook](docs/HERMES_MIGRATION_STAGE2.md). The agent plane gets no
+arbitrary telemetry access.
 
 ## Deferred (next phases)
 

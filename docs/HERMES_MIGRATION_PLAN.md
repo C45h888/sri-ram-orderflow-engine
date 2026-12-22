@@ -4,7 +4,9 @@ This is the implementation and sign-off plan for the
 [target contract](HERMES_MIGRATION_CONTRACT.md), not a claim about what is
 deployed. [Runtime Conformity](RUNTIME_CONFORMITY.md) describes the current
 split. The [Stage 0–1 evidence record](HERMES_MIGRATION_BASELINE.md) separates
-local acceptance results from open operator and production checks.
+local acceptance results from open operator and production checks. The
+[Stage 2 runbook](HERMES_MIGRATION_STAGE2.md) covers the repository-side
+operator handoff, offline workflow and closed live continuity gate.
 
 **First milestone:** `poller`, `calculation`, `analysis`, and the existing
 Hermes `market_read` all keep working with the OOAgent package unavailable to
@@ -55,9 +57,9 @@ inventory as “no callers.”
 2. In a separate smoke process/image, make `market_service.nooa_harness`
    unimportable. Boot `poller`, `calculation` and `analysis` with both governors
    on and without provider credentials. An idle `ooagent` container is not
-   enough: the shared image still copies the old package. Start with a smoke
-   outside pytest, since the [global conftest](../tests/conftest.py#L11-L19)
-   imports the engine at collection time; scope that fixture in Stage 2.
+   enough: the shared image still copies the old package. In the Stage 1
+   baseline the pytest fixture imported the engine during collection; 2A
+   [now resets only the already-loaded legacy module](../tests/conftest.py).
    The [Stage 1 regression guard](../tests/test_stage1_data_plane.py) also
    checks governor construction and derivative publication in a fresh process.
 3. Over repeat refreshes, verify advancing derivative timestamps, eligible
@@ -71,18 +73,19 @@ inventory as “no callers.”
 
 ## Stage 2 — Split operator work from read-only calculations
 
-**2A · Operator handoff.** Reuse `probe_cli`, `health` and telemetry helpers;
-split the eager [`nooa_cli_ext.py`](../market_service/commands/nooa_cli_ext.py)
-mount rather than transplanting it. Run the replacements through
-`docker compose exec -T <owner> python -m market_service.commands.<module>`.
-Keep flags, JSON/nulls and exit behavior where the inventory identifies a
-consumer; write a mapping for each retired verb.
+**2A · Operator handoff (repository cutover).** The
+[owner-scoped commands and mapping](HERMES_MIGRATION_STAGE2.md#2a--command-handoff)
+are canonical and invoke no NOOA code. The legacy command mount remains
+intact for explicit rollback and for unmigrated analyst/maintenance work.
+No external caller or deployment has been switched. Keep flags, JSON/nulls
+and exits where a real consumer requires them; the new one-namespace probe
+is not a drop-in aggregate envelope.
 
 | Keep with | Acceptance evidence |
 |---|---|
 | `poller` — scope and status | Operator sees REST scope and configured WS capture scope separately. REST `set`/`reset` does not move WS capture. No Hermes control tool. |
-| `calculation` — worker invoke, bounded reads, telemetry | [Existing control client](../market_service/substrate_worker/control_client.py#L67-L103) reaches `calculation-control` at the configured `CALC_CONTROL_PORT` from `exec`; test a **non-default** port, with no duplicate worker/group. Read-only by default; rebuild and purge require explicit maintenance controls and are not part of cutover. |
-| `calculation` or named maintenance job — fit publisher | [Existing publisher](../market_service/commands/nooa_cli_ext.py#L645-L797) writes durable evidence first, then `micro.evidence`. Rehearse a new fit, idempotent repeat, Redis projection recovery, exact `--evidence-id` lookup (no latest substitution), and the same published ID via `market_read`. Keep the publisher out of the scenario route. |
+| `calculation` — worker invoke, bounded reads, telemetry | [`worker_control`](../market_service/commands/worker_control.py) reaches `calculation-control` on `CALC_CONTROL_PORT` and observes the ticket-allowed resident worker's next normal decision, never a duplicate worker/group or a forced fire. Read-only by default; no rebuild or purge in the cutover. |
+| `calculation` — fit publisher | [`fit_evidence`](../market_service/commands/fit_evidence.py) persists PG first, projects `micro.evidence` atomically, and recovers by exact ID without replacing newer projections. `market_read` is unchanged. This operator fit explicitly does not establish continuity or Route B eligibility. |
 | Offline target build/score and optional archive viewer | Build against the fixed frame; score only with separate post-anchor tape and retain pending/gap/ambiguous outcomes. Exercise a valid legacy hypothesis export and document how inputs reach the offline command; host files aren't visible to `exec` unless provided. If an archive is needed, read exact stored records/answers, leave a stored null as null, and never call a model or expose archives through Hermes. |
 
 Pass criterion: retained commands work without NOOA or a provider key, using
@@ -90,49 +93,46 @@ only the store/control access their operator role already requires. Move the
 engine-only test reset out of global collection and prove neutral suites
 collect without the old package while legacy tests still run normally.
 
-**2B · Frozen calculation core (can proceed alongside 2A).** Build and test
-one operation on fixtures before introducing HTTP or model registration:
+**2B · Frozen calculation core (offline implementation; Docker qualification
+pending).** The market-service-owned registry now covers all 21 operations,
+with normalized request variants, content-addressed tape and fit history,
+an offline CLI, and a separate midpoint settlement command. See the
+[operation matrix and runtime map](HERMES_STAGE2B_RUNTIME_MAP.md) for the
+required inputs, gates, source locations, and evidence for each family.
 
-1. Use a market-service-owned registry for the v1 typed request, result and
-   reason variants. Normalize and validate before any read. Agree on concrete
-   examples for malformed/unknown fields (HTTP 4xx), understood but disallowed
-   work (`refused`), admissible but missing usable coverage (`insufficient`),
-   and operational failure (`error`). An unsupported enum and a supported
-   horizon with inadequate tape must not collapse into the same outcome.
-2. Freeze one `(symbol, venue)` scope, read time, exchange-time anchor,
-   source cutoffs, coverage and tick. Bound reads; merge tape stably with
-   durable-first deduplication and never imply the stores are atomic together.
-   Preserve the [interval time grid](../market_service/microstructure/fitting_common.py#L118-L146)
-   so rolling windows cannot join across missing buckets. Use only eligible
-   closed intervals for scoring. Keep the historical/fixture path separate
-   from live admission; never substitute the REST mark for a tape anchor.
-3. Start with `ofi_exceedance` on one captured pair at `15m` / `10s` and a
-   **separate** fit window and distribution lookback. The existing
-   [evaluator](../market_service/microstructure/fitting_composer.py#L199-L224)
-   needs 30 usable rolling windows: even under perfect continuity that is
-   at least **19m 50s of closed eligible intervals**, plus boundary coverage
-   and a usable fit. Test success, real zero versus null, a `1h` request with
-   thin tape (`insufficient_windows`), and stale/gap refusal without a numeric
-   result. Never relabel empirical flow exceedance as a touch probability.
-4. Route B uses quality-eligible, non-overlapping prior fits available by
-   `inserted_at` in `microstructure_evidence`, not earlier runs. The existing
-   [latest/list accessors](../market_service/runtime/postgres_store.py#L256-L308)
-   are not as-of eligibility queries. Add a bounded named read and tests for
-   late inserts, ineligible and duplicate blocks. Unproven legacy fits do
-   not qualify. Start tracking warm-up early: today's depth-scaling method
-   needs at least three usable blocks and two distinct positive depths.
-   Until enough prior fits are published or rebuilt from proven tape, report
-   Route B unavailable without discarding a valid primary result.
+- Validation precedes any input read. Empty or unusable permitted evidence
+  is `insufficient`, disallowed work is `refused`, and an operational failure
+  is `error`. A measured zero remains distinct from an unavailable metric.
+- Replay freezes one scope and exchange-time anchor, with independent source
+  cutoffs and a versioned tick. Preserve the closed time grid and quality
+  exclusions. In the first OFI case 15m/10s needs at least 19m50s of eligible
+  closed intervals (plus boundary coverage and a usable fit); empirical flow
+  exceedance is not midpoint-touch probability.
+- Named bounded ledger reads use `inserted_at`, not earlier analyst runs or
+  latest evidence. Route B requires at least three distinct, quality-proved
+  disjoint prior fits and two distinct positive depths. An unavailable Route B
+  does not discard a valid Route A result.
+- Route C uses bounded native endpoint labels and exact-comparison calibration.
+  A bridged horizon is not native evidence. Midpoint formation and later
+  settlement stay separate. Statistical nulls and offline abstentions remain
+  valid even when the operation is fully implemented.
 
-**2C · Continuity gate.** The [capture transition ledger](../market_service/microstructure/capture.py#L513-L555)
+Pass criterion for the next phase: build an isolated candidate and complete
+the Docker qualification in the runtime map, including seeded ledger queries,
+fixture determinism, cap cases, performance and full regressions. The running
+calculation image, live gate, HTTP and Hermes registration remain unchanged.
+
+**2C · Continuity gate (implemented, live admission closed).** The
+[read-only operator report and ingest follow-up](HERMES_MIGRATION_STAGE2.md#2c--continuity-decision)
+separate observed retention from verified quality. The [capture transition ledger](../market_service/microstructure/capture.py#L513-L555)
 is bounded and its append is best-effort. A latest `running` status or
 gap-free durable timestamps do not prove a historical interval was exact.
 If the predecessor or continuity cannot be established, keep that coverage
-unknown and open a separate ingest ticket for durable or otherwise verifiable
-continuity evidence and retention. Don't gate offline development on this,
-but gate *live support* on it. A `4h` midpoint call needing four disjoint
-completed paths requires at least 16 hours of eligible past tape plus
-boundary coverage; the legacy six-hour replay cap cannot support that call.
+unknown. The tracked ingest follow-up owns verifiable continuity and retention.
+Don't gate offline development on this, but gate *live support* on it. A `4h`
+midpoint call needing four disjoint completed paths requires at least 16 hours
+of eligible past tape plus boundary coverage; the legacy six-hour replay cap
+cannot support that call.
 
 ## Stages 3–5 — Pilot, cut over, then retire
 

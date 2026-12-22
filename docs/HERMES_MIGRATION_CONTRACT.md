@@ -197,8 +197,8 @@ Example **illustrative fixture**, not a live quote or an implemented endpoint:
 {
   "schema_version": 1,
   "operation": "ofi_exceedance",
-  "method_version": "ofi-exceedance-v1",
-  "policy_version": "market-eligibility-v1",
+  "method_version": "ofi-exceedance-v2",
+  "policy_version": "offline-fixture-v2",
   "request": {
     "schema_version": 1,
     "operation": "ofi_exceedance",
@@ -448,8 +448,9 @@ Do not port the whole NOOA CLI into the model. Keep small Python command
 modules in the service image, callable as
 `docker compose exec <owning-service> python -m market_service.commands.<module> …`.
 Reuse `probe_cli`, `health`, and existing command logic where applicable. The
-table says **where behavior belongs**, not that all entry points already
-exist. Keep stable JSON for scripted commands that have real callers; an
+[Stage 2A/2C runbook](HERMES_MIGRATION_STAGE2.md) records the implemented
+operator paths and which analyst/maintenance behaviors are deferred. Keep
+stable JSON for scripted commands that have real callers; an
 operator is not required to install NOOA or to run a model to do maintenance.
 
 ```sh
@@ -462,7 +463,7 @@ docker compose exec -T calculation python -m market_service.commands.probe_cli \
 |---|---|
 | `market read`, `substrate-read`, `substrate read`, scope/status inspection | `market_read` for analyst data; read-only probe/status commands for operators. Show REST and WS capture scope separately in operator status. |
 | `poller set/reset/status` | Move to `poller`. Neither REST scope changes nor captures can be commanded from Hermes. |
-| `substrate invoke` | Move to `calculation`. A manual fire uses the [existing control client](../market_service/substrate_worker/control_client.py#L67-L103) with the `calculation-control` alias and configured `CALC_CONTROL_PORT`, never a separate worker instance or its old default URL. |
+| `substrate invoke` | `calculation` uses the [existing control client](../market_service/substrate_worker/control_client.py#L67-L103) with the `calculation-control` alias and configured `CALC_CONTROL_PORT`. A work request observes the next governed resident decision, not a forced fire, separate worker instance, or old default URL. |
 | `store namespaces/purge-legacy`, telemetry status/read (`--rebuild`) | Inventory and read commands stay operator-side. Keep rebuild/retired-key purge under explicit maintenance controls if still needed, with dry run or confirmation before mutation. No cleanup at cutover. |
 | `microstructure fit/evidence` vs `microstructure interpret` | Move deterministic fit and **publication** to the operator command (`calculation` or its designated maintenance job), preserving the writer of `microstructure_evidence`/`micro.evidence` and exact `--evidence-id` lookup. Hermes gets the existing evidence read and the on-demand, non-publishing typed fit. Drop the NOOA model `interpret` command. |
 | `target build/score` | Keep portable offline commands over typed hypothesis and tape documents. Use the same pure methods as the typed surface; preserve the ability to score hypotheses exported from older records if their fields are valid. No model or live-store calls for scoring. |
@@ -482,7 +483,7 @@ do not make that a default requirement or re-create the old run ledger.
 |---|---|---|
 | **0. Inventory and baseline** | Confirm production scripts, archived-answer callers, existing fit publication cadence, tape/transition retention, governors and freshness targets. Capture frozen fixtures with expected numeric results, losses and nulls, not model prose. | Agree on operator compatibility and the parity/version-change list before removing entry points. |
 | **1. Decouple without changing behavior** | Move the validators to [`calculations/adapter_contracts.py`](../market_service/calculations/adapter_contracts.py): [`composition.py`](../market_service/calculations/composition.py) imports them during both worker governors' manifest initialization. Move the derivative fetcher to [`clients/binance_derivatives.py`](../market_service/clients/binance_derivatives.py). Point the [poller](../market_service/poller.py#L549-L571) and its tests there. Keep the old runtime in place for this PR. | Boot both workers with their governors on and with the old package unavailable to them; probe responds; `derivatives.latest` advances. Raw ingest liveness alone is insufficient because the old import failure is caught. No changed worker payload or cadence. |
-| **2. Extract operator commands and the deterministic core** | Split the eager [`nooa_cli_ext.py`](../market_service/commands/nooa_cli_ext.py) command mount. Move the fit publisher, worker-control/telemetry entry points and offline target commands; exercise them directly with `docker compose exec`. Extract snapshot/replay and neutral typed adapters over `market_service/microstructure`; eliminate the dependency on earlier assistant output. Scope/remove the old global [`tests/conftest.py`](../tests/conftest.py#L11-L19) import so unrelated suites collect without the engine. | Compare old and new calculations on the same fixtures and document deliberate method changes. Verify fit → Postgres evidence + Redis projection → Hermes read and Route B eligibility/warm-up. Invoke workers via `exec` at a non-default control port. All surviving commands run without NOOA or a provider key. |
+| **2. Extract operator commands and the deterministic core** | Repository operator entry points and a fail-closed continuity report are implemented in [2A/2C](HERMES_MIGRATION_STAGE2.md); the old mount is retained. The source-only 21-operation offline registry, saved-input replay and midpoint settlement are implemented in [2B](HERMES_STAGE2B_RUNTIME_MAP.md). No calculation HTTP adapter, Hermes registration or live admission is present. | Rehearse operator commands without NOOA/provider credentials. Verify fit → PG/Redis → Hermes read and resident invoke on a non-default port. Complete isolated Docker qualification, including typed calculation parity and Route B eligibility/warm-up, before advancing. Unknown tape coverage cannot enable live use. |
 | **3. Add the Hermes tool path** | Put the isolated read-only service and tool registration behind an off-by-default switch. Land `ofi_exceedance` first (successful fixture and long-window refusal), then finish the scenarios and registry dispositions. Pin the Hermes base image and migrate to a Hermes-owned credential binding with a temporary fallback: currently [`MINIMAX_API_KEY` comes from `NOOA_API_KEY`](../docker-compose.yml#L344-L353). Update the [shell check](../scripts/hermes_shell_check.sh) too. | Test success and refusal through the same tool contract on the actual pinned CLI and Telegram. Prove the network, store, and budget gates (§§3, 5), not just mocked handler output. |
 | **4. Rehearse and cut over** | With OOAgent disabled, run the real Compose project against representative stores. Rehearse rollback without replacing volumes. Cut traffic to Hermes only after the gates below pass; leave no permanent parallel production analyst. | Verify raw/derivative/worker refresh and operator commands, compare load and age against baseline, and prove the retained scopes/horizons return results or honest, diagnosed limits. Typed service outage does not affect published reads. Legacy data stays closed. |
 | **5. Remove the old runtime** | Delete the `ooagent` service, `./nooa`, `nooa-market`, the old command mount/package and engine-only fixtures. Remove unused dependencies from `requirements.txt`, `pyproject.toml` and `uv.lock`, and the KB copy in the root `Dockerfile`. Declare Click directly if surviving commands use it. Drop NOOA credential fallback after deployment and shell checks no longer need it. Update runtime docs, Hermes doctrine and the operator runbook. | Clean build and production boot without the old package, SDK or NOOA-named secret. Re-run the ingestion, governor, operator, probe and tool checks against that build; rollback artifacts and historical records are still intact. |
