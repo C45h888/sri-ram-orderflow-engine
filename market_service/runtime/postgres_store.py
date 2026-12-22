@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import asyncpg
@@ -15,9 +15,27 @@ from .contracts import (
     CanonicalOutput,
     _json_safe,
 )
+from .scope import Scope
 
 
 log = logging.getLogger(__name__)
+_FIT_SOURCE_COLUMNS = (
+    "symbol, venue, evidence_id, generated_at_ms, schema_version, interval_seconds, "
+    "window_start_ms, window_end_ms, tick_size, depth_estimator, input_hash, model_version, "
+    "status, price_impact_fit, "
+    "CEIL(EXTRACT(EPOCH FROM inserted_at) * 1000)::bigint AS inserted_at_ms"
+)
+_MAX_FIT_READ_ROWS = 32
+_EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
+_MAX_CUTOFF_MS = 253_402_300_799_999
+
+
+def _fit_read_cutoff(scope: Scope, available_by_ms: int) -> datetime:
+    if not isinstance(scope, Scope):
+        raise ValueError("fit source requires a canonical scope")
+    if type(available_by_ms) is not int or not 0 < available_by_ms <= _MAX_CUTOFF_MS:
+        raise ValueError("invalid fit availability cutoff")
+    return _EPOCH + timedelta(milliseconds=available_by_ms)
 
 
 class PostgresRuntimeStore:
@@ -307,6 +325,52 @@ class PostgresRuntimeStore:
             if isinstance(evidence, dict):
                 out.append(evidence)
         return out
+
+    async def read_prior_microstructure_fits(
+        self, scope: Scope, *, available_by_ms: int, strictly_before_ms: int,
+        interval_seconds: int, limit: int = _MAX_FIT_READ_ROWS,
+    ) -> tuple[list[dict[str, Any]], bool]:
+        """Read bounded Route B candidates, not a claim of quality or live continuity.
+
+        Availability uses the ledger's precise insertion clock. The caller
+        must freeze this source reference and check compatibility, provenance,
+        block overlap and quality separately; a capped slice is not complete.
+        """
+        cutoff = _fit_read_cutoff(scope, available_by_ms)
+        if (type(strictly_before_ms) is not int or not 0 < strictly_before_ms <= available_by_ms
+                or type(interval_seconds) is not int or interval_seconds not in (10, 15, 30)
+                or type(limit) is not int or not 1 <= limit <= _MAX_FIT_READ_ROWS):
+            raise ValueError("invalid prior fit source bounds")
+        if self.pool is None:
+            await self.connect()
+        assert self.pool is not None
+        rows = await self.pool.fetch(
+            f"""SELECT {_FIT_SOURCE_COLUMNS} FROM microstructure_evidence
+                WHERE symbol = $1 AND venue = $2 AND inserted_at <= $3
+                  AND window_end_ms < $4 AND interval_seconds = $5
+                ORDER BY window_end_ms DESC, inserted_at DESC, evidence_id COLLATE "C" ASC
+                LIMIT $6""",
+            scope.symbol, scope.venue, cutoff, strictly_before_ms, interval_seconds, limit + 1,
+        )
+        return [dict(row) for row in rows[:limit]], len(rows) > limit
+
+    async def read_microstructure_fit_as_of(
+        self, scope: Scope, evidence_id: str, *, available_by_ms: int,
+    ) -> dict[str, Any] | None:
+        """Exact ID at a fixed insertion cutoff. No fallback to latest."""
+        cutoff = _fit_read_cutoff(scope, available_by_ms)
+        if (type(evidence_id) is not str or not 0 < len(evidence_id) <= 128
+                or not evidence_id.isascii() or not evidence_id.isprintable()):
+            raise ValueError("invalid evidence ID")
+        if self.pool is None:
+            await self.connect()
+        assert self.pool is not None
+        row = await self.pool.fetchrow(
+            f"""SELECT {_FIT_SOURCE_COLUMNS} FROM microstructure_evidence
+                WHERE symbol = $1 AND venue = $2 AND evidence_id = $3 AND inserted_at <= $4""",
+            scope.symbol, scope.venue, evidence_id, cutoff,
+        )
+        return None if row is None else dict(row)
 
     # ------------------------------------------------------------------
     # Durable microstructure EVENT TAPE (postgres-first, append-only).
