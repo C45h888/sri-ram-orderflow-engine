@@ -157,8 +157,8 @@ services:
   # lives here and completes all task-directed cycles + artifact reads.
   # One-shot; the wake plane was retired. Use via:
   #   docker compose run --rm ooagent market inference run SOLUSDT --venue futures --json
-  #   docker compose run --rm ooagent market inference answer SOLUSDT --venue futures --run-id RUN_UUID
-  # Worker fire-ticks (substrate.* tools) require `docker compose up -d calculation`.
+  # Operator reads/controls and exact archives use the owning service commands
+  # in docs/HERMES_MIGRATION_STAGE2.md. The legacy mount remains for rollback.
   ooagent:
     build: .
     image: crypto-ai-anal-ooagent:latest
@@ -211,8 +211,8 @@ services:
   # identity is (substrate, symbol) and never the process, so a caller that
   # built its own worker would overwrite this container's supervisor heartbeat
   # (and the fire-dedupe state sharing that key) and steal its stream entries.
-  # The port is published to host loopback only, for the host-venv CLI; other
-  # containers reach it over the compose network via CALC_CONTROL_URL.
+  # Operators use `exec -T calculation` and the private calculation-control
+  # alias. The loopback port and legacy CALC_CONTROL_URL remain for rollback.
   # Spec: docs/SUBSTRATE_WORKER_SPEC.md.
   calculation:
     build: .
@@ -239,6 +239,10 @@ services:
       SUBSTRATE_PG_STRICT: ${SUBSTRATE_PG_STRICT:-1}
       CALC_CONTROL_PORT: ${CALC_CONTROL_PORT:-8041}
       CALC_CONTROL_BIND_HOST: calculation-control
+      # Match ingest for operator fit/coverage commands only. Do not change
+      # the scheduled workers' input identity or cadence with this mapping.
+      OPERATOR_CAPTURE_SYMBOL: ${MICROSTRUCTURE_SYMBOL:-SOLUSDT}
+      OPERATOR_CAPTURE_VENUE: ${MICROSTRUCTURE_VENUE:-futures}
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-marketflow}
       DEPTH_LEVELS: ${DEPTH_LEVELS:-500}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}

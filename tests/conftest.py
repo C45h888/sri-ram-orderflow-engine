@@ -8,12 +8,16 @@ Reset per test; production behavior untouched.
 
 from __future__ import annotations
 
-import pytest
+import sys
 
-from market_service.nooa_harness.engine import llm as _llm
+import pytest
 
 
 @pytest.fixture(autouse=True)
 def _suite_determinism(monkeypatch):
-    monkeypatch.setattr(_llm, "LAST_EXTRACTION_TIER", None)
-    yield
+    # Reset legacy tests that have loaded the narration module, including
+    # mixed files. Never import it to collect or run a neutral test. A first
+    # import inside a test starts with the default None and needs no reset.
+    llm = sys.modules.get("market_service.nooa_harness.engine.llm")
+    if llm is not None:
+        monkeypatch.setattr(llm, "LAST_EXTRACTION_TIER", None)
