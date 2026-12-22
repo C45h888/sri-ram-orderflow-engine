@@ -201,10 +201,17 @@ if __name__ == "__main__":
 
 class FrozenTickTests(unittest.TestCase):
     def test_known_ticks_match_exchange(self):
-        from market_service.microstructure.tick import resolve_tick_size
+        from market_service.microstructure.tick import (
+            TICK_TABLE_OBSERVED_AT_MS, TICK_TABLE_SOURCES, TICK_TABLE_VERSION,
+            resolve_tick_size,
+        )
+        self.assertEqual(TICK_TABLE_VERSION, "ticks-v2")
+        self.assertEqual(TICK_TABLE_OBSERVED_AT_MS, 1_797_863_517_136)
+        self.assertEqual(set(TICK_TABLE_SOURCES), {"spot", "futures"})
         self.assertEqual(resolve_tick_size("BTCUSDT", "spot"), Decimal("0.01"))
         self.assertEqual(resolve_tick_size("btcusdt", "futures"), Decimal("0.10"))
-        self.assertEqual(resolve_tick_size("ETHUSDT", "futures"), Decimal("0.10"))
+        self.assertEqual(resolve_tick_size("ETHUSDT", "futures"), Decimal("0.01"))
+        self.assertEqual(resolve_tick_size("SOLUSDT", "futures"), Decimal("0.01"))
         self.assertEqual(resolve_tick_size("SOLUSDT", "spot"), Decimal("0.01"))
 
     def test_unknown_instrument_refuses_never_guesses(self):

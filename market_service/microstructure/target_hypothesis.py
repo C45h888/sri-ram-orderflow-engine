@@ -8,7 +8,7 @@ matching past path is not a calibration sample or a validated price forecast.
 from __future__ import annotations
 
 from bisect import bisect_right
-from decimal import Decimal
+from decimal import Decimal, localcontext
 import hashlib
 import json
 from typing import Any
@@ -17,7 +17,7 @@ from market_service.runtime.horizons import LONG_HORIZONS_MS
 
 from .contracts import OrderBookEvent
 from .microprice import mid
-from .target_replay import score_target
+from .target_replay import ARITHMETIC, score_target
 
 TARGET_RULE_VERSION = "mid-touch-flow-v1"
 FLOW_WINDOW_MS = 60_000
@@ -69,6 +69,18 @@ def build_target_hypothesis(
     degraded_spans: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Bind one target and optional opposite barrier to an ordered snapshot."""
+    with localcontext(ARITHMETIC):
+        return _build_target_hypothesis(
+            events, symbol=symbol, venue=venue, target_price=target_price, horizon=horizon,
+            invalidation_price=invalidation_price, degraded_spans=degraded_spans,
+        )
+
+
+def _build_target_hypothesis(
+    events: list[OrderBookEvent], *, symbol: str, venue: str,
+    target_price: Any, horizon: str, invalidation_price: Any = None,
+    degraded_spans: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
     if horizon not in LONG_HORIZONS_MS:
         raise ValueError("target horizon must be 15m, 1h or 4h")
     if not events:

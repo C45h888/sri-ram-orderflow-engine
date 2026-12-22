@@ -15,22 +15,44 @@ from market_service.runtime.horizons import NATIVE_HORIZON_ORDER
 from .contracts import OrderBookEvent
 from .tick import resolve_tick_size
 
-COMPARISON_VERSION = "signed-quote-response-v1"
+COMPARISON_VERSION = "signed-quote-response-v2"
 _MIN_DEPTH_FRACTION = Decimal("0.5")
 _MIN_REPLENISHMENTS = 2
 _MIN_ELIGIBLE = 5
 
 
+def _degraded_spans(spans: list[dict] | None) -> list[tuple[int, int]]:
+    """Validate legacy caller spans before they can censor a response window."""
+    if spans is None:
+        return []
+    if not isinstance(spans, (list, tuple)):
+        raise ValueError("invalid degraded spans")
+    validated = []
+    for span in spans:
+        if not isinstance(span, dict):
+            raise ValueError("invalid degraded spans")
+        start, end = span.get("start_ts_ms"), span.get("end_ts_ms")
+        quality = span.get("quality")
+        if (type(start) is not int or type(end) is not int or start < 0 or end < start
+                or quality is not None and type(quality) is not str):
+            raise ValueError("invalid degraded spans")
+        if quality != "exact_feed" and start < end:
+            validated.append((start, end))
+    return sorted(validated)
+
+
 def compare_flow_responses(
     events: list[OrderBookEvent], *, horizon_ms: int,
     degraded_spans: list[dict] | None = None,
+    tick_size: Decimal | None = None,
 ) -> dict:
     """Scan non-overlapping windows anchored on large signed OFI updates.
 
     The anchor exceeds half of pre-update mean best depth. Measure response
     from the *post*-update quote, so the anchor's own repricing isn't counted
     as continuation. Use the last quote at or before the horizon and require
-    tape coverage through the horizon; never cross a degraded span.
+    tape coverage through the horizon; never cross a degraded span. Frozen
+    replay can supply its recorded tick; legacy callers use the registry.
     """
     result = {"version": COMPARISON_VERSION, "status": "not_tested",
               "horizon_ms": horizon_ms}
@@ -38,13 +60,16 @@ def compare_flow_responses(
         return {**result, "reason": "quote-response comparison requires a native horizon"}
     if not events:
         return {**result, "reason": "no replayed quote events"}
+    try:
+        spans = _degraded_spans(degraded_spans)
+    except ValueError:
+        return {**result, "reason": "invalid_degraded_spans"}
 
     stamps = [event.current.exchange_ts_ms for event in events]
     first = events[0].current
-    tick = resolve_tick_size(first.symbol, first.venue)
-    spans = sorted((int(span["start_ts_ms"]), int(span["end_ts_ms"]))
-                   for span in (degraded_spans or ())
-                   if span.get("quality") != "exact_feed")
+    tick = resolve_tick_size(first.symbol, first.venue) if tick_size is None else tick_size
+    if not isinstance(tick, Decimal) or not tick.is_finite() or tick <= 0:
+        raise ValueError("tick size must be a finite positive Decimal")
     counts = dict(eligible_impulses=0, continuation_like=0, absorption_like=0,
                   mixed_or_neither=0, excluded_impulses=0)
     i = span_index = 0

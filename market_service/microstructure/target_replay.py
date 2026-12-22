@@ -9,22 +9,25 @@ later degrades, but comparisons wait for the entire horizon to mature.
 
 from __future__ import annotations
 
-from bisect import bisect_right
+import re
+from bisect import bisect_left, bisect_right
 from collections import Counter, defaultdict
-from decimal import Decimal, InvalidOperation, localcontext
+from decimal import Context, Decimal, InvalidOperation, localcontext
 from itertools import accumulate
 
 from market_service.runtime.horizons import LONG_HORIZONS_MS
 
-from .contracts import BestQuoteState, OrderBookEvent
+from .contracts import MICROSTRUCTURE_SCHEMA_VERSION, BestQuoteState, OrderBookEvent
 from .fitting_common import PRECISION
 from .microprice import mid
 
-TARGET_REPLAY_VERSION = "target-before-invalidation-v1"
+TARGET_REPLAY_VERSION = "target-before-invalidation-v2"
 # Same discontinuity backstop as replay_adapter; no dependency on the I/O plane.
 MAX_EVENT_GAP_MS = 15_000
 _BLOCK = 64
 _INF = Decimal("Infinity")
+ARITHMETIC = Context(prec=PRECISION)
+_NUMBER = re.compile(r"-?[0-9]{1,64}(?:\.[0-9]{1,64})?(?:[eE][+-]?[0-9]{1,4})?")
 
 
 def _timestamp(row: dict, key: str) -> int:
@@ -36,15 +39,49 @@ def _timestamp(row: dict, key: str) -> int:
 
 def _number(row: dict, key: str) -> Decimal:
     value = row.get(key)
-    if isinstance(value, str):
-        try:
-            number = Decimal(value)
-        except InvalidOperation:
-            pass
-        else:
-            if number.is_finite() and (key == "ofi" or number > 0):
-                return number
-    raise ValueError(f"invalid decimal string for {key}")
+    if type(value) is not str or len(value) > 160 or _NUMBER.fullmatch(value) is None:
+        raise ValueError(f"invalid decimal string for {key}")
+    try:
+        number = Decimal(value)
+    except InvalidOperation as exc:
+        raise ValueError(f"invalid decimal string for {key}") from exc
+    if (not number.is_finite() or number.adjusted() > 64 or number.adjusted() < -64
+            or (key != "ofi" and number <= 0)):
+        raise ValueError(f"invalid decimal string for {key}")
+    return number
+
+
+_QUOTE_FIELDS = {
+    "schema_version", "symbol", "venue", "update_id", "exchange_ts_ms", "received_ts_ms",
+    "bid_price", "bid_qty", "ask_price", "ask_qty",
+}
+_QUOTE_INTEGERS = ("schema_version", "update_id", "exchange_ts_ms", "received_ts_ms")
+_QUOTE_DECIMALS = ("bid_price", "bid_qty", "ask_price", "ask_qty")
+
+
+def _bound_quote(payload: object) -> BestQuoteState:
+    """Read only the canonical shape emitted by ``BestQuoteState.to_dict``."""
+    if type(payload) is not dict or payload.keys() != _QUOTE_FIELDS:
+        raise ValueError("invalid bound reference quote")
+    if (any(type(payload[name]) is not int for name in _QUOTE_INTEGERS)
+            or payload["schema_version"] != MICROSTRUCTURE_SCHEMA_VERSION
+            or any(type(payload[name]) is not str for name in ("symbol", "venue", *_QUOTE_DECIMALS))):
+        raise ValueError("invalid bound reference quote")
+    try:
+        values = {name: Decimal(payload[name]) for name in _QUOTE_DECIMALS}
+        if any(not value.is_finite() for value in values.values()):
+            raise ValueError("invalid bound reference quote")
+        quote = BestQuoteState(
+            symbol=payload["symbol"], venue=payload["venue"], update_id=payload["update_id"],
+            exchange_ts_ms=payload["exchange_ts_ms"], received_ts_ms=payload["received_ts_ms"],
+            schema_version=payload["schema_version"], **values,
+        )
+        quote.validate()
+    except (ArithmeticError, TypeError, ValueError) as exc:
+        raise ValueError("invalid bound reference quote") from exc
+    if quote.to_dict() != payload:
+        raise ValueError("invalid bound reference quote")
+    return quote
 
 
 def _spans(spans: list[dict], symbol: str, venue: str) -> list[tuple[int, int, str]]:
@@ -67,6 +104,7 @@ class _Tape:
     def __init__(self, events: list[OrderBookEvent], gaps: list[tuple[int, int, str]]):
         self.times: list[int] = []
         self.mids: list[Decimal] = []
+        self.quotes: list[BestQuoteState] = []
         self.last_ts = events[-1].current.exchange_ts_ms if events else None
         prior = None
         for event in events:
@@ -86,7 +124,10 @@ class _Tape:
             if prior is not None:
                 last = prior.exchange_ts_ms
                 # A discontinuity starts *after* the last good observation.
-                if ts - last >= MAX_EVENT_GAP_MS:
+                if (prev.update_id < prior.update_id or prev.exchange_ts_ms < last
+                        or prev.received_ts_ms < prior.received_ts_ms):
+                    gaps.append((min(last + 1, ts), ts + 1, "incompatible_transition_order"))
+                elif ts - last >= MAX_EVENT_GAP_MS:
                     gaps.append((last + 1, ts, "tape_discontinuity"))
                 elif (prev.bid_price, prev.ask_price) != (prior.bid_price, prior.ask_price):
                     # Unchanged best quotes can skip update ids, not price changes.
@@ -123,6 +164,7 @@ class _Tape:
             return
         self.times.append(ts)
         self.mids.append(value)
+        self.quotes.append(quote)
 
     def gap(self, start: int, through: int) -> str | None:
         index = bisect_right(self.gap_ends, start)
@@ -196,7 +238,21 @@ def _score(h: dict, tape: _Tape) -> dict:
         return result("incomplete", "missing_start_quote")
     if reason := tape.gap(tape.times[first - 1], start):
         return result("gap", reason)
-    if tape.mids[first - 1] != reference:
+    if "reference_quote" in h:
+        # New typed hypotheses bind the actual quote, not just its midpoint.
+        # Legacy exports without that record keep the earlier midpoint check.
+        bound = _bound_quote(h["reference_quote"])
+        if ((bound.symbol, bound.venue) != (h["symbol"].upper(), h["venue"])
+                or bound.exchange_ts_ms != start or type(h.get("anchor_update_id")) is not int
+                or bound.update_id != h["anchor_update_id"]
+                or mid(bound) != reference):
+            raise ValueError("reference quote does not match the hypothesis anchor")
+        if tape.quotes[first - 1] != bound:
+            same_time = bisect_left(tape.times, start, hi=first)
+            if any(quote == bound for quote in tape.quotes[same_time:first]):
+                return result("ambiguous", "additional_at_anchor_quote")
+            return result("incomplete", "reference_quote_mismatch")
+    elif tape.mids[first - 1] != reference:
         return result("incomplete", "reference_price_mismatch")
     low, high = (stop or -_INF, target) if up else (target, stop or _INF)
     hit = tape.crossing(first, end, low, high)
@@ -297,8 +353,7 @@ def score_target_history(hypotheses: list[dict], events: list[OrderBookEvent], *
     tapes = {}
     scores = []
     groups = defaultdict(list)
-    with localcontext() as ctx:
-        ctx.prec = PRECISION
+    with localcontext(ARITHMETIC):
         for h in hypotheses:
             for key in ("hypothesis_id", "symbol", "venue"):
                 if not isinstance(h.get(key), str) or not h[key].strip():
