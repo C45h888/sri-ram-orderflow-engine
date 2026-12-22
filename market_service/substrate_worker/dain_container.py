@@ -3,9 +3,8 @@
 Runs every enabled substrate worker as a long-lived task (each task is the
 data-driven ``SubstrateWorkerCore.run_forever``: blocking XREADGROUP waits,
 no timer). An HTTP control plane (``aiohttp``, restricted to the worker
-network in Compose) lets NOOA and operators invoke workers and read state over
-the SAME deterministic code path the CLI tools use (``substrate_worker.tools``)
-— Redis is the shared bus, this process is the computation host.
+network in Compose) lets callers request a report from a resident worker's
+next normal decision cycle and read its state.
 
 Endpoints (port ``CALC_CONTROL_PORT``, default 8041):
 
@@ -15,10 +14,10 @@ Endpoints (port ``CALC_CONTROL_PORT``, default 8041):
                    age_ms, last_error} from supervisor keys + latest
                    projections (same data as ``--substrate-read``).
   POST /invoke     {"symbol": "SOLUSDT", "substrates": ["tape", ...]} → one
-                   deterministic fire-tick per named worker, with the durable
-                   Postgres ledger threaded through. Bad symbol or unknown
-                   substrate → 400, so a caller can tell a bad request from a
-                   worker that simply declined to fire (200, ``fired: 0``).
+                   resident cycle per allowed worker, preserving its fire
+                   gates and durable ledger. Unconfigured symbol or unknown/
+                   disabled worker → 400; a worker can decline to fire (200,
+                   ``fired: 0``).
   GET  /governance?symbol=&substrate=  the calculation governance FSM's own
                    decision ledger (latest + denials + count) — the plane's
                    legality audit trail (docs/PLANE_GOVERNANCE_SPEC.md).
@@ -29,10 +28,9 @@ is ``(substrate, symbol)`` and never the process, so a foreign process that
 builds its own ``SubstrateWorkerCore`` would overwrite this container's
 supervisor heartbeat (and with it the fire-dedupe high-water state, which
 shares that key) and consume raw-stream entries from its consumer group with
-``noack=True`` — unrecoverably. Invoking here instead runs the same
-``substrate_tools`` code path inside the workers' own process, so the
-inference plane keeps full authority to fire a calculation whenever it judges
-one necessary, with no collision.
+``noack=True`` — unrecoverably. Invoking here observes the resident worker's
+own decision without creating a worker, scheduling an extra read, or writing
+an extra heartbeat.
 
 No timer loops live in this process; wake-condition tuning happens at
 real-time test time against the deterministic dispatch order in the core.
@@ -52,7 +50,7 @@ from aiohttp import web
 
 from market_service.runtime.redis_store import RedisRuntimeStore
 from market_service.telemetry_kernel import kernel_for_runtime
-from market_service.substrate_worker import WORKER_REGISTRY
+from market_service.substrate_worker import WORKER_REGISTRY, SubstrateWorkerCore
 from market_service.substrate_worker import tools as substrate_tools
 
 log = logging.getLogger(__name__)
@@ -99,21 +97,21 @@ def _settings() -> dict[str, Any]:
     }
 
 
-async def build_workers(store: RedisRuntimeStore) -> list[Any]:
+async def build_workers(
+    store: RedisRuntimeStore, *, pg_store: Any | None,
+) -> list[SubstrateWorkerCore]:
     from market_service.substrate_worker.runner import (
         _symbols,
         build_workers,
         governance_from_env,
-        pg_store_from_env,
         pg_strict_from_env,
     )
 
-    pg = pg_store_from_env()
     return build_workers(
         store, symbols=_symbols(),
-        pg_store=pg, pg_strict=pg_strict_from_env(),
-        governor=governance_from_env(store, pg),
-        telemetry=kernel_for_runtime(store, pg),
+        pg_store=pg_store, pg_strict=pg_strict_from_env(),
+        governor=governance_from_env(store, pg_store),
+        telemetry=kernel_for_runtime(store, pg_store),
     )
 
 
@@ -130,12 +128,17 @@ async def health(store: RedisRuntimeStore, workers: list[Any]) -> bool:
 
 
 class CalcHttpApp:
-    def __init__(self, store: RedisRuntimeStore, workers: list[Any], *,
-                 pg_store: Any | None = None, pg_strict: bool = True) -> None:
+    def __init__(self, store: RedisRuntimeStore, workers: list[SubstrateWorkerCore]) -> None:
         self.store = store
         self.workers = workers
-        self.pg_store = pg_store
-        self.pg_strict = pg_strict
+        self._workers_by_symbol: dict[str, dict[str, SubstrateWorkerCore]] = {}
+        for worker in workers:
+            names = self._workers_by_symbol.setdefault(worker.symbol, {})
+            if worker.SUBSTRATE_NAME in names:
+                raise ValueError(f"duplicate resident worker {worker.SUBSTRATE_NAME}:{worker.symbol}")
+            names[worker.SUBSTRATE_NAME] = worker
+        self._invoke_slots = asyncio.Semaphore(
+            max(1, int(os.getenv("SUBSTRATE_INVOKE_CONCURRENCY", "2"))))
         self.telemetry = workers[0].telemetry if workers else None
         self.app = web.Application()
         self.app.router.add_get("/health", self._health)
@@ -235,17 +238,7 @@ class CalcHttpApp:
         return web.json_response(ticket.to_dict())
 
     async def _invoke(self, request: web.Request) -> web.Response:
-        """Request one bounded fire-tick per named worker.
-
-        The ONLY sanctioned way for a process outside ``substrate_worker/`` to
-        fire a worker: it runs here, in the workers' own process, against
-        their own consumer groups and supervisor keys. A caller that builds
-        its own ``SubstrateWorkerCore`` instead would clobber this container's
-        heartbeat, wipe its fire-dedupe state, and steal its stream entries.
-
-        Bad requests are 4xx so the caller can tell "I asked wrongly" from
-        "the worker declined to fire" (a 200 with ``fired: 0``).
-        """
+        """Request a cycle report from each selected resident worker."""
         try:
             body = await request.json()
         except (ValueError, TypeError):
@@ -260,10 +253,12 @@ class CalcHttpApp:
 
         substrates = body.get("substrates")
         if substrates is not None:
-            if not isinstance(substrates, (list, tuple)):
+            if not isinstance(substrates, list) or any(
+                not isinstance(name, str) or not name.strip() for name in substrates
+            ):
                 return web.json_response(
-                    {"error": "substrates must be a list"}, status=400)
-            substrates = [str(name).strip().lower() for name in substrates if str(name).strip()]
+                    {"error": "substrates must be a list of non-empty names"}, status=400)
+            substrates = [name.strip().lower() for name in substrates]
             unknown = [name for name in substrates if name not in WORKER_REGISTRY]
             if unknown:
                 return web.json_response(
@@ -271,71 +266,86 @@ class CalcHttpApp:
                      "registered": sorted(WORKER_REGISTRY)},
                     status=400)
 
+        configured = self._workers_by_symbol.get(symbol)
+        if not configured:
+            return web.json_response({"error": f"no configured workers for {symbol}"}, status=400)
+        disabled = set(substrates or ()) - configured.keys()
+        if disabled:
+            return web.json_response(
+                {"error": f"worker(s) not enabled for {symbol}: {sorted(disabled)}",
+                 "configured": sorted(configured)}, status=400)
+
         result = await self._invoke_guarded(symbol, substrates)
         return web.json_response(result)
 
     async def _invoke_guarded(
         self, symbol: str, substrates: list[str] | None,
     ) -> dict[str, Any]:
-        """Guarded invoke: FSM ticket first, compute only due workers."""
+        """Request cycle reports only for configured, ticket-allowed workers."""
+        configured = self._workers_by_symbol.get(symbol, {})
+        names = list(dict.fromkeys(substrates or sorted(configured)))
+        reports: list[dict[str, Any]] = []
+        result: dict[str, Any] = {"symbol": symbol, "invoked": 0, "fired": 0, "reports": reports}
+        if not names or any(name not in configured for name in names):
+            return result
         try:
             from market_service.governance import build_calculation_governor
             governor = build_calculation_governor(self.store)
-            ticket = await governor.authorize_dispatch(
-                symbol=symbol, requested=substrates or None)
-        except Exception as exc:  # noqa: BLE001 — guard never bricks invokes
-            log.warning("dispatch guard unavailable (%s); failing open", exc)
-            result = await substrate_tools.invoke_many(
-                self.store, symbol, substrates or None,
-                pg_store=self.pg_store, pg_strict=self.pg_strict,
-                telemetry=self.telemetry)
+            ticket = await governor.authorize_dispatch(symbol=symbol, requested=names)
+        except Exception as exc:
+            log.warning("dispatch guard unavailable (%s); no resident cycles requested", exc)
             result["dispatch_ticket"] = {
                 "plane": "calculation", "symbol": symbol,
                 "rule": "dispatch-observation-unavailable",
             }
             return result
+        result["dispatch_ticket"] = ticket.to_dict()
         if ticket.deferred or not ticket.allowed:
-            return {
-                "symbol": symbol, "invoked": 0, "fired": 0, "reports": [],
-                "dispatch_ticket": ticket.to_dict(),
-            }
+            return result
+
+        async def _observe(worker: SubstrateWorkerCore) -> dict[str, Any]:
+            async with self._invoke_slots:
+                return await worker.invoke_control_tick()
+
+        selected = {name: configured[name] for name in names if name in ticket.allowed}
         try:
-            result = await substrate_tools.invoke_many(
-                self.store, symbol, list(ticket.allowed),
-                pg_store=self.pg_store, pg_strict=self.pg_strict,
-                telemetry=self.telemetry)
+            for batch in ticket.batches or (ticket.allowed,):
+                observations = await asyncio.gather(*(
+                    _observe(selected.pop(name)) for name in batch if name in selected
+                ), return_exceptions=True)
+                for report in observations:
+                    if isinstance(report, BaseException):
+                        raise report
+                    reports.append(report)
         finally:
             try:
                 await governor.release_dispatch_lease(symbol=symbol)
             except Exception:
                 pass
-        result["dispatch_ticket"] = ticket.to_dict()
+        result["invoked"] = sum(1 for report in reports if report.get("invoked"))
+        result["fired"] = sum(1 for report in reports if report.get("fired"))
         return result
 
 
 async def run_container() -> int:
-    from market_service.substrate_worker.runner import (
-        pg_store_from_env,
-        pg_strict_from_env,
-    )
+    from market_service.substrate_worker.runner import pg_store_from_env
 
     control_address, probe_address = _listener_addresses()
     s = _settings()
     store = RedisRuntimeStore(s["redis_url"], s["prefix"], s["maxlen"])
-    workers = await build_workers(store)
-    if not workers:
-        log.error("no substrate workers selected — nothing to run")
-        await store.close()
-        return 1
-    # The durable ledger rides the control plane too: an HTTP-triggered fire
-    # writes Postgres exactly like the worker loop's own fires.
-    pg_store = pg_store_from_env()
-    http = CalcHttpApp(store, workers,
-                       pg_store=pg_store, pg_strict=pg_strict_from_env())
-    port = int(os.getenv("CALC_CONTROL_PORT") or DEFAULT_CONTROL_PORT)
-    runner = web.AppRunner(http.app)
+    pg_store = None
+    workers: list[SubstrateWorkerCore] = []
+    runner: web.AppRunner | None = None
     probe_runner: web.AppRunner | None = None
     try:
+        pg_store = pg_store_from_env()
+        workers = await build_workers(store, pg_store=pg_store)
+        if not workers:
+            log.error("no substrate workers selected — nothing to run")
+            return 1
+        http = CalcHttpApp(store, workers)
+        port = int(os.getenv("CALC_CONTROL_PORT") or DEFAULT_CONTROL_PORT)
+        runner = web.AppRunner(http.app, handler_cancellation=True)
         await runner.setup()
         await web.TCPSite(runner, control_address, port).start()
         _prov = {"GIT_SHA": "unknown", "GIT_DIRTY": "unknown", "BUILD_UTC": "unknown"}
@@ -369,7 +379,8 @@ async def run_container() -> int:
                 await probe_runner.cleanup()
             except Exception:
                 log.exception("probe runner stop failed")
-        await runner.cleanup()
+        if runner is not None:
+            await runner.cleanup()
         for w in workers:
             try:
                 await w.stop()

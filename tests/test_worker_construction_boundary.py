@@ -118,10 +118,13 @@ class WorkerConstructionBoundaryTests(unittest.TestCase):
         from market_service.substrate_worker.control_client import request_invoke
         self.assertTrue(callable(request_invoke))
 
-    def test_the_calculation_plane_itself_is_exempt(self):
-        """The container that owns the workers must still drive them."""
+    def test_calc_control_invokes_resident_workers_not_the_legacy_tools(self):
+        """The owner process must also avoid a second worker on the same group."""
         source = (_WORKER_PLANE / "dain_container.py").read_text(encoding="utf-8")
-        self.assertIn("invoke_many", source)
+        attrs = {node.func.attr for node in ast.walk(ast.parse(source))
+                 if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)}
+        self.assertIn("invoke_control_tick", attrs)
+        self.assertTrue(attrs.isdisjoint(_FORBIDDEN_CALLS))
 
 
 if __name__ == "__main__":
