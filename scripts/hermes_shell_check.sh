@@ -19,6 +19,17 @@ cd "$(dirname "$0")/.." || exit 1
 RUN_MODEL=1
 [ "${1:-}" = "--no-model" ] && RUN_MODEL=0
 
+# The profile is env-driven: .env picks the provider/model, render.py writes
+# it into config.yaml, and this check asserts that render equals intent.
+WANT_PROVIDER=$(grep -E '^HERMES_PROVIDER=' .env 2>/dev/null | head -1 | cut -d= -f2)
+[ -n "$WANT_PROVIDER" ] || WANT_PROVIDER=minimax
+WANT_MODEL=$(grep -E '^HERMES_MODEL=' .env 2>/dev/null | head -1 | cut -d= -f2)
+[ -n "$WANT_MODEL" ] || WANT_MODEL=MiniMax-M3.1-Flash
+case "$WANT_PROVIDER" in
+    openrouter) MODEL_KEY=OPENROUTER_API_KEY ;;
+    *)          MODEL_KEY=NOOA_API_KEY ;;
+esac
+
 FAILED=0
 ok()   { printf '  PASS  %s\n' "$1"; }
 bad()  { printf '  FAIL  %s\n' "$1"; FAILED=$((FAILED + 1)); }
@@ -72,8 +83,12 @@ esac
 echo "== 4. profile rendered =="
 CFG=$(run_hermes cat /opt/data/config.yaml)
 case "$CFG" in
-    *'provider: minimax'*) ok "config.yaml rendered with the minimax provider" ;;
-    *)                     bad "config.yaml missing or unrendered"; printf '%s\n' "$CFG" | head -20 ;;
+    *"provider: $WANT_PROVIDER"*) ok "config.yaml rendered with the $WANT_PROVIDER provider" ;;
+    *)                            bad "config.yaml provider is not $WANT_PROVIDER"; printf '%s\n' "$CFG" | head -20 ;;
+esac
+case "$CFG" in
+    *"default: $WANT_MODEL"*) ok "config.yaml model default is $WANT_MODEL" ;;
+    *)                        bad "config.yaml model default is not $WANT_MODEL" ;;
 esac
 case "$CFG" in
     *'coding_context: "off"'*|*"coding_context: 'off'"*|*'coding_context: off'*)
@@ -118,8 +133,8 @@ fi
 echo "== 6. model path =="
 if [ "$RUN_MODEL" -eq 0 ]; then
     skip "model call (--no-model)"
-elif [ -z "$(grep -E '^NOOA_API_KEY=.+' .env 2>/dev/null)" ]; then
-    skip "model call (NOOA_API_KEY is not set in .env)"
+elif [ -z "$(grep -E "^${MODEL_KEY}=.+" .env 2>/dev/null)" ]; then
+    skip "model call (${MODEL_KEY} is not set in .env)"
 else
     OUT=$(run_hermes -z "Reply with exactly: SHELL-OK")
     case "$OUT" in

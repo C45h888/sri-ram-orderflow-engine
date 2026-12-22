@@ -351,6 +351,10 @@ services:
       HERMES_PROVIDER: ${HERMES_PROVIDER:-minimax}
       # Same credential the runtime already uses — no new vendor.
       MINIMAX_API_KEY: ${NOOA_API_KEY:-}
+      # Task-model route: the OpenRouter aggregator selected by
+      # HERMES_MODEL/HERMES_PROVIDER. Runtime env only — never baked into
+      # the image or persisted on the profile volume.
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
       # The ONLY way this container reaches data. It holds no Redis or
       # Postgres credential of any kind.
       MARKET_PROBE_URL: http://calculation:${PROBE_PORT:-8050}
