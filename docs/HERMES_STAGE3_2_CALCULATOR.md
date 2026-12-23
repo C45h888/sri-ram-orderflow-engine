@@ -185,3 +185,68 @@ and preserve all evidence and concurrent Stage 2 records.
    operations or `market_diagnostics`, add a blanket queue/concurrency cap,
    or move arbitrary Python `compute` into the store-connected service.
    Report exact commands, image IDs, fixture evidence and open failures.
+
+## Remaining Stage 3 work — explicit status
+
+The following is the complete remaining Stage 3 release checklist. Checked
+items are implemented in source and covered by isolated fixtures, **not**
+production deployment.
+
+### Phase 3-1 store access (remaining deployment gates)
+
+- [x] Authenticated Redis identities and ACL generation; scenario Redis
+  reader; scoped Postgres views; opt-in `store-reader` topology; isolated
+  Redis/PG qualification.
+- [ ] Build/qualify fresh pinned images for Redis and all four writers
+  (`poller`, `calculation`, `analysis`, retained `ooagent`/operator paths).
+- [ ] Inventory and migrate all external/host/cron/systemd/CI Redis callers;
+  qualify an authenticated legacy/OOAgent binding or private authenticated
+  runtime DSN for the one-shot path.
+- [ ] Recreate the staging stack with real file-backed secrets, verify
+  file ownership/mode, rotation/recreate behavior, restart/AOF recovery and
+  same-volume rollback while keeping anonymous access disabled.
+- [ ] On the target Postgres database, preserve required existing grants and
+  revoke `PUBLIC` TEMP and the five large-object/WAL function grants; verify
+  effective reader privileges and existing probe/legacy clients still work.
+- [ ] Apply site-specific ordered `pg_hba.conf` SCRAM rules for
+  `scenario_ro` (target DB, approved reader subnet, reject elsewhere) and
+  verify actual subnet/reachability.
+
+### Phase 3-2 calculator/tool release (remaining gates)
+
+- [x] Source implementation and isolated qualification for the live OFI
+  reader, `market-scenarios` service, `market_scenario` client, wall route,
+  doctrine, generated schema and public tests/fixtures.
+- [ ] Build fresh pinned candidate images (including pinned Hermes base by
+  digest, not moving `:latest`) and run the actual four-overlay Compose
+  staging project with synthetic secrets and disposable volumes.
+- [ ] Verify `scenario-db-init`, service startup/health, toolplane-only HTTP
+  binding, no published port, no default-network membership, no writer
+  credentials, and authenticated Redis/Postgres access inside the running
+  service.
+- [ ] Prove the real pinned Hermes CLI and authorized Telegram calls:
+  generated schema, actual handler invocation, request echo, complete typed
+  payload, expiry/historical labeling, refusal/insufficient behavior, no
+  `compute` fallback, and independent service/model switches on and off.
+- [ ] Verify flag-off rollback with both an existing Hermes profile volume
+  and a fresh volume; confirm `market_scenario` disappears from both catalogs
+  while `market_read` remains available; exercise wall route and legacy
+  rollback path.
+- [ ] Run the current `hermes_shell_check`/Linux sandbox checks in the built
+  Hermes image and complete the Hermes-owned credential/fallback item from
+  the Stage 3 plan. This is still open.
+- [ ] Close the release matrix: per-operation owner/surface/version/scope/
+  horizon, success and qualified-null fixtures, measured request/latency
+  budgets, operation-specific row/time/resource bounds, deadline
+  cancellation, and load impact on worker freshness, probe p95 and stores.
+  No new blanket queue/concurrency cap is required by this implementation;
+  document any per-tool limit chosen from measurements (wall limits are
+  configurable).
+- [ ] Exercise live staging failure/refusal cases for stale status, stale
+  anchor, open gap, non-exact quality, missing source, capped tape, wrong
+  pair/horizon/window, malformed/oversized requests, service outage and
+  tampered response; verify the probe/`market_read` surface is unchanged.
+- [ ] Record the approval/release image IDs and rollback evidence; only then
+  proceed to Stage 4 staging/cutover with OOAgent disabled and Stage 5
+  retirement after acceptance. Production deployment is not authorized by
+  this handoff.

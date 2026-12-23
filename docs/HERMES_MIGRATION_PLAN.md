@@ -176,6 +176,26 @@ The next agent owns staged image qualification, real pinned CLI/Telegram
 proof, measured budgets/freshness and the Stage 4 rehearsal. Do not treat
 source or fixture evidence as a production release record.
 
+**Remaining Stage 3 checklist (the implementation is not a live release):**
+
+- **3-1 remaining:** pinned-image qualification for Redis and all four
+  writers; external Redis-caller inventory/migration (including a compatible
+  authenticated retained OOAgent/operator path); staging secret/rotation and
+  same-volume restart/rollback proof; target-DB `PUBLIC` TEMP/LO/WAL
+  privilege revocation after preserving existing grants; site-specific
+  `pg_hba.conf` SCRAM rules for the approved reader subnet and database.
+- **3-2 remaining:** fresh pinned candidate/Hermes-base images; actual
+  four-overlay Compose staging with disposable volumes; service startup and
+  reader-ACL verification; real pinned CLI/authorized Telegram calls with
+  independent service/model flags and existing-profile-volume rollback;
+  wall calculation route and rollback-path proof; shell/sandbox checks and
+  the Hermes-owned credential/fallback item; measured freshness, probe p95,
+  store load, wall limits, deadline cancellation and failure/refusal matrix.
+- **Then (outside Stage 3 implementation):** Stage 4 staging/cutover
+  rehearsal with OOAgent disabled and same-volume rollback, followed by
+  Stage 5 retirement after operator acceptance. No production cutover is
+  authorized by this handoff.
+
 1. **Prerequisites before enabling the pilot.** Land Redis authentication
    and scoped grants separately from adding the reader network. The previous
    prefix-wide probe ACL did not close the default user; the new base store
