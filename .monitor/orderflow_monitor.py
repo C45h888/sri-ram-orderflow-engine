@@ -14,14 +14,25 @@ Triggers:
  5. OI delta > +-3% on 5m bar
  6. last_price crosses 105.98 from below (entry reclaim) or 106.88 (TP touch)
  7. last_price <= 105.00 (SL threat)
+
+Store access (Phase 3-1 authenticated contract, see
+docs/HERMES_STAGE3_1_CALLER_MIGRATION.md): this monitor is a read-only host
+client of the declared probe namespaces, so it selects the `interpret`
+identity — `PROBE_REDIS_URL` (preferred) or `REDIS_URL` for the endpoint plus
+`REDIS_READER_PASSWORD_FILE` for the credential file. Without a credential
+file it still connects anonymously, which keeps it usable against the current
+unauthenticated store and surfaces explicit NOAUTH/denial errors after the
+authentication cut instead of failing silently.
 """
-import asyncio, json, os, sys, time
+import asyncio, json, os, re, sys, time
 from collections import deque
 from typing import Any
+from urllib.parse import unquote, urlsplit
 
 import redis.asyncio as aioredis
 
-REDIS_URL = os.getenv("REDIS_URL", "redis://127.0.0.1:6379/0")
+REDIS_URL = os.getenv("PROBE_REDIS_URL") or os.getenv("REDIS_URL", "redis://127.0.0.1:6379/0")
+READER_PASSWORD_FILE = os.getenv("REDIS_READER_PASSWORD_FILE", "").strip()
 STREAM = "marketflow:stream:raw:SOLUSDT"
 LATEST = "marketflow:latest:SOLUSDT:raw"
 
@@ -44,6 +55,41 @@ MAX_HISTORY = 300
 
 def ts() -> str:
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+
+def reader_password():
+    """Load the probe-identity credential file named by the environment.
+
+    Mirrors runtime/redis_credentials.py: URL-safe secret of at least 32
+    characters with at most one terminal newline. The value is never logged.
+    """
+    if not READER_PASSWORD_FILE:
+        return None
+    try:
+        with open(READER_PASSWORD_FILE, "rb") as source:
+            secret = source.read(1027)
+    except OSError:
+        raise SystemExit("cannot read the Redis credential file named by REDIS_READER_PASSWORD_FILE")
+    if secret.endswith(b"\r\n"):
+        secret = secret[:-2]
+    else:
+        secret = secret.removesuffix(b"\n")
+    if re.fullmatch(rb"[A-Za-z0-9_-]{32,1024}", secret) is None:
+        raise SystemExit("invalid Redis credential in REDIS_READER_PASSWORD_FILE")
+    return secret.decode("ascii")
+
+
+def connect():
+    """Build the monitor's Redis connection under the probe identity."""
+    password = reader_password()
+    username = None
+    if password is not None:
+        # A role-qualified URL wins; the reader credential file is the
+        # interpret credential by definition, so default to that role.
+        username = unquote(urlsplit(REDIS_URL).username or "") or "interpret"
+    return aioredis.from_url(
+        REDIS_URL, decode_responses=True, username=username, password=password
+    )
 
 
 def notify(trigger: str, when: str, price: float, level: str,
@@ -100,7 +146,7 @@ def aggregate_window(deques_spot: deque, deques_fut: deque) -> dict:
 
 
 async def main():
-    r = aioredis.from_url(REDIS_URL, decode_responses=True)
+    r = connect()
     # Start from the latest stream entry id (only new messages after baseline)
     last_id = "$"
     spot_hist: deque = deque(maxlen=60)   # ~5 minutes @ 5s cycle
