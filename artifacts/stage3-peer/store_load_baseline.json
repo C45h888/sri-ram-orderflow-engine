@@ -1,0 +1,85 @@
+{
+  "samples": [
+    {
+      "utc": "2026-12-23T17:42:33Z",
+      "redis": {
+        "auth": "anonymous (pre-auth store)",
+        "used_memory_human": "426.07M",
+        "used_memory_dataset_pct": "99.42%",
+        "maxmemory_human": "1.37G",
+        "maxmemory_policy": "allkeys-lru",
+        "fragmentation_ratio": "1.03",
+        "keys_by_db": {
+          "db0": "keys=22181,expires=22049,avg_ttl=2455019637,subexpiry=0"
+        },
+        "aof_enabled": "1",
+        "aof_last_write_status": "ok",
+        "rdb_last_bgsave_status": "ok"
+      },
+      "redis_engine": {
+        "mem_used": "526.7MiB / 1.562GiB",
+        "cpu": "7.93%",
+        "mem_pct": "32.92%"
+      },
+      "postgres": {
+        "db_size_pretty": "209 MB",
+        "tables": {
+          "microstructure_event_tape": {
+            "live_rows": 71223,
+            "dead_rows": 0
+          },
+          "microstructure_capture_frame": {
+            "live_rows": 27817,
+            "dead_rows": 0
+          },
+          "runtime_telemetry_event": {
+            "live_rows": 21950,
+            "dead_rows": 0
+          },
+          "governance_ledger": {
+            "live_rows": 16403,
+            "dead_rows": 0
+          },
+          "substrate_calculation": {
+            "live_rows": 3856,
+            "dead_rows": 0
+          },
+          "microstructure_capture_transition": {
+            "live_rows": 48,
+            "dead_rows": 0
+          },
+          "microstructure_capture_segment": {
+            "live_rows": 16,
+            "dead_rows": 26
+          },
+          "alembic_version": {
+            "live_rows": 1,
+            "dead_rows": 20
+          },
+          "analyst_briefing": {
+            "live_rows": 0,
+            "dead_rows": 0
+          },
+          "microstructure_evidence": {
+            "live_rows": 0,
+            "dead_rows": 0
+          },
+          "canonical_output": {
+            "live_rows": 0,
+            "dead_rows": 0
+          },
+          "agent_memory": {
+            "live_rows": 0,
+            "dead_rows": 0
+          }
+        }
+      },
+      "postgres_engine": {
+        "mem_used": "237.3MiB / 768MiB",
+        "cpu": "1.71%",
+        "mem_pct": "30.90%"
+      }
+    }
+  ],
+  "count": 1
+}

@@ -1,0 +1,45 @@
+Volume rot31-fixture-a365d5b2bc_postgres_data Creating 
+ Network rot31-fixture-a365d5b2bc_default Creating 
+ Volume rot31-fixture-a365d5b2bc_redis_data Creating 
+ Volume rot31-fixture-a365d5b2bc_postgres_data Created 
+ Volume rot31-fixture-a365d5b2bc_redis_data Created 
+ Network rot31-fixture-a365d5b2bc_default Created 
+ Container rot31-fixture-a365d5b2bc-redis-1 Creating 
+ Container rot31-fixture-a365d5b2bc-postgres-1 Creating 
+ Container rot31-fixture-a365d5b2bc-postgres-1 Created 
+ Container rot31-fixture-a365d5b2bc-redis-1 Created 
+ Container rot31-fixture-a365d5b2bc-redis-1 Starting 
+ Container rot31-fixture-a365d5b2bc-postgres-1 Starting 
+ Container rot31-fixture-a365d5b2bc-redis-1 Started 
+ Container rot31-fixture-a365d5b2bc-postgres-1 Started 
+ Container rot31-fixture-a365d5b2bc-redis-1 Waiting 
+ Container rot31-fixture-a365d5b2bc-postgres-1 Waiting 
+ Container rot31-fixture-a365d5b2bc-redis-1 Healthy 
+ Container rot31-fixture-a365d5b2bc-postgres-1 Healthy
+rotation: seed publication and worker group created
+dc2773e33ece470b0ac5934a2f934d09cbf57ca53302c506c8aab5785ba1e8d2
+Container rot31-fixture-a365d5b2bc-redis-1 Recreate 
+ Container rot31-fixture-a365d5b2bc-redis-1 Recreated 
+ Container rot31-fixture-a365d5b2bc-redis-1 Starting 
+ Container rot31-fixture-a365d5b2bc-redis-1 Started 
+ Container rot31-fixture-a365d5b2bc-redis-1 Waiting 
+ Container rot31-fixture-a365d5b2bc-redis-1 Healthy
+old-client-probe: still authenticates (engine re-resolved the bind path; recreate still required)
+old-secret-denied: the previous credential is rejected after the cut
+rot31-fixture-a365d5b2bc-old-client
+rotation: new credentials authenticate, old inode clients must recreate, AOF and group survived
+Phase 3-1 rotation/recreate rehearsal passed
+Container rot31-fixture-a365d5b2bc-postgres-1 Stopping 
+ Container rot31-fixture-a365d5b2bc-redis-1 Stopping 
+ Container rot31-fixture-a365d5b2bc-postgres-1 Stopped 
+ Container rot31-fixture-a365d5b2bc-postgres-1 Removing 
+ Container rot31-fixture-a365d5b2bc-redis-1 Stopped 
+ Container rot31-fixture-a365d5b2bc-redis-1 Removing 
+ Container rot31-fixture-a365d5b2bc-postgres-1 Removed 
+ Container rot31-fixture-a365d5b2bc-redis-1 Removed 
+ Volume rot31-fixture-a365d5b2bc_redis_data Removing 
+ Volume rot31-fixture-a365d5b2bc_postgres_data Removing 
+ Network rot31-fixture-a365d5b2bc_default Removing 
+ Volume rot31-fixture-a365d5b2bc_redis_data Removed 
+ Volume rot31-fixture-a365d5b2bc_postgres_data Removed 
+ Network rot31-fixture-a365d5b2bc_default Removed

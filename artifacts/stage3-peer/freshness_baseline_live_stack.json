@@ -1,0 +1,80 @@
+{
+  "url": "http://calculation:8050",
+  "namespaces": [
+    "raw.latest",
+    "derivatives.latest",
+    "micro.status",
+    "substrate.oi",
+    "substrate.tape"
+  ],
+  "samples_per_namespace": 6,
+  "utc": "2026-12-23T17:44:18Z",
+  "summary": {
+    "raw.latest": {
+      "samples": 6,
+      "statuses": {
+        "ok": 5,
+        "transport:TimeoutError": 1
+      },
+      "age_ms": {
+        "min": 12289,
+        "median": 17097,
+        "max": 31369,
+        "n": 5
+      },
+      "last_computed_at_ms": null
+    },
+    "derivatives.latest": {
+      "samples": 6,
+      "statuses": {
+        "ok": 6
+      },
+      "age_ms": {
+        "min": 2037,
+        "median": 20979.0,
+        "max": 61263,
+        "n": 6
+      },
+      "last_computed_at_ms": null
+    },
+    "micro.status": {
+      "samples": 6,
+      "statuses": {
+        "ok": 6
+      },
+      "age_ms": {
+        "min": 15,
+        "median": 2608.5,
+        "max": 4591,
+        "n": 6
+      },
+      "last_computed_at_ms": null
+    },
+    "substrate.oi": {
+      "samples": 6,
+      "statuses": {
+        "ok": 6
+      },
+      "age_ms": {
+        "min": 31653,
+        "median": 50446.5,
+        "max": 64429,
+        "n": 6
+      },
+      "last_computed_at_ms": 1798047792399
+    },
+    "substrate.tape": {
+      "samples": 6,
+      "statuses": {
+        "ok": 6
+      },
+      "age_ms": {
+        "min": 45878,
+        "median": 64792.5,
+        "max": 78747,
+        "n": 6
+      },
+      "last_computed_at_ms": 1798047778202
+    }
+  }
+}

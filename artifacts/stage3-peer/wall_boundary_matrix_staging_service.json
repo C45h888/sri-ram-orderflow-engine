@@ -1,0 +1,49 @@
+{
+  "base_url": "http://market-scenarios-toolplane:8070",
+  "passed": 4,
+  "total": 4,
+  "all_passed": true,
+  "utc": "2026-12-23T17:45:21Z",
+  "results": [
+    {
+      "case": "wall_boundary_over",
+      "ok": true,
+      "want_status": 413,
+      "got_status": 413,
+      "want_code": "wall_analysis request exceeds configured limit",
+      "got_code": "wall_analysis request exceeds configured limit",
+      "transport_error": null,
+      "latency_ms": 95.6
+    },
+    {
+      "case": "wall_boundary_exact",
+      "ok": true,
+      "want_status": 200,
+      "got_status": 200,
+      "want_code": null,
+      "got_code": "request missing key(s): inputs, operation, params, scope",
+      "transport_error": null,
+      "latency_ms": 4.5
+    },
+    {
+      "case": "wall_malformed",
+      "ok": true,
+      "want_status": 400,
+      "got_status": 400,
+      "want_code": null,
+      "got_code": "Expected a finite JSON wall analysis request.",
+      "transport_error": null,
+      "latency_ms": 0.8
+    },
+    {
+      "case": "wall_wrong_content_type",
+      "ok": true,
+      "want_status": 400,
+      "got_status": 400,
+      "want_code": "invalid_content_type",
+      "got_code": "invalid_content_type",
+      "transport_error": null,
+      "latency_ms": 1.5
+    }
+  ]
+}

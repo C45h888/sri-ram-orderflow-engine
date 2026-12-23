@@ -1,0 +1,24 @@
+{
+  "label": "baseline-live-stack",
+  "url": "http://calculation:8050",
+  "namespace": "raw.latest",
+  "mode": "view",
+  "samples": 120,
+  "http_statuses": {
+    "200": 120
+  },
+  "envelope_statuses": {
+    "ok": 120
+  },
+  "latency_ms": {
+    "min": 3.211,
+    "mean": 222.922,
+    "p50": 77.725,
+    "p95": 869.945,
+    "p99": 3062.059,
+    "max": 4973.204
+  },
+  "connection_errors": 0,
+  "first_error": null,
+  "measured_utc": "2026-12-23T17:11:39Z"
+}

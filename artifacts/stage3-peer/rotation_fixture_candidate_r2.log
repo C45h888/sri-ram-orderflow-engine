@@ -1,0 +1,47 @@
+Network rot31-fixture-5d6abf420f_default Creating 
+ Volume rot31-fixture-5d6abf420f_redis_data Creating 
+ Volume rot31-fixture-5d6abf420f_postgres_data Creating 
+ Volume rot31-fixture-5d6abf420f_redis_data Created 
+ Volume rot31-fixture-5d6abf420f_postgres_data Created 
+ Network rot31-fixture-5d6abf420f_default Created 
+ Container rot31-fixture-5d6abf420f-redis-1 Creating 
+ Container rot31-fixture-5d6abf420f-postgres-1 Creating 
+ redis The requested image's platform (linux/amd64) does not match the detected host platform (linux/arm64/v8.4) and no specific platform was requested 
+ Container rot31-fixture-5d6abf420f-postgres-1 Created 
+ Container rot31-fixture-5d6abf420f-redis-1 Created 
+ Container rot31-fixture-5d6abf420f-redis-1 Starting 
+ Container rot31-fixture-5d6abf420f-postgres-1 Starting 
+ Container rot31-fixture-5d6abf420f-redis-1 Started 
+ Container rot31-fixture-5d6abf420f-postgres-1 Started 
+ Container rot31-fixture-5d6abf420f-redis-1 Waiting 
+ Container rot31-fixture-5d6abf420f-postgres-1 Waiting 
+ Container rot31-fixture-5d6abf420f-redis-1 Healthy 
+ Container rot31-fixture-5d6abf420f-postgres-1 Healthy
+rotation: seed publication and worker group created
+f12adc9846501d4fac681c668d0be8107141f301c3a69c3b80343dc3c1704b0c
+Container rot31-fixture-5d6abf420f-redis-1 Recreate 
+ redis The requested image's platform (linux/amd64) does not match the detected host platform (linux/arm64/v8.4) and no specific platform was requested 
+ Container rot31-fixture-5d6abf420f-redis-1 Recreated 
+ Container rot31-fixture-5d6abf420f-redis-1 Starting 
+ Container rot31-fixture-5d6abf420f-redis-1 Started 
+ Container rot31-fixture-5d6abf420f-redis-1 Waiting 
+ Container rot31-fixture-5d6abf420f-redis-1 Healthy
+old-client-probe: still authenticates (engine re-resolved the bind path; recreate still required)
+old-secret-denied: the previous credential is rejected after the cut
+rot31-fixture-5d6abf420f-old-client
+rotation: new credentials authenticate, old inode clients must recreate, AOF and group survived
+Phase 3-1 rotation/recreate rehearsal passed
+Container rot31-fixture-5d6abf420f-postgres-1 Stopping 
+ Container rot31-fixture-5d6abf420f-redis-1 Stopping 
+ Container rot31-fixture-5d6abf420f-redis-1 Stopped 
+ Container rot31-fixture-5d6abf420f-redis-1 Removing 
+ Container rot31-fixture-5d6abf420f-redis-1 Removed 
+ Container rot31-fixture-5d6abf420f-postgres-1 Stopped 
+ Container rot31-fixture-5d6abf420f-postgres-1 Removing 
+ Container rot31-fixture-5d6abf420f-postgres-1 Removed 
+ Volume rot31-fixture-5d6abf420f_postgres_data Removing 
+ Network rot31-fixture-5d6abf420f_default Removing 
+ Volume rot31-fixture-5d6abf420f_redis_data Removing 
+ Network rot31-fixture-5d6abf420f_default Removed 
+ Volume rot31-fixture-5d6abf420f_postgres_data Removed 
+ Volume rot31-fixture-5d6abf420f_redis_data Removed

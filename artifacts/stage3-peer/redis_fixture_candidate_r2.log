@@ -1,0 +1,93 @@
+ Network wp31-fixture-74591cc632_default Creating 
+ Network wp31-fixture-74591cc632_toolplane Creating 
+ Volume wp31-fixture-74591cc632_redis_data Creating 
+ Volume wp31-fixture-74591cc632_postgres_data Creating 
+ Volume wp31-fixture-74591cc632_redis_data Created 
+ Volume wp31-fixture-74591cc632_postgres_data Created 
+ Network wp31-fixture-74591cc632_toolplane Created 
+ Container wp31-fixture-74591cc632-toolplane-fixture-1 Creating 
+ Network wp31-fixture-74591cc632_default Created 
+ Container wp31-fixture-74591cc632-postgres-1 Creating 
+ Container wp31-fixture-74591cc632-redis-1 Creating 
+ Container wp31-fixture-74591cc632-toolplane-fixture-1 Created 
+ redis The requested image's platform (linux/amd64) does not match the detected host platform (linux/arm64/v8.4) and no specific platform was requested 
+ Container wp31-fixture-74591cc632-postgres-1 Created 
+ Container wp31-fixture-74591cc632-redis-1 Created 
+ Container wp31-fixture-74591cc632-toolplane-fixture-1 Starting 
+ Container wp31-fixture-74591cc632-postgres-1 Starting 
+ Container wp31-fixture-74591cc632-redis-1 Starting 
+ Container wp31-fixture-74591cc632-toolplane-fixture-1 Started 
+ Container wp31-fixture-74591cc632-postgres-1 Started 
+ Container wp31-fixture-74591cc632-redis-1 Started 
+ Container wp31-fixture-74591cc632-toolplane-fixture-1 Waiting 
+ Container wp31-fixture-74591cc632-redis-1 Waiting 
+ Container wp31-fixture-74591cc632-postgres-1 Waiting 
+ Container wp31-fixture-74591cc632-toolplane-fixture-1 Healthy 
+ Container wp31-fixture-74591cc632-postgres-1 Healthy 
+ Container wp31-fixture-74591cc632-redis-1 Healthy 
+base: authenticated Redis reads/writes and expected denials passed
+ Container wp31-fixture-74591cc632-redis-1 Recreate 
+ redis The requested image's platform (linux/amd64) does not match the detected host platform (linux/arm64/v8.4) and no specific platform was requested 
+ Container wp31-fixture-74591cc632-redis-1 Recreated 
+ Container wp31-fixture-74591cc632-redis-1 Starting 
+ Container wp31-fixture-74591cc632-redis-1 Started 
+ Container wp31-fixture-74591cc632-redis-1 Waiting 
+ Container wp31-fixture-74591cc632-redis-1 Healthy 
+same-volume AOF: raw transaction and worker group survived
+grants: authenticated Redis reads/writes and expected denials passed
+ Network wp31-fixture-74591cc632_store-reader Creating 
+ Network wp31-fixture-74591cc632_store-reader Created 
+ Container wp31-fixture-74591cc632-postgres-1 Recreate 
+ Container wp31-fixture-74591cc632-redis-1 Recreate 
+ redis The requested image's platform (linux/amd64) does not match the detected host platform (linux/arm64/v8.4) and no specific platform was requested 
+ Container wp31-fixture-74591cc632-postgres-1 Recreated 
+ Container wp31-fixture-74591cc632-redis-1 Recreated 
+ Container wp31-fixture-74591cc632-redis-1 Starting 
+ Container wp31-fixture-74591cc632-postgres-1 Starting 
+ Container wp31-fixture-74591cc632-redis-1 Started 
+ Container wp31-fixture-74591cc632-postgres-1 Started 
+ Container wp31-fixture-74591cc632-postgres-1 Waiting 
+ Container wp31-fixture-74591cc632-redis-1 Waiting 
+ Container wp31-fixture-74591cc632-postgres-1 Healthy 
+ Container wp31-fixture-74591cc632-redis-1 Healthy 
+reader-edge: authenticated Redis reads/writes and expected denials passed
+toolplane: cannot connect to either store address
+same-volume AOF: raw transaction and worker group survived
+ Container wp31-fixture-74591cc632-redis-1 Recreate 
+ Container wp31-fixture-74591cc632-postgres-1 Recreate 
+ redis The requested image's platform (linux/amd64) does not match the detected host platform (linux/arm64/v8.4) and no specific platform was requested 
+ Container wp31-fixture-74591cc632-postgres-1 Recreated 
+ Container wp31-fixture-74591cc632-redis-1 Recreated 
+ Container wp31-fixture-74591cc632-redis-1 Starting 
+ Container wp31-fixture-74591cc632-postgres-1 Starting 
+ Container wp31-fixture-74591cc632-redis-1 Started 
+ Container wp31-fixture-74591cc632-postgres-1 Started 
+ Container wp31-fixture-74591cc632-redis-1 Waiting 
+ Container wp31-fixture-74591cc632-postgres-1 Waiting 
+ Container wp31-fixture-74591cc632-postgres-1 Healthy 
+ Container wp31-fixture-74591cc632-redis-1 Healthy 
+same-volume AOF: raw transaction and worker group survived
+rollback: scenario login removed, base authentication preserved
+ Container wp31-fixture-74591cc632-redis-1 Stopping 
+ Container wp31-fixture-74591cc632-toolplane-fixture-1 Stopping 
+ Container wp31-fixture-74591cc632-postgres-1 Stopping 
+ Container wp31-fixture-74591cc632-postgres-1 Stopped 
+ Container wp31-fixture-74591cc632-postgres-1 Removing 
+ Container wp31-fixture-74591cc632-postgres-1 Removed 
+ Container wp31-fixture-74591cc632-redis-1 Stopped 
+ Container wp31-fixture-74591cc632-redis-1 Removing 
+ Container wp31-fixture-74591cc632-redis-1 Removed 
+ Container wp31-fixture-74591cc632-toolplane-fixture-1 Stopped 
+ Container wp31-fixture-74591cc632-toolplane-fixture-1 Removing 
+ Container wp31-fixture-74591cc632-toolplane-fixture-1 Removed 
+ Volume wp31-fixture-74591cc632_postgres_data Removing 
+ Network wp31-fixture-74591cc632_toolplane Removing 
+ Network wp31-fixture-74591cc632_store-reader Removing 
+ Network wp31-fixture-74591cc632_default Removing 
+ Volume wp31-fixture-74591cc632_redis_data Removing 
+ Network wp31-fixture-74591cc632_default Removed 
+ Volume wp31-fixture-74591cc632_postgres_data Removed 
+ Volume wp31-fixture-74591cc632_redis_data Removed 
+ Network wp31-fixture-74591cc632_store-reader Removed 
+ Network wp31-fixture-74591cc632_toolplane Removed 
+Phase 3-1 Compose Redis/topology checks passed (Postgres ACLs tested separately)

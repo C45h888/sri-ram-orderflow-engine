@@ -1,0 +1,9 @@
+test_cli_validation_never_logs_credentials_or_calls_owner_database (test_scenario_pg_role.ScenarioCredentialTests.test_cli_validation_never_logs_credentials_or_calls_owner_database) ... ok
+test_password_sources_are_exclusive_and_validated_without_fallback (test_scenario_pg_role.ScenarioCredentialTests.test_password_sources_are_exclusive_and_validated_without_fallback) ... ok
+test_scope_requires_both_capture_settings_and_only_accepts_pilot (test_scenario_pg_role.ScenarioCredentialTests.test_scope_requires_both_capture_settings_and_only_accepts_pilot) ... ok
+test_real_role_scope_read_only_and_fail_closed_drift (test_scenario_pg_role.ScenarioPostgresPrivilegeTests.test_real_role_scope_read_only_and_fail_closed_drift) ... ok
+
+----------------------------------------------------------------------
+Ran 4 tests in 2.568s
+
+OK
