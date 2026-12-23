@@ -259,6 +259,10 @@ and isolated evidence are complete.
   run Stage 4 staging rehearsal/cutover and Stage 5 retirement only after
   operator approval. Do not add a compute fallback, worker mutation, write
   path, or production deployment by implication.
+- The remaining Stage 3 work is now split into **Phase 3-3** (pinned staging
+  deployment and real Hermes CLI/Telegram/tool proof) and **Phase 3-4**
+  (release matrix, load/failure proof, rollback artifacts and Stage 3
+  sign-off); see `HERMES_STAGE3_2_CALCULATOR.md` for the exact checklist.
 - Stage 4 is staging, rehearsal, cutover and rollback; Stage 5 removes the old
   runtime and analyst mount.
 

@@ -250,3 +250,59 @@ production deployment.
   proceed to Stage 4 staging/cutover with OOAgent disabled and Stage 5
   retirement after acceptance. Production deployment is not authorized by
   this handoff.
+
+## Phase 3-3 and Phase 3-4 handoff
+
+The plan previously grouped the remaining Stage 3 work under its items 2–3.
+For an unambiguous handoff, the remaining phases are defined as follows.
+Both are **remaining / not started as staged deployment**; the completed
+inputs are the Phase 3-1/3-2 source, isolated fixtures and docs.
+
+### Phase 3-3 — Pinned staging deployment and real Hermes tool proof
+
+- [ ] Build fresh pinned candidate images for Redis, `poller`, `calculation`,
+  `analysis`, retained `ooagent`/operator paths, `market-scenarios` and
+  Hermes; pin the Hermes base by digest, not moving `:latest`, and record
+  provenance.
+- [ ] Start a disposable four-overlay staging project with synthetic
+  file-backed secrets, disposable volumes and no production `.env`; run
+  migration/grant prerequisites and `scenario-db-init` in order.
+- [ ] Verify running-service health, toolplane-only listener, no published
+  port, no default-network/store-reader leakage, authenticated Redis/Postgres
+  reader access and absence of writer credentials in service/Hermes.
+- [ ] Prove real pinned Hermes CLI and authorized Telegram tool calls:
+  `market_scenario` schema generation, actual handler calls, typed payload,
+  request identity, expiry/historical labeling, refusal/insufficient cases,
+  no `compute` fallback, independent service/model flags and
+  existing-profile-volume rollback; verify `market_read` remains unchanged.
+- [ ] Exercise `wall_analysis` through `/v1/market/wall` and verify removal
+  of `MARKET_SCENARIO_URL` restores the existing `/wall` path; recheck the
+  wall-report contract.
+- [ ] Run `hermes_shell_check`, Linux sandbox tests and complete the
+  Hermes-owned credential/temporary-fallback item from the Stage 3 plan.
+
+### Phase 3-4 — Release matrix, load proof and Stage 3 sign-off
+
+- [ ] Complete the release matrix for the single approved
+  `ofi_exceedance` pilot (`SOLUSDT/futures`, `15m/10s`, `20m` fit and
+  distribution): owner, surface, method/policy versions, success and
+  qualified-null/refusal fixtures; document all other operations/horizons
+  as disabled/not qualified.
+- [ ] Measure response latency, CPU/memory, store load, probe p95, worker
+  freshness/group health and wall-route limits under representative
+  cadence; select and document any per-tool/configurable bounds from
+  measurements, without a new blanket queue/concurrency gate. Verify
+  deadline cancellation and overload behavior.
+- [ ] Run the failure/refusal matrix on staging: stale status/anchor, open
+  gap, non-exact quality, missing/capped source, wrong pair/horizon/window,
+  malformed/oversized request, tampered response, service timeout/outage,
+  and existing read-tool regression. Confirm stable typed reasons, no
+  writes/group mutation, no closed-data access and no secret leakage.
+- [ ] Record approval image IDs, metric observations, rollback artifacts,
+  same-volume rollback evidence, secret rotation/recreate behavior and an
+  auth-compatible retained OOAgent/operator binding; obtain operator and
+  market-method-owner sign-off.
+- [ ] Freeze the Stage 3 sign-off record and hand off the Stage 4
+  staging/cutover rehearsal plan. Do not enable production, retire OOAgent,
+  add other scenario operations or `market_diagnostics`, or move Python
+  `compute` into the calculation service during these phases.

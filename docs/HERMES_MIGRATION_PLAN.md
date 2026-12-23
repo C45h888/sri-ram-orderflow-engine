@@ -196,6 +196,57 @@ source or fixture evidence as a production release record.
   Stage 5 retirement after operator acceptance. No production cutover is
   authorized by this handoff.
 
+### Phase 3-3 and Phase 3-4 — remaining Stage 3 work packages
+
+The earlier text grouped these under Stage 3 items 2–3. They are labelled
+here explicitly for handoff; **both are remaining and neither is started as
+a staged deployment** (source implementation and isolated fixtures from
+3-1/3-2 are the only completed inputs).
+
+#### Phase 3-3 — Pinned staging deployment and real Hermes tool proof
+
+- Build fresh pinned images for Redis, all four writers, the
+  `market-scenarios` service and Hermes, with the Hermes base pinned by
+  digest and provenance recorded. Do not use the moving `:latest` default
+  as release evidence.
+- Start an explicit disposable staging Compose project with all four
+  overlays, synthetic file-backed secrets and disposable volumes. Run the
+  migration/grant order (`db-init`, grant prerequisites, `scenario-db-init`)
+  and verify service health, toolplane-only HTTP binding, no published port,
+  no default-network membership and no writer credentials.
+- Prove real pinned Hermes CLI and authorized Telegram model calls using the
+  generated schema and actual handler execution. Test `market_scenario`
+  with `SCENARIO_SERVICE_ENABLED` and `MARKET_SCENARIO_ENABLED` independently
+  on/off, existing-profile-volume and fresh-volume rollback, absence from
+  both catalogs when off, unchanged `market_read`, and `wall_analysis`
+  through `/v1/market/wall` plus the legacy rollback path.
+- Run the current `hermes_shell_check`, Linux sandbox tests and the
+  Hermes-owned credential/fallback item from Stage 3 item 2. Record exact
+  image IDs, commands, observed behavior and failures.
+
+#### Phase 3-4 — Release matrix, load proof and Stage 3 sign-off
+
+- Close the release matrix for the approved `ofi_exceedance` pilot:
+  owner, surface, method/policy versions, `SOLUSDT/futures`, `15m/10s`,
+  `20m` windows, success and qualified-null/refusal fixtures, and explicit
+  status for all unapproved operations/horizons (not enabled).
+- Measure real response latency, CPU/memory, store load, probe p95, worker
+  freshness/group health and wall-route limits over representative cadences.
+  Choose and document any operation-specific/configurable limits from
+  measurements; do not add a blanket queue/concurrency cap. Verify deadline
+  cancellation and saturated/outage behavior.
+- Exercise the staging failure matrix: stale status/anchor, open gap,
+  non-exact quality, missing/capped source, wrong pair/horizon/window,
+  malformed/oversized request, tampered response, service timeout/outage,
+  and read-tool regression. Confirm stable reason codes, no `compute`
+  fallback, no writes/groups, no closed-data reads and no credential leak.
+- Record rollback artifacts and an auth-compatible legacy/OOAgent binding,
+  secret rotation/recreate evidence, same-volume rollback proof, and
+  operator plus market-method-owner sign-off. Only after this sign-off may
+  the team enter Stage 4 staging/cutover rehearsal with OOAgent disabled;
+  Stage 5 retirement follows acceptance. Phase 3-4 itself does not
+  authorize a production deployment.
+
 1. **Prerequisites before enabling the pilot.** Land Redis authentication
    and scoped grants separately from adding the reader network. The previous
    prefix-wide probe ACL did not close the default user; the new base store
