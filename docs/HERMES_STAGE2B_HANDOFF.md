@@ -1,5 +1,11 @@
 # Stage 2B handoff — offline calculation workflow
 
+> **Gate 0 status update:** the isolated Stage 2B qualification and Stage 2C
+> fail/recover/pilot evidence are recorded in
+> [HERMES_STAGE2_QUALIFICATION.md](HERMES_STAGE2_QUALIFICATION.md). Live
+> admission, HTTP and Hermes registration remain closed for Stage 3. The
+> original handoff body below is preserved as historical context.
+
 **State at handoff:** The full Stage 2B deterministic offline calculation
 workflow is implemented in source and has passed focused verification. It is
 not deployed or rigorously Docker-qualified. No commit, service rebuild,

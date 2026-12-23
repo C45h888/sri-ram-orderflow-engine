@@ -1,10 +1,11 @@
 # Hermes Stage 2B — offline calculation workflow
 
 **Status:** All 21 contracted operations are implemented in the source tree for
-frozen offline replay. Tests exercise the implementation, not a deployed
-service. Rigorous Docker qualification is a separate phase. The running image
-was not rebuilt, and there is no HTTP route, Hermes registration or live data
-admission for this workflow.
+frozen offline replay. Isolated Docker qualification passed on the fresh
+candidate image and is recorded in
+[HERMES_STAGE2_QUALIFICATION.md](HERMES_STAGE2_QUALIFICATION.md). The running
+image was not rebuilt, and there is no HTTP route, Hermes registration or live
+data admission for this workflow.
 
 ## Run one calculation
 
@@ -187,7 +188,7 @@ statuses, fit replay and the named Postgres query parameters.
   a 4h call requires at least 16h of eligible history and boundary coverage.
   Row caps or thin tape still apply even with a sufficiently long request.
 
-## Evidence and the next Docker phase
+## Evidence and qualification
 
 Focused implementation checks are in `tests/test_stage2b_workflow.py` (all
 21 parsers/gates, replay/CLI, exact-bound settlement, fit-reader parameters and
@@ -198,12 +199,13 @@ fixtures cover the calculations and deliberate null/refusal cases. SQL
 parameter tests use a stub pool, not live stores. Targeted legacy tests cover
 unchanged primitives and settlement compatibility.
 
-The separate qualification phase should test a freshly built, pinned
-candidate in isolated Docker infrastructure: run full regressions; repeat
-fixture output byte-for-byte; verify named ledger reads with isolated seeded
-Postgres under clock, capping and incompatibility cases; exercise 4h/maximum
-rows, eight thresholds, limits and latency; and prove offline runs cannot
-reach stores, live services or NOOA. Do not count a fixture pass as production
-readiness. Stage 2C owns live continuity/retention. Stage 3 owns production
-tape acquisition, HTTP/authentication, store grants, deployed concurrency and
-deadlines, Hermes registration and rollout.
+The separate isolated qualification covered a freshly built, pinned candidate:
+full regressions; byte-for-byte fixture replay; named ledger reads against
+isolated seeded Postgres under clock, capping and incompatibility cases;
+4h/maximum rows, eight thresholds, limits and latency; and proof that offline
+runs cannot reach stores, live services or NOOA. The evidence is recorded in
+[HERMES_STAGE2_QUALIFICATION.md](HERMES_STAGE2_QUALIFICATION.md). Do not count
+a fixture pass as production readiness. Stage 2C owns live
+continuity/retention. Stage 3 owns production tape acquisition,
+HTTP/authentication, store grants, deployed concurrency and deadlines, Hermes
+registration and rollout.

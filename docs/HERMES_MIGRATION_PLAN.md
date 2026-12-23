@@ -93,8 +93,8 @@ only the store/control access their operator role already requires. Move the
 engine-only test reset out of global collection and prove neutral suites
 collect without the old package while legacy tests still run normally.
 
-**2B · Frozen calculation core (offline implementation; Docker qualification
-pending).** The market-service-owned registry now covers all 21 operations,
+**2B · Frozen calculation core (offline implementation; isolated qualification
+passed).** The market-service-owned registry now covers all 21 operations,
 with normalized request variants, content-addressed tape and fit history,
 an offline CLI, and a separate midpoint settlement command. See the
 [operation matrix and runtime map](HERMES_STAGE2B_RUNTIME_MAP.md) for the
@@ -117,13 +117,14 @@ required inputs, gates, source locations, and evidence for each family.
   settlement stay separate. Statistical nulls and offline abstentions remain
   valid even when the operation is fully implemented.
 
-Pass criterion for the next phase: build an isolated candidate and complete
-the Docker qualification in the runtime map, including seeded ledger queries,
-fixture determinism, cap cases, performance and full regressions. The running
+Gate 0 isolated qualification completed on the fresh candidate image (full
+suite, seeded ledger queries, fixture determinism, cap cases, performance and
+offline isolation) and is recorded in
+[HERMES_STAGE2_QUALIFICATION.md](HERMES_STAGE2_QUALIFICATION.md). The running
 calculation image, live gate, HTTP and Hermes registration remain unchanged.
 
-**2C · Continuity gate (durable ledger, proof, and Hermes context implemented;
-live route closed).** The
+**2C · Continuity gate (durable ledger, proof, Hermes context, and Gate 0
+qualification implemented; live route closed).** The
 [read-only operator report and ingest follow-up](HERMES_MIGRATION_STAGE2.md#2c--continuity-decision)
 separate observed retention from verified quality. The [capture transition ledger](../market_service/microstructure/capture.py#L513-L555)
 is bounded and its append is best-effort. A latest `running` status or
@@ -135,21 +136,37 @@ and watermarks, durable quality transitions, a versioned proof verifier,
 bounded read-only probe series (`capture_segments`, `capture_frames`,
 `capture_transitions`) and the corresponding Hermes runtime/doctrine
 context so the model can read and qualify Postgres continuity data without
-store credentials. Don't gate offline development on this, but gate *live
-support* on it: measure the pilot pair, retention/skew budgets and disposable
-fail/recover rehearsal before enabling Stage 3 live calculations. A `4h`
-midpoint call needing four disjoint completed paths requires at least 16 hours
-of eligible past tape plus boundary coverage; the legacy six-hour replay cap
-cannot support that call.
+store credentials. Gate 0 closed the isolated fail/recover rehearsal and the
+real pilot-pair measurement (21.7 minutes, ~1.98 events/s, 119 closed 10s
+buckets proven, ~0.73 GB projected over the 48h retention horizon); see
+[HERMES_STAGE2_QUALIFICATION.md](HERMES_STAGE2_QUALIFICATION.md). The
+Phase 2C deployment rehearsal then closed 2C-1/2C-2/2C-3 on the deployed
+stack: migration-before-grants ordering, image/profile/reader verification,
+an advancing watermark, a real restart boundary in the ledger, window-scoped
+proof (`capture-continuity-v2`) with per-segment transition reads, enforced
+48h retention with a first live prune of 22,012 legacy rows, and an explicit
+pilot scope (15m/10s OFI only; fit/distribution windows pinned to the proven
+20-minute range; 4h midpoint deferred pending a framing change). Don't gate
+offline development on this, but gate *live support* on it. A `4h`
+midpoint call needing four disjoint completed paths requires at least 16 hours of
+eligible past tape plus boundary coverage; the pilot did not accumulate that
+history (and its ~114k quote rows exceed the 50k-row frame cap, so capture
+time alone cannot qualify it), so 4h midpoint live advertising
+remains explicitly open; the legacy six-hour replay cap cannot support that
+call. Stage 3 service/tool surfaces and live admission remain unstarted.
 
 ## Stages 3–5 — Pilot, cut over, then retire
 
 ### Stage 3 — Prove the new tool path
 
+Follow the [Phase 3-1 store-access runbook](HERMES_STAGE3_1_STORE_ACCESS.md)
+for authenticated client migration, optional scenario grants, reader-network
+qualification, and auth-compatible rollback. These do not enable the tool.
+
 1. **Prerequisites before enabling the pilot.** Land Redis authentication
-   and scoped grants separately from adding the reader network. The [current
-   ACL](../docker-redis/redis-entrypoint.sh#L43-L71) covers the app prefix and
-   leaves the default user untouched. Rehearse authenticated writers,
+   and scoped grants separately from adding the reader network. The previous
+   prefix-wide probe ACL did not close the default user; the new base store
+   must reject unauthenticated connections from first listen. Rehearse authenticated writers,
    healthchecks, probe, local retention, migration clients and rollback.
    Run `market-scenarios` only on `toolplane` and an internal store-reader
    network with Redis/Postgres; bind HTTP only on `toolplane`, no published

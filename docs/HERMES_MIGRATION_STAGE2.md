@@ -3,9 +3,26 @@
 This records the repository-side operator handoff, the offline Stage 2B
 workflow and the Stage 2C continuity decision. The commands below do not call the
 NOOA CLI/engine or fall back to it. The old commands, `ooagent` service,
-model/analyst workflow and historical data are retained. No deployment, reader
-grant, store migration, HTTP route or scenario-tool registration is part of
-this change.
+model/analyst workflow and historical data are retained. Stage 2C includes
+migration and reader-role definitions in source; that is not evidence that the
+live database has been migrated or granted access. No live scenario HTTP route
+or Hermes scenario-tool registration is included.
+
+## Source and deployment status
+
+Read-only Compose check on 2026-12-23 (+05:30), with repository baseline
+`ab4115d`. This is a deployment snapshot, not a release sign-off.
+
+| Area | In the repository | In the inspected running stack |
+|---|---|---|
+| **2A operator cutover** | New owner-scoped operator commands and resident-worker invocation. | The running `calculation` image did not contain `market_service.commands.worker_control`; do not assume the new invocation CLI or cutover is live. |
+| **2B offline calculations** | Typed `market_calculation` engine and offline `calculate` command. | Neither module was in the running `calculation` image. No Hermes scenario tool is exposed. |
+| **2C continuity** | `ab4115d`: durable capture provenance, proof and bounded probe series, migration/reader-role definitions, plus Hermes runtime map, doctrine, identity and tool schema updates. | The continuity module was absent in `poller` and `calculation`. The running Hermes doctrine and market schema matched `375a6a1`, before the continuity additions. Database revision, grants and pilot coverage were not verified. |
+| **Hermes model route** | Separate OpenRouter support in `375a6a1`; not part of 2A–2C. | Hermes v1.0.8 rendered `provider: openrouter` and `default: z-ai/glm-5.3-flash`. This is the configured default, not proof about every session override. |
+| **Wall-report format** | Separate [Hermes profile change and rollout](HERMES_WALL_REPORT_RUNBOOK.md). | The inspected doctrine had no wall-report template. The wall-report change itself does not redeploy or change the model. |
+
+Recheck image/module and rendered-profile evidence at release time. Container
+health alone does not show that a new revision is running.
 
 ## 2A — Command handoff
 
@@ -108,7 +125,8 @@ fit-history bundle, and returns a single typed result without opening a store.
 The [runtime map and acceptance matrix](HERMES_STAGE2B_RUNTIME_MAP.md) explain
 how to construct inputs, interpret each operation and score a midpoint export
 on separate later tape. The running calculation image still uses `ticks-v1`
-and does not contain this source. Docker qualification is pending; Hermes,
+and does not contain this source. Isolated Docker qualification is recorded
+in [HERMES_STAGE2_QUALIFICATION.md](HERMES_STAGE2_QUALIFICATION.md); Hermes,
 live admission and production acquisition remain separate gates.
 
 ## 2C — Continuity decision
@@ -145,10 +163,16 @@ versioned policy bounds and exact findings (for example
 **Live calculation route remains closed.** The data plane can now prove or
 degrade capture coverage at the operator surface, but no HTTP calculation
 service or Hermes scenario tool exists until Stage 3. Before advertising live
-operations, measure the actual pilot pair and record peak event rate,
-storage/retention headroom (the policy keeps a 48h retention horizon, covering
-the 24h maximum lookback plus boundary margin), commit latency, skew/lag and
-eligible closed-window counts for the 15m/10s OFI and 4h midpoint cases.
+operations the Gate 0 pilot measured the actual SOLUSDT futures pair: 1.98
+frames/quote transitions per second, exchange→receive lag `-74..+843 ms`,
+commit lag `1..53 ms`, observer/DB skew `-34..-1 ms`, ~15.2 MB/hour and about
+0.73 GB projected over the 48h retention horizon; `capture_coverage
+--lookback-minutes 20 --interval-seconds 10` returned proven with 119 closed
+10s buckets, while a 30-minute lookback correctly stayed degraded. Full
+evidence is in [HERMES_STAGE2_QUALIFICATION.md](HERMES_STAGE2_QUALIFICATION.md).
+The 4h midpoint case needs at least 16h of continuous history plus boundary
+context; the 21.7-minute pilot explicitly does not qualify it yet (requires
+~15.6h more continuous history before that scope may be advertised).
 
 **Hermes shell context.** The model reaches the new durable data only through
 `market_read`→probe with `READER_DATABASE_URL`; no Postgres credentials are
@@ -163,7 +187,7 @@ tape rows are unproven and that Redis stream tails/status are not continuity
 proof. `db/reader_role.sql` grants SELECT only on the declared continuity
 tables and keeps closed tables denied.
 
-### Ingest continuity implementation and open pilot gate
+### Ingest continuity implementation and Gate 0 evidence
 
 The Stage 2C implementation now persists segment/epoch boundaries (bootstrap,
 restart, reconnect, gap, persistence recovery and unconfirmed persistence), a
@@ -175,13 +199,50 @@ rotates the segment and never advances proof continuity. Named evidence
 queries detect missing raw or quote persistence without imposing consecutive
 Binance update IDs on best-quote events.
 
-**Still open before live use:** rehearse fail/recover on disposable stores
-and measure a real captured pilot pair over representative windows, then
-share evidence with the operator and methods owners. The 15m/10s OFI
-requirement remains at least 119 eligible closed buckets plus boundary
-coverage and a usable fit; a four-path 4h midpoint request needs more than
-16h of eligible history including boundary context. These are requirements,
-not observations, and fixture passes are not production readiness.
+**Gate 0 evidence completed:** the disposable-store fail/recover rehearsal
+(clean proof, Redis projection loss, gap, restart, unconfirmed persistence,
+missing raw frame/quote persistence) and the real pilot-pair measurement are
+recorded in [HERMES_STAGE2_QUALIFICATION.md](HERMES_STAGE2_QUALIFICATION.md).
+The 15m/10s OFI requirement of at least 119 eligible closed buckets plus
+boundary coverage was observed in the 20-minute pilot proof; a four-path 4h
+midpoint request still needs more than 16h of eligible history including
+boundary context and was not observed in this pilot. It remains explicitly
+out of live-advertised scope until that history gate is met. Live route,
+production deployment and Stage 3 isolation/credential/tool gates remain
+closed; fixture and pilot results are not production readiness or external
+SLA sign-off.
+
+### Phase 2C deployment rehearsal, bounded proof and pilot scope (closed 2026-12-23)
+
+The rehearsal required by 2C ran on the deployed `harness-crypto-analysis`
+stack with its existing volumes and is recorded in
+[HERMES_STAGE2_QUALIFICATION.md](HERMES_STAGE2_QUALIFICATION.md#3-phase-2c-deployment-rehearsal-bounded-proof-and-pilot-scope):
+
+- **2C-1:** migration `0021_capture_continuity` applied **before** reader
+  grants (db-init chain); fresh poller/calculation/db-init/hermes images
+  deployed; `interpret_ro` proven able to read the capture series while all
+  four closed tables stay denied; the real `market_read` handler read
+  `capture_segments` through the probe with no store credentials; the
+  rendered Hermes profile/schema teach the continuity series; the durable
+  watermark advanced across the deployed segment and a real
+  `restart` boundary landed in the ledger.
+- **2C-2:** proof is now window-scoped (`capture-continuity-v2` /
+  `capture-continuity-evidence-v2`): the reader aggregates only the
+  requested window seeded by its predecessor, transitions are read per
+  segment (pair-wide history can no longer exhaust the 512 bound), and
+  `MICROSTRUCTURE_RETENTION_HOURS` (default 48) enforces the retention the
+  Gate 0 figure only projected. The first live prune removed 22,012 legacy
+  tape rows; pruned history fails closed. Full suite:
+  **2,176 passed, 2 skipped** in an isolated container.
+- **2C-3:** approved live scope is the **15m/10s OFI pilot only** on
+  SOLUSDT futures, gated per attempt on `capture_coverage
+  --lookback-minutes 20 --interval-seconds 10` returning `proven`, with
+  explicit pilot windows `fit_window_minutes=20` /
+  `distribution_lookback_minutes=20` (119 closed 10s buckets = 30 rolling
+  windows). Offline 30m/120m defaults are not covered by pilot evidence.
+  The 4h midpoint is deferred: ≥16h eligible history plus boundary context
+  (~114k quote rows vs the 50k-row frame cap) needs a framing/segmentation
+  change first. The live calculation route stays closed until Stage 3.
 
 ## Release and rollback boundary
 
@@ -203,12 +264,16 @@ this rehearsal does not certify exact-once scheduled fires.
 
 ## Repository verification
 
-- Python 3.12.16, no network or provider keys: **2,023 passed, 1 skipped** with
-  the retained legacy tests (prior `89c8537`: **1,972 passed, 1 skipped**).
-  A separate neutral pytest run passed **177 tests** with the old package
-  physically omitted and imports of NOOA and provider SDKs blocked. The test
-  reset no longer imports the engine during collection or execution of a
-  neutral test.
+- **Gate 0 qualification (2026-12-23, source `ab4115d`):** fresh candidate
+  image build/run passed the full suite in an isolated container:
+  **2,152 passed, 1 skipped, 312 subtests passed**. Seeded Postgres fit
+  reads, byte-identical 21-operation replay, maximum bounds/latency, offline
+  import/network isolation, disposable Redis+Postgres fail/recover, and a
+  21.7-minute live SOLUSDT futures pilot (proven 119 closed 10s buckets,
+  ~1.98 events/s, ~0.73 GB/48h projected) are recorded in
+  [HERMES_STAGE2_QUALIFICATION.md](HERMES_STAGE2_QUALIFICATION.md). The 4h
+  midpoint history gate (16h+) was not reached by the pilot and remains an
+  explicit limitation; live route and Stage 3 remain closed.
 - Compose configuration was rendered with different REST (`BTCUSDT`), WS
   (`ETHUSDT/spot`) and resident (`SOLUSDT`) scopes and port `18041`. The
   maintenance capture identity followed ingest, not the REST or resident
@@ -225,12 +290,12 @@ this rehearsal does not certify exact-once scheduled fires.
   existing `market_read` handler returned the projected ID via the actual
   probe. Operator telemetry read the durable event; the exact archive
   returned a stored null answer without rendering.
-- The same fixture exposed **65** durable quote rows, a recent `running`
-  observer status and a retained predecessor. The continuity report still
-  returned `unknown` and null eligible coverage, as intended. A separate
-  scheduled-plane rehearsal advanced REST, derivatives, governed tape/OI,
-  regime and WS capture against fixture exchange inputs. Neither run proves
-  production retention, freshness, continuous tape, or an SLA.
+- Before Stage 2C, the same fixture exposed **65** durable quote rows, a
+  recent `running` observer status and a retained predecessor and the
+  continuity report returned `unknown` as intended. After Stage 2C, the Gate
+  0 disposable-store and pilot rehearsals above prove/degrade continuity
+  fail-closed and record the pilot measurements; they still do not prove
+  production retention, freshness or an SLA.
 
 For focused regression in a Python 3.12 environment with the project
 dependencies and pytest installed:

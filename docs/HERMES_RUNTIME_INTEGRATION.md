@@ -14,6 +14,12 @@
 > See `docs/GOLD_DECOMPOSITION_SPEC.md` §14 for the deletion scope and
 > verification; no live deployment/parity is asserted by the source cleanup.
 
+> **Current operator references:** The [wall-report runbook](HERMES_WALL_REPORT_RUNBOOK.md)
+> documents the walls-only output contract and CLI/Telegram rollout. The
+> [Stage 2 deployment snapshot](HERMES_MIGRATION_STAGE2.md#source-and-deployment-status)
+> distinguishes committed data-plane and Hermes context changes from what is
+> running. The wall-report change does not change the provider or deploy Stage 2.
+
 Status: CONFORMITY SPLIT — see `docs/RUNTIME_CONFORMITY.md`. §§15+ (decoupled:
 `inference.*` + `canonical_output` closed) is CURRENT. §§1.3/6.1/12/14
 consuming-era passages (`canonical_output` readable, `inference.*` readable)
@@ -1231,6 +1237,10 @@ published-vs-derived sections, preserved nulls, and honest `insufficient` /
 128 low-bid entries plus a `"__truncated__"` marker; use `book_walls`,
 `ask_wall_ladder`, absorption, and `wall_migration` instead). Separate probe
 reads are not one atomic snapshot; source timestamps/ages are reported.
+
+The [wall-report runbook](HERMES_WALL_REPORT_RUNBOOK.md) describes how the
+profile composes these existing results with published lists and a separate
+futures book read. This is distinct from adding or deploying the tool itself.
 
 Roll out with `docker compose up -d --build --no-deps hermes-compute hermes`.
 Exercise `snapshot`, `levels`, `balance`, and `context` from both CLI and
