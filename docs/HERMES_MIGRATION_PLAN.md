@@ -154,8 +154,10 @@ history (and its ~114k quote rows exceed the 50k-row frame cap, so capture
 time alone cannot qualify it), so 4h midpoint live advertising
 remains explicitly open; the legacy six-hour replay cap cannot support that
 call. Phase 3-1 store access and Phase 3-2 calculator/tool wiring are
-implemented in source and isolated-qualified; staging enablement,
-production deployment and live admission remain open.
+implemented in source and isolated-qualified. Phase 3-3 pinned staging and
+real Hermes CLI/Telegram proof completed on disposable staging on 2026-12-23;
+Phase 3-4 release matrix/sign-off, production deployment and live admission
+remain open.
 
 ## Stages 3–5 — Pilot, cut over, then retire
 
@@ -168,13 +170,17 @@ qualification, and auth-compatible rollback. The
 implemented read-only service/tool wiring and its staging gates. These do
 not enable the tool in production.
 
-**Repository state at the Stage 3-2 handoff:** the Phase 3-1 authentication,
+**Current state after Phase 3-3 (2026-12-23):** the Phase 3-1 authentication,
 scenario reader roles and opt-in store-reader topology are committed; the
 Phase 3-2 live input adapter, `market-scenarios` service, `market_scenario`
-client, shared wall route and isolated fixtures are committed on `main`.
-The next agent owns staged image qualification, real pinned CLI/Telegram
-proof, measured budgets/freshness and the Stage 4 rehearsal. Do not treat
-source or fixture evidence as a production release record.
+client, shared wall route and isolated fixtures are in the tree. Phase 3-3
+completed pinned-image builds, disposable four-overlay staging, migration and
+grant checks, live topology/ACL proof, real pinned CLI and authorized Telegram
+handler calls, independent flag/rollback checks, wall-route proof, shell
+checks and Linux sandbox verification. See the
+[Phase 3-3 runbook and evidence](HERMES_STAGE3_3_STAGING.md). Phase 3-4 owns
+the release matrix, load/failure proof and Stage 3 sign-off. None of this is
+a production release record or authority to cut over.
 
 **Remaining Stage 3 checklist (the implementation is not a live release):**
 
@@ -184,24 +190,26 @@ source or fixture evidence as a production release record.
   same-volume restart/rollback proof; target-DB `PUBLIC` TEMP/LO/WAL
   privilege revocation after preserving existing grants; site-specific
   `pg_hba.conf` SCRAM rules for the approved reader subnet and database.
-- **3-2 remaining:** fresh pinned candidate/Hermes-base images; actual
-  four-overlay Compose staging with disposable volumes; service startup and
-  reader-ACL verification; real pinned CLI/authorized Telegram calls with
-  independent service/model flags and existing-profile-volume rollback;
-  wall calculation route and rollback-path proof; shell/sandbox checks and
-  the Hermes-owned credential/fallback item; measured freshness, probe p95,
-  store load, wall limits, deadline cancellation and failure/refusal matrix.
+- **3-2/3-3 completed on disposable staging:** fresh pinned candidate images,
+  four-overlay staging, migration/grant checks, topology and reader-ACL
+  proof, real pinned CLI and authorized Telegram calls, independent
+  service/model flags, existing/fresh profile-volume rollback, wall route and
+  legacy rollback, shell/sandbox checks and the Hermes-owned credential
+  fallback are recorded in the [Phase 3-3 evidence](HERMES_STAGE3_3_STAGING.md).
+- **3-4 remaining:** measured freshness, probe p95, store load, wall limits,
+  deadline cancellation, release matrix, load/failure proof and operator /
+  market-method-owner sign-off.
 - **Then (outside Stage 3 implementation):** Stage 4 staging/cutover
   rehearsal with OOAgent disabled and same-volume rollback, followed by
   Stage 5 retirement after operator acceptance. No production cutover is
   authorized by this handoff.
 
-### Phase 3-3 and Phase 3-4 — remaining Stage 3 work packages
+### Phase 3-3 (completed) and Phase 3-4 (remaining) — Stage 3 work packages
 
 The earlier text grouped these under Stage 3 items 2–3. They are labelled
-here explicitly for handoff; **both are remaining and neither is started as
-a staged deployment** (source implementation and isolated fixtures from
-3-1/3-2 are the only completed inputs).
+here explicitly for handoff. **Phase 3-3 is complete on disposable staging**
+(2026-12-23); **Phase 3-4 is not started** and remains the release-matrix,
+load/failure proof and Stage 3 sign-off gate.
 
 **Base-contract alignment:** the authoritative
 [migration contract](HERMES_MIGRATION_CONTRACT.md#9-delivery-sequence-gates-and-rollback)
@@ -217,8 +225,10 @@ handoff subdivisions of Stage 3 release qualification.
 The executable work-surface map, staging tool, and operator sequence are in
 the [Phase 3-3 runbook](HERMES_STAGE3_3_STAGING.md). Repository integration
 (`RUNTIME_ENV_FILE` isolation, the Hermes-owned credential fallback, staging
-preflight, and shell-check staging flags) is in place; pinned staged
-deployment and real CLI/Telegram proof remain operator gates.
+preflight, and shell-check staging flags) is in place, and the disposable
+staging execution completed all packages 33-0 through 33-9. Sanitized
+evidence is in `artifacts/hermes-stage33-20261223164227/`. Production
+enablement and cutover remain out of scope.
 
 - Build fresh pinned images for Redis, all four writers, the
   `market-scenarios` service and Hermes, with the Hermes base pinned by
@@ -240,6 +250,9 @@ deployment and real CLI/Telegram proof remain operator gates.
   image IDs, commands, observed behavior and failures.
 
 #### Phase 3-4 — Release matrix, load proof and Stage 3 sign-off
+
+The executable work-package plan, acceptance gates and sign-off sequence are
+in the [Phase 3-4 release runbook](HERMES_STAGE3_4_RELEASE.md).
 
 - Close the release matrix for the approved `ofi_exceedance` pilot:
   owner, surface, method/policy versions, `SOLUSDT/futures`, `15m/10s`,

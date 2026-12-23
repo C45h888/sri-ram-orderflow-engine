@@ -1,0 +1,24 @@
+{
+  "phase": "3-3",
+  "status": "preflight_pass",
+  "project": "hermes-stage33-20261223164227",
+  "env_file": "/private/tmp/hermes-stage33-20261223164227/staging.env",
+  "checked_at": "2026-12-23T16:42:27.624982+00:00",
+  "git_sha": "3da106f3803adfb1bb375ca00f4730eef335a017",
+  "git_dirty": true,
+  "hermes_image": "nousresearch/hermes-agent@sha256:9e2becbb852d515be0261ae813bffbfc5bd0389446e90e7518f93b4d58be90a0",
+  "scenario_service_enabled": "true",
+  "market_scenario_enabled": "false",
+  "checks": [
+    "no production .env via env_file",
+    "explicit disposable project",
+    "digest-pinned Hermes base",
+    "four-overlay service set present",
+    "per-release image overrides (no production :latest tags)",
+    "scenario service toolplane-only, no published port, reader-only",
+    "Hermes has no store credentials or store networks",
+    "internal store-reader/toolplane and isolated computeplane",
+    "scoped scenario secrets and reader endpoints verified"
+  ],
+  "note": "Preflight is not deployment evidence; run the Phase 3-3 runbook."
+}

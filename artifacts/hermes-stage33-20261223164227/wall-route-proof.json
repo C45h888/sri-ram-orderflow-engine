@@ -1,0 +1,50 @@
+{
+  "shared": {
+    "status": "ok",
+    "route": "/v1/market/wall",
+    "result": {
+      "ask": {
+        "notional": 101.0,
+        "qty": 1.0,
+        "wall_count": 1
+      },
+      "band_bps": 100.0,
+      "bid": {
+        "notional": 99.0,
+        "qty": 1.0,
+        "wall_count": 1
+      },
+      "bid_ask_notional_ratio": 0.980198,
+      "bid_ask_qty_ratio": 1.0,
+      "mid": 100.0,
+      "mid_source": "fixture",
+      "min_notional": 0.0,
+      "net_notional": -2.0,
+      "total_wall_count": 2
+    }
+  },
+  "legacy": {
+    "status": "ok",
+    "route": "/wall",
+    "result": {
+      "mid": 100.0,
+      "mid_source": "fixture",
+      "band_bps": 100.0,
+      "min_notional": 0.0,
+      "bid": {
+        "wall_count": 1,
+        "qty": 1.0,
+        "notional": 99.0
+      },
+      "ask": {
+        "wall_count": 1,
+        "qty": 1.0,
+        "notional": 101.0
+      },
+      "total_wall_count": 2,
+      "net_notional": -2.0,
+      "bid_ask_notional_ratio": 0.980198,
+      "bid_ask_qty_ratio": 1.0
+    }
+  }
+}

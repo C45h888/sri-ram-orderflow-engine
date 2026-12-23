@@ -12,22 +12,51 @@
 #
 #   ./scripts/hermes_shell_check.sh            # full run
 #   ./scripts/hermes_shell_check.sh --no-model # structural checks only (no model calls)
+#   ./scripts/hermes_shell_check.sh --env-file /path/staging.env --project hermes-stage33
 set -u
 
 cd "$(dirname "$0")/.." || exit 1
 
 RUN_MODEL=1
-[ "${1:-}" = "--no-model" ] && RUN_MODEL=0
+ENV_FILE=".env"
+PROJECT_NAME=""
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        --no-model) RUN_MODEL=0; shift ;;
+        --env-file)
+            [ "$#" -ge 2 ] || { echo "--env-file needs a path" >&2; exit 2; }
+            ENV_FILE=$2; shift 2 ;;
+        --project)
+            [ "$#" -ge 2 ] || { echo "--project needs a name" >&2; exit 2; }
+            PROJECT_NAME=$2; shift 2 ;;
+        *)
+            echo "unknown argument: $1" >&2; exit 2 ;;
+    esac
+done
+
+compose() {
+    if [ -n "$PROJECT_NAME" ]; then
+        docker compose --env-file "$ENV_FILE" -p "$PROJECT_NAME" "$@"
+    else
+        docker compose --env-file "$ENV_FILE" "$@"
+    fi
+}
 
 # The profile is env-driven: .env picks the provider/model, render.py writes
 # it into config.yaml, and this check asserts that render equals intent.
-WANT_PROVIDER=$(grep -E '^HERMES_PROVIDER=' .env 2>/dev/null | head -1 | cut -d= -f2)
+WANT_PROVIDER=$(grep -E '^HERMES_PROVIDER=' "$ENV_FILE" 2>/dev/null | head -1 | cut -d= -f2)
 [ -n "$WANT_PROVIDER" ] || WANT_PROVIDER=minimax
-WANT_MODEL=$(grep -E '^HERMES_MODEL=' .env 2>/dev/null | head -1 | cut -d= -f2)
+WANT_MODEL=$(grep -E '^HERMES_MODEL=' "$ENV_FILE" 2>/dev/null | head -1 | cut -d= -f2)
 [ -n "$WANT_MODEL" ] || WANT_MODEL=MiniMax-M3.1-Flash
 case "$WANT_PROVIDER" in
     openrouter) MODEL_KEY=OPENROUTER_API_KEY ;;
-    *)          MODEL_KEY=NOOA_API_KEY ;;
+    *)
+        if grep -qE '^HERMES_MINIMAX_API_KEY=.+' "$ENV_FILE" 2>/dev/null; then
+            MODEL_KEY=HERMES_MINIMAX_API_KEY
+        else
+            MODEL_KEY=NOOA_API_KEY
+        fi
+        ;;
 esac
 
 FAILED=0
@@ -39,23 +68,28 @@ skip() { printf '  SKIP  %s\n' "$1"; }
 # profile gateway, which a sibling one-shot compose-run container cannot reach.
 # Flags run through the `hermes` CLI; file commands run directly via exec.
 HERMES_RUNNING=0
-if docker compose ps --status running --services 2>/dev/null | grep -qx hermes; then
+if compose ps --status running --services 2>/dev/null | grep -qx hermes; then
     HERMES_RUNNING=1
 fi
 run_hermes() {
     if [ "$HERMES_RUNNING" -eq 1 ]; then
         case "${1:-}" in
-            -*) docker compose exec -T hermes hermes "$@" 2>&1 ;;
-            *)  docker compose exec -T hermes "$@" 2>&1 ;;
+            -*) compose exec -T hermes hermes "$@" 2>&1 ;;
+            *)  compose exec -T hermes "$@" 2>&1 ;;
         esac
     else
-        docker compose run --rm -T hermes "$@" 2>&1
+        compose run --rm -T hermes "$@" 2>&1
     fi
 }
 
 echo "== 1. base image =="
-BASE=$(docker compose config 2>/dev/null | awk '/HERMES_IMAGE/{print $2; exit}')
+BASE=$(compose config --format json 2>/dev/null | python3 -c \
+    "import json,sys; print(json.load(sys.stdin)['services']['hermes']['build']['args']['HERMES_IMAGE'])" 2>/dev/null)
 echo "  base: ${BASE:-unknown}"
+case "${BASE:-}" in
+    *@sha256:*) ok "base image is pinned by digest" ;;
+    *)          bad "HERMES_IMAGE is not digest-pinned (:latest is not release evidence)" ;;
+esac
 if docker image inspect "${BASE%%@*}" >/dev/null 2>&1; then
     DIGEST=$(docker image inspect --format '{{index .RepoDigests 0}}' "${BASE%%@*}" 2>/dev/null)
     ok "base image present (${DIGEST:-no digest})"
@@ -66,11 +100,20 @@ else
 fi
 
 echo "== 2. build =="
-if docker compose build hermes >/dev/null 2>&1; then
+if compose build hermes >/dev/null 2>&1; then
     ok "hermes image builds"
 else
     bad "hermes image build failed (run: docker compose build hermes)"
     exit 1
+fi
+HERMES_IMAGE_REF=$(compose config --format json 2>/dev/null | python3 -c \
+    "import json,sys; print(json.load(sys.stdin)['services']['hermes']['image'])" 2>/dev/null)
+BUILT_BASE=$(docker image inspect "${HERMES_IMAGE_REF:-crypto-ai-anal-hermes:latest}" \
+    --format '{{index .Config.Labels "crypto-ai-anal.base-image"}}' 2>/dev/null)
+if [ -n "$BUILT_BASE" ] && [ "$BUILT_BASE" = "$BASE" ]; then
+    ok "built Hermes artifact records the pinned base: $BUILT_BASE"
+else
+    bad "built Hermes artifact base (${BUILT_BASE:-missing}) does not match config (${BASE:-missing})"
 fi
 
 echo "== 3. boots through the dispatcher =="
@@ -133,8 +176,8 @@ fi
 echo "== 6. model path =="
 if [ "$RUN_MODEL" -eq 0 ]; then
     skip "model call (--no-model)"
-elif [ -z "$(grep -E "^${MODEL_KEY}=.+" .env 2>/dev/null)" ]; then
-    skip "model call (${MODEL_KEY} is not set in .env)"
+elif [ -z "$(grep -E "^${MODEL_KEY}=.+" "$ENV_FILE" 2>/dev/null)" ]; then
+    skip "model call (${MODEL_KEY} is not set in ${ENV_FILE})"
 else
     OUT=$(run_hermes -z "Reply with exactly: SHELL-OK")
     case "$OUT" in

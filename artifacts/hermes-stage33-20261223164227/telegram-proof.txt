@@ -1,0 +1,9 @@
+Telegram proof (sanitized)
+project: hermes-stage33-20261223164227
+flow: inbound Telegram message -> tool_describe -> market_scenario -> typed service response
+2026-12-23 17:51:30,333 INFO gateway.run: inbound message: platform=telegram user=<redacted> chat=<redacted> msg_len=154 reply_to_id=None
+2026-12-23 17:51:56,615 INFO [20261223_175059_2191bf65] agent.tool_executor: tool tool_describe completed (0.48s, 1090 chars)
+2026-12-23 17:52:03,048 INFO [20261223_175059_2191bf65] agent.tool_executor: tool market_scenario completed (3.52s, 682 chars)
+2026-12-23 17:52:09,304 INFO [20261223_175059_2191bf65] agent.conversation_loop: Turn ended: reason=text_response(finish_reason=stop) model=z-ai/glm-5.3-flash api_calls=3/9223372036854775807 budget=3/9223372036854775807 tool_turns=2 last_msg_role=assistant response_len=692 session=20261223_175059_2191bf65
+2026-12-23 17:52:10,173 INFO gateway.run: response ready: platform=telegram chat=<redacted> session=agent:main:telegram:dm:<redacted> time=39.9s api_calls=3 response=692 chars
+market-scenarios-1  | 2026-12-23 17:52:02,834 INFO aiohttp.access <service-ip> [23/Dec/2026:17:51:59 +0000] "POST /v1/market/calculate HTTP/1.1" 200 828 "-" "-"

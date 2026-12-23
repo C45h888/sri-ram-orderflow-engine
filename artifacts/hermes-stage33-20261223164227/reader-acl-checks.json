@@ -1,0 +1,13 @@
+{
+  "pg_allowed_view_rows": 0,
+  "pg_transaction_read_only": true,
+  "pg_show_read_only": "on",
+  "pg_base_table_denied": "InsufficientPrivilege",
+  "pg_temp_denied": "ReadOnlySqlTransaction",
+  "pg_write_denied": "InsufficientPrivilege",
+  "redis_allowed_get_type": "NoneType",
+  "redis_allowed_xrange_type": "list",
+  "redis_write_denied": "NoPermissionError",
+  "redis_closed_key_denied": "NoPermissionError",
+  "redis_group_denied": "NoPermissionError"
+}

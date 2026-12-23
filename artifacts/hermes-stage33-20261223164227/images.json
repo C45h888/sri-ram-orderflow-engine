@@ -1,0 +1,125 @@
+{
+  "project": "hermes-stage33-20261223164227",
+  "services": [
+    {
+      "service": "redis",
+      "image": "crypto-ai-anal-stage33-redis:hermes-stage33-20261223164227",
+      "image_id": "sha256:7d1fe0025030ed5ef9eaa9a321cc0b2912bc5607a35b3893160c094d011bb938",
+      "repo_digests": [
+        "crypto-ai-anal-stage33-redis@sha256:7d1fe0025030ed5ef9eaa9a321cc0b2912bc5607a35b3893160c094d011bb938"
+      ],
+      "base_image_label": null,
+      "git_sha": null,
+      "git_dirty": null,
+      "build_utc": null
+    },
+    {
+      "service": "db-init",
+      "image": "crypto-ai-anal-stage33-db-init:hermes-stage33-20261223164227",
+      "image_id": "sha256:14affa131edac2c10ddf74bdc0fd8d57627e60c9f0e338500db9089cf7dabd99",
+      "repo_digests": [
+        "crypto-ai-anal-stage33-db-init@sha256:14affa131edac2c10ddf74bdc0fd8d57627e60c9f0e338500db9089cf7dabd99"
+      ],
+      "base_image_label": null,
+      "git_sha": "unknown",
+      "git_dirty": "unknown",
+      "build_utc": "unknown"
+    },
+    {
+      "service": "scenario-db-init",
+      "image": "crypto-ai-anal-stage33-scenario-db-init:hermes-stage33-20261223164227",
+      "image_id": "sha256:207b61411f28716ec25ea9991eb9b6254cbe652c58044a57a42c4919f2ef7495",
+      "repo_digests": [
+        "crypto-ai-anal-stage33-scenario-db-init@sha256:207b61411f28716ec25ea9991eb9b6254cbe652c58044a57a42c4919f2ef7495"
+      ],
+      "base_image_label": null,
+      "git_sha": "unknown",
+      "git_dirty": "unknown",
+      "build_utc": "unknown"
+    },
+    {
+      "service": "poller",
+      "image": "crypto-ai-anal-stage33-poller:hermes-stage33-20261223164227",
+      "image_id": "sha256:ac9ab5d416cc391ec5a8d212a0bbd1d6db20694f5f97311e9aa79e08c42c4262",
+      "repo_digests": [
+        "crypto-ai-anal-stage33-poller@sha256:ac9ab5d416cc391ec5a8d212a0bbd1d6db20694f5f97311e9aa79e08c42c4262"
+      ],
+      "base_image_label": null,
+      "git_sha": "unknown",
+      "git_dirty": "unknown",
+      "build_utc": "unknown"
+    },
+    {
+      "service": "calculation",
+      "image": "crypto-ai-anal-stage33-calculation:hermes-stage33-20261223164227",
+      "image_id": "sha256:558b5e4e9c08b8866f59b835777290a05e4c333d62b4a6cb49d0f12e1e6ad72c",
+      "repo_digests": [
+        "crypto-ai-anal-stage33-calculation@sha256:558b5e4e9c08b8866f59b835777290a05e4c333d62b4a6cb49d0f12e1e6ad72c"
+      ],
+      "base_image_label": null,
+      "git_sha": "unknown",
+      "git_dirty": "unknown",
+      "build_utc": "unknown"
+    },
+    {
+      "service": "analysis",
+      "image": "crypto-ai-anal-stage33-analysis:hermes-stage33-20261223164227",
+      "image_id": "sha256:92ad847e662592d03ba48f322331040e052423812c08a07ea171a33ae27934a8",
+      "repo_digests": [
+        "crypto-ai-anal-stage33-analysis@sha256:92ad847e662592d03ba48f322331040e052423812c08a07ea171a33ae27934a8"
+      ],
+      "base_image_label": null,
+      "git_sha": "unknown",
+      "git_dirty": "unknown",
+      "build_utc": "unknown"
+    },
+    {
+      "service": "ooagent",
+      "image": "crypto-ai-anal-stage33-ooagent:hermes-stage33-20261223164227",
+      "image_id": "sha256:51044396b2913e763745dd7eae3d5f0f9673dbcd3b73b47ba62737594eb5cbfa",
+      "repo_digests": [
+        "crypto-ai-anal-stage33-ooagent@sha256:51044396b2913e763745dd7eae3d5f0f9673dbcd3b73b47ba62737594eb5cbfa"
+      ],
+      "base_image_label": null,
+      "git_sha": "unknown",
+      "git_dirty": "unknown",
+      "build_utc": "unknown"
+    },
+    {
+      "service": "market-scenarios",
+      "image": "crypto-ai-anal-stage33-market-scenarios:hermes-stage33-20261223164227",
+      "image_id": "sha256:972882478dbed7095482ee23ce7caa9c141ed7515cf4c24af7714463d0396e53",
+      "repo_digests": [
+        "crypto-ai-anal-stage33-market-scenarios@sha256:972882478dbed7095482ee23ce7caa9c141ed7515cf4c24af7714463d0396e53"
+      ],
+      "base_image_label": null,
+      "git_sha": "unknown",
+      "git_dirty": "unknown",
+      "build_utc": "unknown"
+    },
+    {
+      "service": "hermes",
+      "image": "crypto-ai-anal-stage33-hermes:hermes-stage33-20261223164227",
+      "image_id": "sha256:4dc045a84fbe3813505f763b1907aa105bd4494d686efae4c2b3ccdbbeb6e649",
+      "repo_digests": [
+        "crypto-ai-anal-stage33-hermes@sha256:4dc045a84fbe3813505f763b1907aa105bd4494d686efae4c2b3ccdbbeb6e649"
+      ],
+      "base_image_label": "nousresearch/hermes-agent@sha256:9e2becbb852d515be0261ae813bffbfc5bd0389446e90e7518f93b4d58be90a0",
+      "git_sha": null,
+      "git_dirty": null,
+      "build_utc": null
+    },
+    {
+      "service": "hermes-compute",
+      "image": "crypto-ai-anal-stage33-hermes-compute:hermes-stage33-20261223164227",
+      "image_id": "sha256:12e4affb61df711e5f92f93344130b038dc9f5f22814c0778dfa05df78b18965",
+      "repo_digests": [
+        "crypto-ai-anal-stage33-hermes-compute@sha256:12e4affb61df711e5f92f93344130b038dc9f5f22814c0778dfa05df78b18965"
+      ],
+      "base_image_label": null,
+      "git_sha": null,
+      "git_dirty": null,
+      "build_utc": null
+    }
+  ]
+}

@@ -1,4 +1,4 @@
-FROM python:3.12-slim-bookworm
+FROM python:3.12-slim
 
 # Only the interpreter, libseccomp, and these source files: no workspace,
 # market client, environment file, Docker client/socket, or service credentials.

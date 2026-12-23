@@ -1,0 +1,106 @@
+render: wrote /opt/data/config.yaml
+render: wrote /opt/data/SOUL.md
+render: wrote /opt/data/workspace/HERMES.md
+render: copied /opt/market/profile/skills/market-doctrine/SKILL.md -> /opt/data/skills/market-doctrine/SKILL.md
+render: copied /opt/market/plugins/compute/__init__.py -> /opt/data/plugins/compute/__init__.py
+render: copied /opt/market/plugins/compute/plugin.yaml -> /opt/data/plugins/compute/plugin.yaml
+render: copied /opt/market/plugins/market/__init__.py -> /opt/data/plugins/market/__init__.py
+render: copied /opt/market/plugins/market/plugin.yaml -> /opt/data/plugins/market/plugin.yaml
+render: copied /opt/market/plugins/market/scenario_schemas.json -> /opt/data/plugins/market/scenario_schemas.json
+render: copied /opt/market/plugins/market/schemas.json -> /opt/data/plugins/market/schemas.json
+render: profile ready
+/package/admin/s6-overlay/libexec/preinit: info: container permissions: uid=0 (root), euid=0, gid=0 (root), egid=0
+/package/admin/s6-overlay/libexec/preinit: info: /run permissions: uid=0 (root), gid=0 (root), perms=oxorgxgruxuwur
+s6-rc: info: service s6rc-oneshot-runner: starting
+s6-rc: info: service s6rc-oneshot-runner successfully started
+s6-rc: info: service fix-attrs: starting
+s6-rc: info: service fix-attrs successfully started
+s6-rc: info: service legacy-cont-init: starting
+cont-init: info: running /etc/cont-init.d/01-hermes-setup
+[stage2] Generated API_SERVER_KEY for the loopback gateway api_server
+[config-migrate] Migrating config schema 0 -> 60; backups: /opt/data/backups/config/config.yaml.pre-docker-migrate.20261223-172503, /opt/data/backups/config/.env.pre-docker-migrate.20261223-172503
+  ✓ Kept chained voice chat (voice.voice_chat_mode: chained). New installs pick a live voice engine automatically; set voice.voice_chat_mode: auto to opt in.
+Config version: 0 → 60
+[stage2] dependency environment: base
+[stage2] collected 0 unused dependency generations
+2026-12-23 17:25:20,178 default-plugins   ⚠ Default plugins not installed: the plugin catalog is unreachable (offline?). Hermes retries at a later start.
+{"state": "owed", "pending_before": ["google", "hermes-mobile-app-connector", "qqbot", "weixin"], "installed": [], "owed": ["live catalog", "google", "hermes-mobile-app-connector", "qqbot", "weixin"], "elapsed_ms": 8190}
+[stage2] Warning: default plugins not settled; continuing
+Syncing bundled skills into ~/.hermes/skills/ ...
+  + youtube-content
+  + weekly-review-planning
+  + document-to-action-items
+  + product-price-monitor
+  + maps
+  + teams-meeting-pipeline
+  + meeting-action-items
+  + pdf
+  + microsoft-office
+  + imessage
+  + apple-notes
+  + findmy
+  + apple-reminders
+  + dogfood
+  + test-driven-development
+  + requesting-code-review
+  + systematic-debugging
+  + spike
+  + simplify-code
+  + codebase-inspection
+  + github
+  + blocked-page-recovery
+  + sdlc-review
+  + codex
+  + computer-use
+  + claude-code
+  + hermes-agent
+  + humanizer
+  + baoyu-infographic
+  + popular-web-designs
+  + ascii-video
+  + claude-design
+  + p5js
+  + manim-video
+  + architecture-diagram
+  + songwriting-and-ai-music
+  + xurl
+  + arxiv
+  + grounded-citations
+  + competitor-news-monitor
+  + email-inbox-triage
+  + himalaya
+  + obsidian
+
+Done: 43 new, 0 updated, 0 unchanged. 43 total bundled.
+[stage2] Using pinned Chromium binary: /opt/hermes/tools/chromium-1254/chrome-linux-arm64/chrome
+[stage2] Setup complete; starting user services
+cont-init: info: /etc/cont-init.d/01-hermes-setup exited 0
+cont-init: info: running /etc/cont-init.d/015-supervise-perms
+[supervise-perms] static s6-rc services: supervise/ readable/controllable by group hermes
+cont-init: info: /etc/cont-init.d/015-supervise-perms exited 0
+cont-init: info: running /etc/cont-init.d/02-reconcile-profiles
+reconcile: profile=default prior_state=None action=registered
+cont-init: info: /etc/cont-init.d/02-reconcile-profiles exited 0
+s6-rc: info: service legacy-cont-init successfully started
+s6-rc: info: service profile-gateways: starting
+s6-rc: info: service main-hermes: starting
+s6-rc: info: service dashboard: starting
+s6-rc: info: service profile-gateways successfully started
+s6-rc: info: service main-hermes successfully started
+s6-rc: info: service dashboard successfully started
+s6-rc: info: service legacy-services: starting
+s6-rc: info: service legacy-services successfully started
+fresh_volume_tools=market_read
+s6-rc: info: service legacy-services: stopping
+s6-rc: info: service legacy-services successfully stopped
+s6-rc: info: service profile-gateways: stopping
+s6-rc: info: service main-hermes: stopping
+s6-rc: info: service dashboard: stopping
+s6-rc: info: service dashboard successfully stopped
+s6-rc: info: service main-hermes successfully stopped
+s6-rc: info: service profile-gateways successfully stopped
+s6-rc: info: service legacy-cont-init: stopping
+s6-rc: info: service legacy-cont-init successfully stopped
+s6-rc: info: service fix-attrs: stopping
+s6-rc: info: service fix-attrs successfully stopped
+s6-rc: warning: service s6rc-oneshot-runner is marked as essential, not stopping it

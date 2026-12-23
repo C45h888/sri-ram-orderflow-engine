@@ -34,7 +34,7 @@ services:
       REDIS_PRUNE_RAW_MAX: ${REDIS_PRUNE_RAW_MAX:-4096}
       REDIS_PRUNE_POLL_CADENCE_S: ${REDIS_PRUNE_POLL_CADENCE_S:-5}
     ports:
-      - "127.0.0.1:6379:6379"
+      - "127.0.0.1:${REDIS_HOST_PORT:-6379}:6379"
     cpus: ${REDIS_CPUS:-0.5}
     mem_limit: ${REDIS_MEM_LIMIT:-1600m}
     volumes:
@@ -65,7 +65,7 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-marketflow}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
     ports:
-      - "127.0.0.1:5433:5432"
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-5433}:5432"
     cpus: ${POSTGRES_CPUS:-0.5}
     mem_limit: ${POSTGRES_MEM_LIMIT:-768m}
     volumes:
@@ -91,7 +91,7 @@ services:
     mem_limit: ${DB_INIT_MEM_LIMIT:-512m}
     command: ["sh", "-c", "alembic upgrade head && python -m market_service.commands.reader_role"]
     env_file:
-      - path: .env
+      - path: ${RUNTIME_ENV_FILE:-.env}
         required: false
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-marketflow}
@@ -118,7 +118,7 @@ services:
     cpus: ${POLLER_CPUS:-0.75}
     mem_limit: ${POLLER_MEM_LIMIT:-768m}
     env_file:
-      - path: .env
+      - path: ${RUNTIME_ENV_FILE:-.env}
         required: false
     environment:
       <<: *redis-writer
@@ -182,7 +182,7 @@ services:
     cpus: ${OOAGENT_CPUS:-0.75}
     mem_limit: ${OOAGENT_MEM_LIMIT:-1024m}
     env_file:
-      - path: .env
+      - path: ${RUNTIME_ENV_FILE:-.env}
         required: false
     environment:
       <<: *redis-writer
@@ -240,9 +240,9 @@ services:
     cpuset: ${CALC_CPUSET:-0-1}
     mem_limit: ${CALC_MEM_LIMIT:-2048m}
     ports:
-      - "127.0.0.1:${CALC_CONTROL_PORT:-8041}:${CALC_CONTROL_PORT:-8041}"
+      - "127.0.0.1:${CALC_CONTROL_HOST_PORT:-${CALC_CONTROL_PORT:-8041}}:${CALC_CONTROL_PORT:-8041}"
     env_file:
-      - path: .env
+      - path: ${RUNTIME_ENV_FILE:-.env}
         required: false
     environment:
       <<: *redis-writer
@@ -310,9 +310,9 @@ services:
     cpus: ${ANALYSIS_CPUS:-1.0}
     mem_limit: ${ANALYSIS_MEM_LIMIT:-1024m}
     ports:
-      - "127.0.0.1:${ANALYSIS_CONTROL_PORT:-8042}:${ANALYSIS_CONTROL_PORT:-8042}"
+      - "127.0.0.1:${ANALYSIS_CONTROL_HOST_PORT:-${ANALYSIS_CONTROL_PORT:-8042}}:${ANALYSIS_CONTROL_PORT:-8042}"
     env_file:
-      - path: .env
+      - path: ${RUNTIME_ENV_FILE:-.env}
         required: false
     environment:
       <<: *redis-writer
@@ -373,7 +373,9 @@ services:
       HERMES_MODEL: ${HERMES_MODEL:-MiniMax-M3.1-Flash}
       HERMES_PROVIDER: ${HERMES_PROVIDER:-minimax}
       # Same credential the runtime already uses — no new vendor.
-      MINIMAX_API_KEY: ${NOOA_API_KEY:-}
+      # Hermes-owned minimax binding; the NOOA key is a temporary fallback
+      # during migration (Stage 5 removes it).
+      MINIMAX_API_KEY: ${HERMES_MINIMAX_API_KEY:-${NOOA_API_KEY:-}}
       # Task-model route: the OpenRouter aggregator selected by
       # HERMES_MODEL/HERMES_PROVIDER. Runtime env only — never baked into
       # the image or persisted on the profile volume.

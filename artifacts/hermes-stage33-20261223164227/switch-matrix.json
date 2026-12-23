@@ -1,0 +1,63 @@
+{
+  "cases": [
+    {
+      "case": "false_false",
+      "service_health": {
+        "http": null,
+        "status": "refused_startup"
+      },
+      "registered_tools": [
+        "market_read"
+      ],
+      "handler": {
+        "status": "error",
+        "reason": "scenario_service_unavailable"
+      }
+    },
+    {
+      "case": "true_false",
+      "service_health": {
+        "http": 200,
+        "status": "ok"
+      },
+      "registered_tools": [
+        "market_read"
+      ],
+      "handler": {
+        "status": "refused",
+        "reason": "live_continuity_unproved"
+      }
+    },
+    {
+      "case": "false_true",
+      "service_health": {
+        "http": null,
+        "status": "refused_startup"
+      },
+      "registered_tools": [
+        "market_read",
+        "market_scenario"
+      ],
+      "handler": {
+        "status": "error",
+        "reason": "scenario_service_unavailable"
+      }
+    },
+    {
+      "case": "true_true",
+      "service_health": {
+        "http": 200,
+        "status": "ok"
+      },
+      "registered_tools": [
+        "market_read",
+        "market_scenario"
+      ],
+      "handler": {
+        "status": "refused",
+        "reason": "live_continuity_unproved"
+      }
+    }
+  ],
+  "profile_volume_preserved": true
+}

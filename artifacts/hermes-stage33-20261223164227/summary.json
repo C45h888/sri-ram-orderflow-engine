@@ -1,0 +1,154 @@
+{
+  "phase": "3-3",
+  "project": "hermes-stage33-20261223164227",
+  "recorded_at": "2026-12-23T17:52:42.782160+00:00",
+  "status": {
+    "33-0": "complete",
+    "33-1": "complete",
+    "33-2": "complete",
+    "33-3": "complete",
+    "33-4": "complete_refusal_path",
+    "33-5": "complete",
+    "33-6": "complete_existing_and_fresh_profile_volume",
+    "33-7": "complete",
+    "33-8": "complete",
+    "33-9": "complete",
+    "phase": "complete"
+  },
+  "artifacts": {
+    "hermes_base": "nousresearch/hermes-agent@sha256:9e2becbb852d515be0261ae813bffbfc5bd0389446e90e7518f93b4d58be90a0",
+    "image_count": 10,
+    "preflight": "preflight_pass",
+    "reader_acl_checks": {
+      "pg_allowed_view_rows": 0,
+      "pg_transaction_read_only": true,
+      "pg_show_read_only": "on",
+      "pg_base_table_denied": "InsufficientPrivilege",
+      "pg_temp_denied": "ReadOnlySqlTransaction",
+      "pg_write_denied": "InsufficientPrivilege",
+      "redis_allowed_get_type": "NoneType",
+      "redis_allowed_xrange_type": "list",
+      "redis_write_denied": "NoPermissionError",
+      "redis_closed_key_denied": "NoPermissionError",
+      "redis_group_denied": "NoPermissionError"
+    },
+    "direct_handler_proof": {
+      "market_read": {
+        "status": "empty",
+        "reason": "the namespace is declared but holds nothing for this identity",
+        "tool": "market.read"
+      },
+      "market_scenario": {
+        "status": "refused",
+        "reason": "live_continuity_unproved",
+        "tool": "market_scenario",
+        "request_target": "150.4"
+      }
+    },
+    "cli_model_proof": {
+      "status": "refused",
+      "reason": "live_continuity_unproved",
+      "tool_invoked": true,
+      "request_echo_verified": true,
+      "no_compute_fallback": true,
+      "service_http": "200"
+    },
+    "service_access": "POST /v1/market/calculate 200 from Hermes container",
+    "switch_matrix": {
+      "cases": [
+        {
+          "case": "false_false",
+          "service_health": {
+            "http": null,
+            "status": "refused_startup"
+          },
+          "registered_tools": [
+            "market_read"
+          ],
+          "handler": {
+            "status": "error",
+            "reason": "scenario_service_unavailable"
+          }
+        },
+        {
+          "case": "true_false",
+          "service_health": {
+            "http": 200,
+            "status": "ok"
+          },
+          "registered_tools": [
+            "market_read"
+          ],
+          "handler": {
+            "status": "refused",
+            "reason": "live_continuity_unproved"
+          }
+        },
+        {
+          "case": "false_true",
+          "service_health": {
+            "http": null,
+            "status": "refused_startup"
+          },
+          "registered_tools": [
+            "market_read",
+            "market_scenario"
+          ],
+          "handler": {
+            "status": "error",
+            "reason": "scenario_service_unavailable"
+          }
+        },
+        {
+          "case": "true_true",
+          "service_health": {
+            "http": 200,
+            "status": "ok"
+          },
+          "registered_tools": [
+            "market_read",
+            "market_scenario"
+          ],
+          "handler": {
+            "status": "refused",
+            "reason": "live_continuity_unproved"
+          }
+        }
+      ],
+      "profile_volume_preserved": true
+    },
+    "wall_route_proof": {
+      "shared": {
+        "route": "/v1/market/wall",
+        "status": "ok"
+      },
+      "legacy": {
+        "route": "/wall",
+        "status": "ok"
+      }
+    },
+    "shell_check_full": "PHASE 0: PASS (toolset model listing reached through OPENROUTER_API_KEY; model path skipped because key is not stored in staging env)",
+    "linux_sandbox": "8 tests passed in native compute image",
+    "fresh_volume_rollback": "market_scenario absent; market_read present",
+    "telegram_token_check": {
+      "token_matches_production_hermes": true,
+      "staging_gateway_conflict_observed": "HTTP 409 getUpdates conflict",
+      "response_origin": "production Hermes profile (no MARKET_SCENARIO_ENABLED)",
+      "staging_cleanup": "TELEGRAM_BOT_TOKEN and OPENROUTER_API_KEY cleared from staging Hermes"
+    },
+    "telegram_proof": {
+      "inbound_platform": "telegram",
+      "tool_describe_used": true,
+      "market_scenario_called": true,
+      "service_http": 200,
+      "model_response_sent": true,
+      "no_compute_fallback": true,
+      "evidence": "telegram-proof.txt"
+    }
+  },
+  "remaining_33_4": [
+    "live ok/expired envelope through the model path once captured tape exists"
+  ],
+  "note": "Phase 3-3 execution complete on the disposable staging project. The staging Telegram token and provider key were removed after verification; no secret values are stored here.",
+  "remaining_after_33_4": []
+}

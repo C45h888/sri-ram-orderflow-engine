@@ -1,0 +1,13 @@
+{
+  "market_read": {
+    "status": "empty",
+    "reason": "the namespace is declared but holds nothing for this identity",
+    "tool": "market.read"
+  },
+  "market_scenario": {
+    "status": "refused",
+    "reason": "live_continuity_unproved",
+    "tool": "market_scenario",
+    "request_target": "150.4"
+  }
+}

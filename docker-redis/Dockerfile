@@ -18,7 +18,11 @@ COPY redis_prune_local.py      /usr/local/bin/redis_prune_local.py
 COPY redis_access.py           /usr/local/bin/redis_access.py
 COPY interpret_namespaces.json /usr/local/bin/interpret_namespaces.json
 COPY redis-entrypoint.sh      /usr/local/bin/redis-entrypoint.sh
-RUN chmod +x /usr/local/bin/redis-entrypoint.sh
+RUN chmod 0755 /usr/local/bin/redis-entrypoint.sh \
+    && chmod 0644 /usr/local/bin/telemetry_hygiene_local.py \
+       /usr/local/bin/redis_prune_local.py \
+       /usr/local/bin/redis_access.py \
+       /usr/local/bin/interpret_namespaces.json
 
 # Sane defaults; compose env_file can override.
 ENV TELEMETRY_HYGIENE_INTERVAL_S=86400 \

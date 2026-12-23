@@ -10,6 +10,9 @@
 ARG HERMES_IMAGE=nousresearch/hermes-agent:latest
 FROM ${HERMES_IMAGE}
 
+# Redeclare after FROM so the provenance label records the actual base ref.
+ARG HERMES_IMAGE
+
 LABEL crypto-ai-anal.component="hermes-runtime-shell" \
       crypto-ai-anal.base-image="${HERMES_IMAGE}"
 

@@ -1,5 +1,15 @@
 # Hermes Phase 3-2 — read-only calculator and Hermes tool route
 
+**Phase 3-3 status (2026-12-23):** the disposable four-overlay staging proof
+completed all packages 33-0 through 33-9: pinned images, migration/grants,
+topology and reader ACLs, real pinned CLI and authorized Telegram handler
+calls, switch/rollback checks, wall routes, shell check and Linux sandbox.
+See the [Phase 3-3 runbook and evidence](HERMES_STAGE3_3_STAGING.md) and
+`artifacts/hermes-stage33-20261223164227/`. Phase 3-4 remains open; its
+work packages are in the
+[Phase 3-4 release runbook](HERMES_STAGE3_4_RELEASE.md). This is staging
+evidence, not production release authority.
+
 This is the stage 3-2 implementation of the migration's
 [typed calculation surface](HERMES_MIGRATION_PLAN.md#stage-3--prove-the-new-tool-path).
 It adds the isolated service code and client wiring; it does not deploy,
@@ -197,8 +207,10 @@ production deployment.
 - [x] Authenticated Redis identities and ACL generation; scenario Redis
   reader; scoped Postgres views; opt-in `store-reader` topology; isolated
   Redis/PG qualification.
-- [ ] Build/qualify fresh pinned images for Redis and all four writers
+- [x] Build/qualify fresh pinned images for Redis and all four writers
   (`poller`, `calculation`, `analysis`, retained `ooagent`/operator paths).
+  (Disposable Phase 3-3 staging images; production target rollout remains
+  open below.)
 - [ ] Inventory and migrate all external/host/cron/systemd/CI Redis callers;
   qualify an authenticated legacy/OOAgent binding or private authenticated
   runtime DSN for the one-shot path.
@@ -217,24 +229,24 @@ production deployment.
 - [x] Source implementation and isolated qualification for the live OFI
   reader, `market-scenarios` service, `market_scenario` client, wall route,
   doctrine, generated schema and public tests/fixtures.
-- [ ] Build fresh pinned candidate images (including pinned Hermes base by
+- [x] Build fresh pinned candidate images (including pinned Hermes base by
   digest, not moving `:latest`) and run the actual four-overlay Compose
   staging project with synthetic secrets and disposable volumes.
-- [ ] Verify `scenario-db-init`, service startup/health, toolplane-only HTTP
+- [x] Verify `scenario-db-init`, service startup/health, toolplane-only HTTP
   binding, no published port, no default-network membership, no writer
   credentials, and authenticated Redis/Postgres access inside the running
   service.
-- [ ] Prove the real pinned Hermes CLI and authorized Telegram calls:
+- [x] Prove the real pinned Hermes CLI and authorized Telegram calls:
   generated schema, actual handler invocation, request echo, complete typed
   payload, expiry/historical labeling, refusal/insufficient behavior, no
   `compute` fallback, and independent service/model switches on and off.
-- [ ] Verify flag-off rollback with both an existing Hermes profile volume
+- [x] Verify flag-off rollback with both an existing Hermes profile volume
   and a fresh volume; confirm `market_scenario` disappears from both catalogs
   while `market_read` remains available; exercise wall route and legacy
   rollback path.
-- [ ] Run the current `hermes_shell_check`/Linux sandbox checks in the built
+- [x] Run the current `hermes_shell_check`/Linux sandbox checks in the built
   Hermes image and complete the Hermes-owned credential/fallback item from
-  the Stage 3 plan. This is still open.
+  the Stage 3 plan.
 - [ ] Close the release matrix: per-operation owner/surface/version/scope/
   horizon, success and qualified-null fixtures, measured request/latency
   budgets, operation-specific row/time/resource bounds, deadline
@@ -255,8 +267,8 @@ production deployment.
 
 The plan previously grouped the remaining Stage 3 work under its items 2–3.
 For an unambiguous handoff, the remaining phases are defined as follows.
-Both are **remaining / not started as staged deployment**; the completed
-inputs are the Phase 3-1/3-2 source, isolated fixtures and docs.
+Phase 3-3 is **complete on disposable staging** (2026-12-23); Phase 3-4
+**remains open** for release-matrix, load/failure proof and sign-off.
 
 **Contract mapping note:** the authoritative
 [migration contract](HERMES_MIGRATION_CONTRACT.md#9-delivery-sequence-gates-and-rollback)
@@ -272,30 +284,34 @@ cutover/removal earlier.
 ### Phase 3-3 — Pinned staging deployment and real Hermes tool proof
 
 The [Phase 3-3 staging runbook](HERMES_STAGE3_3_STAGING.md) documents the
-implemented disposable-staging preflight and the remaining live proof steps.
+implemented disposable-staging preflight and the completed staging proof.
+Sanitized evidence is in `artifacts/hermes-stage33-20261223164227/`.
 
-- [ ] Build fresh pinned candidate images for Redis, `poller`, `calculation`,
+- [x] Build fresh pinned candidate images for Redis, `poller`, `calculation`,
   `analysis`, retained `ooagent`/operator paths, `market-scenarios` and
   Hermes; pin the Hermes base by digest, not moving `:latest`, and record
   provenance.
-- [ ] Start a disposable four-overlay staging project with synthetic
+- [x] Start a disposable four-overlay staging project with synthetic
   file-backed secrets, disposable volumes and no production `.env`; run
   migration/grant prerequisites and `scenario-db-init` in order.
-- [ ] Verify running-service health, toolplane-only listener, no published
+- [x] Verify running-service health, toolplane-only listener, no published
   port, no default-network/store-reader leakage, authenticated Redis/Postgres
   reader access and absence of writer credentials in service/Hermes.
-- [ ] Prove real pinned Hermes CLI and authorized Telegram tool calls:
+- [x] Prove real pinned Hermes CLI and authorized Telegram tool calls:
   `market_scenario` schema generation, actual handler calls, typed payload,
   request identity, expiry/historical labeling, refusal/insufficient cases,
   no `compute` fallback, independent service/model flags and
   existing-profile-volume rollback; verify `market_read` remains unchanged.
-- [ ] Exercise `wall_analysis` through `/v1/market/wall` and verify removal
+- [x] Exercise `wall_analysis` through `/v1/market/wall` and verify removal
   of `MARKET_SCENARIO_URL` restores the existing `/wall` path; recheck the
   wall-report contract.
-- [ ] Run `hermes_shell_check`, Linux sandbox tests and complete the
+- [x] Run `hermes_shell_check`, Linux sandbox tests and complete the
   Hermes-owned credential/temporary-fallback item from the Stage 3 plan.
 
 ### Phase 3-4 — Release matrix, load proof and Stage 3 sign-off
+
+The executable package plan, evidence requirements and sign-off gates are in
+the [Phase 3-4 release runbook](HERMES_STAGE3_4_RELEASE.md).
 
 - [ ] Complete the release matrix for the single approved
   `ofi_exceedance` pilot (`SOLUSDT/futures`, `15m/10s`, `20m` fit and

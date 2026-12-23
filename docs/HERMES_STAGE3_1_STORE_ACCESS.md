@@ -15,7 +15,10 @@ overlays in order (`scenario-grants`, `store-reader`, `scenario-service`)
 using synthetic/disposable credentials first. The remaining Stage 3 work is
 defined as Phase 3-3 (pinned staging and real Hermes tool proof) and Phase
 3-4 (release matrix, load proof and sign-off) in that runbook and the
-[migration plan](HERMES_MIGRATION_PLAN.md#phase-3-3-and-phase-3-4--remaining-stage-3-work-packages).
+[migration plan](HERMES_MIGRATION_PLAN.md).
+Phase 3-3 completed on disposable staging on 2026-12-23; see the
+[Phase 3-3 runbook and evidence](HERMES_STAGE3_3_STAGING.md). Phase 3-4
+remains open in the [Phase 3-4 release runbook](HERMES_STAGE3_4_RELEASE.md).
 Production activation and Stage 4/5 cutover are still separate operator
 approvals.
 

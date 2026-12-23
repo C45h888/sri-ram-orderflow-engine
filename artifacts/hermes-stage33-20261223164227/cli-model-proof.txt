@@ -1,0 +1,7 @@
+Tool result:
+
+- status: `refused`
+- reason code: `live_continuity_unproved` (details: continuity_status `unknown`, findings: `capture_segment_missing`)
+- normalized target_price: `"150.4"` (in `request.target_price`)
+
+Coverage was flagged `live_eligible: false` with `continuity: not_attested`, so `result` is null and no snapshot was returned. Per the rules I did not fall back to `compute`.
