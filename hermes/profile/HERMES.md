@@ -112,7 +112,42 @@ Redis live projections (most also have a `.events` stream for history):
 - `derivatives.*` — `derivatives.latest`, `derivatives.stream`.
 
 Postgres durable series (`substrate` requires `substrate=<worker>`, e.g.
-`substrate="tape"`): `substrate`, `evidence`, `tape`.
+`substrate="tape"`): `substrate`, `evidence`, `tape`, `capture_segments`,
+`capture_frames`, `capture_transitions`.
+
+The capture-continuity series are durable evidence about the WebSocket
+best-quote tape, not Redis projections:
+
+- `capture_segments` — capture epochs. Each row carries `segment_id`,
+  `writer_session_id`, `segment_seq`, `open_reason`, `close_reason`, `state`,
+  boundary clocks, `start_update_id`, committed watermark fields
+  (`last_raw_seq`, `last_quote_seq`, `committed_update_id`,
+  `committed_exchange_ts_ms`, `committed_received_ts_ms`,
+  `committed_observer_ms`, `committed_at_ms`) and `config`.
+- `capture_frames` — raw depth-frame chain metadata: `segment_id`,
+  `frame_seq`, `first_update_id`, `final_update_id`, `previous_update_id`
+  (Binance futures `pu`), `book_update_id_before/after`, exchange/received/
+  observer timestamps, `produced_quote_seq` and `payload_digest`.
+- `capture_transitions` — durable liveness/quality state transitions:
+  `transition_seq`, `segment_id`, `writer_session_id`, observer and recorded
+  clocks, `from_state`, `to_state`, sanitized `error_code`.
+- `tape` — durable best-quote events. New rows carry `segment_id`,
+  `frame_seq`, `quote_seq` and `source_quality`; rows with NULL provenance
+  (legacy) are **unproven**, never exact coverage.
+- Exact quote rows must have `source_quality == "exact_feed"`; the first
+  transition after a bootstrap bridge is a boundary, not an exact-feed event.
+
+Continuity is proven only when the durable evidence supports it: one
+uninterrupted open segment covers the requested window, a predecessor quote
+exists at or before its start, the raw frame sequence and futures `pu` chain
+hold, quote sequence/link quality is exact, transitions show no gap or
+restart or reconnect inside the window, and retention/clock/skew bounds pass. Best-quote
+events may legitimately skip Binance update IDs when the best bid/ask did not
+change; never use consecutive update IDs as a quote-continuity test. Redis
+`micro.status` / `micro.status.events` and bounded stream tails are live
+diagnostics, not proof. If any check is missing or degraded, report
+`unknown` or `degraded` with the missing fields rather than claiming
+exactness.
 
 Closed by design and refused with a reason: the OOAgent inference cycle
 (`inference.*` and the canonical output ledger), governance projections,

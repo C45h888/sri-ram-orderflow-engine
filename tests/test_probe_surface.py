@@ -135,11 +135,17 @@ class PostgresClassificationTests(unittest.TestCase):
                      "inference_artifact", "signal_event", "market_snapshot"):
             self.assertNotIn(dead, surface.KNOWN_POSTGRES_TABLES)
 
-    def test_three_series_are_readable(self):
+    def test_all_declared_series_are_readable(self):
         self.assertEqual(
             [series for series, _, _ in surface.READABLE_POSTGRES],
-            ["substrate", "evidence", "tape"],
+            ["substrate", "evidence", "tape", "capture_segments",
+             "capture_frames", "capture_transitions"],
         )
+        for name in ("capture_segments", "capture_frames", "capture_transitions"):
+            self.assertIn(name, surface.POSTGRES_SERIES)
+            self.assertIn(name, surface.tool_schemas()[0]["parameters"]["properties"]["namespace"]["enum"])
+        tape = dict((series, meaning) for series, _, meaning in surface.READABLE_POSTGRES)["tape"]
+        self.assertIn("unproven", tape)
 
     def test_the_inference_ledger_is_closed(self):
         self.assertIn("canonical_output",
@@ -240,9 +246,9 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual(described["unclassified"], [])
 
     def test_surface_version_reflects_the_contract_revision(self):
-        self.assertEqual(surface.SURFACE_VERSION, 11)
-        self.assertEqual(surface.surface()["version"], 11)
-        self.assertEqual(surface.describe()["version"], 11)
+        self.assertEqual(surface.SURFACE_VERSION, 12)
+        self.assertEqual(surface.surface()["version"], 12)
+        self.assertEqual(surface.describe()["version"], 12)
 
 
 if __name__ == "__main__":

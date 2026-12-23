@@ -473,6 +473,484 @@ class PostgresRuntimeStore:
         return int(val) if val is not None else None
 
     # ------------------------------------------------------------------
+    # Stage 2C durable capture continuity ledger
+    # ------------------------------------------------------------------
+
+    async def ensure_capture_continuity(self) -> None:
+        """Idempotently add the Stage 2C columns/tables (mirrors migration 0021)."""
+        if self.pool is None:
+            await self.connect()
+        assert self.pool is not None
+        statements = (
+            """
+            ALTER TABLE microstructure_event_tape
+                ADD COLUMN IF NOT EXISTS segment_id TEXT,
+                ADD COLUMN IF NOT EXISTS frame_seq BIGINT,
+                ADD COLUMN IF NOT EXISTS quote_seq BIGINT,
+                ADD COLUMN IF NOT EXISTS source_quality TEXT;
+            """,
+            """
+            CREATE UNIQUE INDEX IF NOT EXISTS microstructure_event_tape_quote_seq_uidx
+                ON microstructure_event_tape (symbol, venue, segment_id, quote_seq)
+                WHERE segment_id IS NOT NULL;
+            """,
+            """
+            CREATE INDEX IF NOT EXISTS microstructure_event_tape_segment_idx
+                ON microstructure_event_tape (symbol, venue, segment_id, exchange_ts_ms);
+            """,
+            """
+            CREATE TABLE IF NOT EXISTS microstructure_capture_segment (
+                symbol TEXT NOT NULL,
+                venue TEXT NOT NULL,
+                segment_id TEXT NOT NULL,
+                writer_session_id TEXT NOT NULL,
+                segment_seq BIGINT NOT NULL,
+                open_reason TEXT NOT NULL,
+                close_reason TEXT,
+                state TEXT NOT NULL CHECK (state IN ('open', 'closed')),
+                opened_observer_ms BIGINT NOT NULL,
+                opened_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                closed_observer_ms BIGINT,
+                closed_at TIMESTAMPTZ,
+                start_update_id BIGINT NOT NULL,
+                start_exchange_ts_ms BIGINT,
+                start_received_ts_ms BIGINT,
+                last_raw_seq BIGINT NOT NULL DEFAULT 0,
+                last_quote_seq BIGINT NOT NULL DEFAULT 0,
+                committed_update_id BIGINT,
+                committed_exchange_ts_ms BIGINT,
+                committed_received_ts_ms BIGINT,
+                committed_observer_ms BIGINT,
+                committed_at TIMESTAMPTZ,
+                config JSONB NOT NULL DEFAULT '{}'::jsonb,
+                PRIMARY KEY (symbol, venue, segment_id),
+                UNIQUE (symbol, venue, segment_seq)
+            );
+            """,
+            """
+            CREATE UNIQUE INDEX IF NOT EXISTS microstructure_capture_segment_open_uidx
+                ON microstructure_capture_segment (symbol, venue)
+                WHERE state = 'open';
+            """,
+            """
+            CREATE TABLE IF NOT EXISTS microstructure_capture_frame (
+                symbol TEXT NOT NULL,
+                venue TEXT NOT NULL,
+                segment_id TEXT NOT NULL,
+                frame_seq BIGINT NOT NULL,
+                first_update_id BIGINT NOT NULL,
+                final_update_id BIGINT NOT NULL,
+                previous_update_id BIGINT,
+                book_update_id_before BIGINT NOT NULL,
+                book_update_id_after BIGINT NOT NULL,
+                exchange_ts_ms BIGINT NOT NULL,
+                received_ts_ms BIGINT NOT NULL,
+                observer_ms BIGINT NOT NULL,
+                committed_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                produced_quote_seq BIGINT,
+                payload_digest TEXT NOT NULL,
+                PRIMARY KEY (symbol, venue, segment_id, frame_seq)
+            );
+            """,
+            """
+            CREATE INDEX IF NOT EXISTS microstructure_capture_frame_window_idx
+                ON microstructure_capture_frame (symbol, venue, segment_id, exchange_ts_ms);
+            """,
+            """
+            CREATE TABLE IF NOT EXISTS microstructure_capture_transition (
+                symbol TEXT NOT NULL,
+                venue TEXT NOT NULL,
+                transition_seq BIGINT NOT NULL,
+                segment_id TEXT,
+                writer_session_id TEXT NOT NULL,
+                observer_at_ms BIGINT NOT NULL,
+                recorded_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                from_state TEXT,
+                to_state TEXT NOT NULL,
+                error_code TEXT,
+                PRIMARY KEY (symbol, venue, transition_seq)
+            );
+            """,
+        )
+        async with self.pool.acquire() as conn:
+            for statement in statements:
+                await conn.execute(statement)
+
+    async def open_capture_segment(
+        self, scope: Scope, *, writer_session_id: str, open_reason: str,
+        start_update_id: int, start_exchange_ts_ms: int | None,
+        start_received_ts_ms: int | None, opened_observer_ms: int,
+        config: dict[str, Any], supersede_reason: str = "writer_superseded",
+        segment_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Open one fenced capture segment, closing any stale open segment."""
+        if not isinstance(scope, Scope):
+            raise ValueError("capture segment requires a canonical scope")
+        if (type(writer_session_id) is not str or not writer_session_id
+                or type(open_reason) is not str or not open_reason
+                or type(supersede_reason) is not str or not supersede_reason
+                or type(start_update_id) is not int or start_update_id < 0
+                or type(opened_observer_ms) is not int or opened_observer_ms <= 0):
+            raise ValueError("invalid capture segment")
+        if segment_id is None:
+            segment_id = f"seg-{uuid.uuid4().hex[:24]}"
+        if self.pool is None:
+            await self.connect()
+        assert self.pool is not None
+        async with self.pool.acquire() as conn:
+            async with conn.transaction():
+                await conn.execute(
+                    "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
+                    f"capture:{scope.symbol}:{scope.venue}",
+                )
+                await conn.execute(
+                    """UPDATE microstructure_capture_segment
+                       SET state='closed', close_reason=$3,
+                           closed_observer_ms=$4, closed_at=now()
+                       WHERE symbol=$1 AND venue=$2 AND state='open'""",
+                    scope.symbol, scope.venue, supersede_reason, opened_observer_ms,
+                )
+                seq = await conn.fetchval(
+                    """SELECT COALESCE(MAX(segment_seq), 0) + 1
+                       FROM microstructure_capture_segment
+                       WHERE symbol=$1 AND venue=$2""",
+                    scope.symbol, scope.venue,
+                )
+                await conn.execute(
+                    """INSERT INTO microstructure_capture_segment
+                       (symbol, venue, segment_id, writer_session_id, segment_seq,
+                        open_reason, state, opened_observer_ms, start_update_id,
+                        start_exchange_ts_ms, start_received_ts_ms, config)
+                       VALUES ($1,$2,$3,$4,$5,$6,'open',$7,$8,$9,$10,$11::jsonb)""",
+                    scope.symbol, scope.venue, segment_id, writer_session_id, int(seq),
+                    open_reason, opened_observer_ms, start_update_id,
+                    start_exchange_ts_ms, start_received_ts_ms, json.dumps(config),
+                )
+        return {"segment_id": segment_id, "segment_seq": int(seq), "open_reason": open_reason}
+
+    async def close_capture_segment(
+        self, scope: Scope, segment_id: str, *, writer_session_id: str,
+        close_reason: str, closed_observer_ms: int,
+    ) -> bool:
+        """Close the caller's open segment; false if already closed/superseded."""
+        if self.pool is None:
+            await self.connect()
+        assert self.pool is not None
+        async with self.pool.acquire() as conn:
+            result = await conn.execute(
+                """UPDATE microstructure_capture_segment
+                   SET state='closed', close_reason=$4,
+                       closed_observer_ms=$5, closed_at=now()
+                   WHERE symbol=$1 AND venue=$2 AND segment_id=$3
+                     AND writer_session_id=$6 AND state='open'""",
+                scope.symbol, scope.venue, segment_id, close_reason,
+                closed_observer_ms, writer_session_id,
+            )
+        return result.endswith(" 1")
+
+    async def commit_capture_frame(
+        self, scope: Scope, segment_id: str, *, writer_session_id: str,
+        first_update_id: int, final_update_id: int, previous_update_id: int | None,
+        book_update_id_before: int, book_update_id_after: int,
+        exchange_ts_ms: int, received_ts_ms: int, observer_ms: int,
+        payload_digest: str, quote_event_payload: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Atomically append a raw frame, optional quote transition and watermark."""
+        if self.pool is None:
+            await self.connect()
+        assert self.pool is not None
+        async with self.pool.acquire() as conn:
+            async with conn.transaction():
+                segment = await conn.fetchrow(
+                    """SELECT state, writer_session_id, last_raw_seq, last_quote_seq
+                       FROM microstructure_capture_segment
+                       WHERE symbol=$1 AND venue=$2 AND segment_id=$3
+                       FOR UPDATE""",
+                    scope.symbol, scope.venue, segment_id,
+                )
+                if (segment is None or segment["state"] != "open"
+                        or segment["writer_session_id"] != writer_session_id):
+                    raise ValueError("capture_segment_lost")
+                raw_seq = int(segment["last_raw_seq"]) + 1
+                produced_quote = quote_event_payload is not None
+                quote_seq = int(segment["last_quote_seq"]) + (1 if produced_quote else 0)
+                await conn.execute(
+                    """INSERT INTO microstructure_capture_frame
+                       (symbol, venue, segment_id, frame_seq, first_update_id,
+                        final_update_id, previous_update_id, book_update_id_before,
+                        book_update_id_after, exchange_ts_ms, received_ts_ms,
+                        observer_ms, produced_quote_seq, payload_digest)
+                       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)""",
+                    scope.symbol, scope.venue, segment_id, raw_seq, first_update_id,
+                    final_update_id, previous_update_id, book_update_id_before,
+                    book_update_id_after, exchange_ts_ms, received_ts_ms,
+                    observer_ms, quote_seq if produced_quote else None, payload_digest,
+                )
+                if quote_event_payload is not None:
+                    current = quote_event_payload.get("current") or {}
+                    quality = quote_event_payload.get("source_quality")
+                    await conn.execute(
+                        """INSERT INTO microstructure_event_tape
+                           (symbol, venue, update_id, exchange_ts_ms, received_ts_ms,
+                            payload, segment_id, frame_seq, quote_seq, source_quality)
+                           VALUES ($1,$2,$3,$4,$5,$6::jsonb,$7,$8,$9,$10)""",
+                        scope.symbol, scope.venue,
+                        int(current.get("update_id") or 0),
+                        int(current.get("exchange_ts_ms") or 0),
+                        int(current.get("received_ts_ms") or 0),
+                        json.dumps(quote_event_payload, default=str, separators=(",", ":")),
+                        segment_id, raw_seq, quote_seq,
+                        quality if isinstance(quality, str) else None,
+                    )
+                updated = await conn.fetchval(
+                    """UPDATE microstructure_capture_segment
+                       SET last_raw_seq=$4, last_quote_seq=$5,
+                           committed_update_id=$6, committed_exchange_ts_ms=$7,
+                           committed_received_ts_ms=$8, committed_observer_ms=$9,
+                           committed_at=now()
+                       WHERE symbol=$1 AND venue=$2 AND segment_id=$3
+                         AND writer_session_id=$10 AND state='open'
+                       RETURNING CEIL(EXTRACT(EPOCH FROM committed_at) * 1000)::bigint""",
+                    scope.symbol, scope.venue, segment_id, raw_seq, quote_seq,
+                    final_update_id, exchange_ts_ms, received_ts_ms, observer_ms,
+                    writer_session_id,
+                )
+                if updated is None:
+                    raise ValueError("capture_segment_lost")
+                return {
+                    "raw_seq": raw_seq,
+                    "quote_seq": quote_seq if produced_quote else None,
+                    "committed_at_ms": int(updated),
+                }
+
+    async def insert_capture_transition(
+        self, scope: Scope, *, writer_session_id: str, segment_id: str | None,
+        from_state: str | None, to_state: str, observer_at_ms: int,
+        error_code: str | None = None,
+    ) -> dict[str, Any]:
+        """Append one durable quality transition with a per-scope sequence."""
+        if self.pool is None:
+            await self.connect()
+        assert self.pool is not None
+        async with self.pool.acquire() as conn:
+            async with conn.transaction():
+                await conn.execute(
+                    "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
+                    f"capture:{scope.symbol}:{scope.venue}",
+                )
+                seq = await conn.fetchval(
+                    """SELECT COALESCE(MAX(transition_seq), 0) + 1
+                       FROM microstructure_capture_transition
+                       WHERE symbol=$1 AND venue=$2""",
+                    scope.symbol, scope.venue,
+                )
+                recorded = await conn.fetchval(
+                    """INSERT INTO microstructure_capture_transition
+                       (symbol, venue, transition_seq, segment_id, writer_session_id,
+                        observer_at_ms, from_state, to_state, error_code)
+                       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+                       RETURNING CEIL(EXTRACT(EPOCH FROM recorded_at) * 1000)::bigint""",
+                    scope.symbol, scope.venue, int(seq), segment_id,
+                    writer_session_id, observer_at_ms, from_state, to_state, error_code,
+                )
+        return {"transition_seq": int(seq), "recorded_at_ms": int(recorded)}
+
+    async def read_capture_continuity_evidence(
+        self, scope: Scope, *, start_ms: int, end_ms: int,
+        transition_limit: int = 512, segment_limit: int = 32,
+    ) -> dict[str, Any]:
+        """Read one bounded evidence bundle for the pure continuity verifier."""
+        if self.pool is None:
+            await self.connect()
+        assert self.pool is not None
+        async with self.pool.acquire() as conn:
+            async with conn.transaction(isolation="repeatable_read", readonly=True):
+                db_now_ms = await conn.fetchval(
+                    "SELECT CEIL(EXTRACT(EPOCH FROM now()) * 1000)::bigint"
+                )
+                segments = await conn.fetch(
+                    """SELECT symbol, venue, segment_id, writer_session_id,
+                              segment_seq, open_reason, close_reason, state,
+                              opened_observer_ms,
+                              CEIL(EXTRACT(EPOCH FROM opened_at)*1000)::bigint AS opened_at_ms,
+                              closed_observer_ms,
+                              CEIL(EXTRACT(EPOCH FROM closed_at)*1000)::bigint AS closed_at_ms,
+                              start_update_id, start_exchange_ts_ms, start_received_ts_ms,
+                              last_raw_seq, last_quote_seq, committed_update_id,
+                              committed_exchange_ts_ms, committed_received_ts_ms,
+                              committed_observer_ms,
+                              CEIL(EXTRACT(EPOCH FROM committed_at)*1000)::bigint AS committed_at_ms,
+                              config
+                       FROM microstructure_capture_segment
+                       WHERE symbol=$1 AND venue=$2
+                       ORDER BY segment_seq DESC LIMIT $3""",
+                    scope.symbol, scope.venue, segment_limit,
+                )
+                transition_rows = await conn.fetch(
+                    """SELECT transition_seq, segment_id, writer_session_id,
+                              observer_at_ms,
+                              CEIL(EXTRACT(EPOCH FROM recorded_at)*1000)::bigint AS recorded_at_ms,
+                              from_state, to_state, error_code
+                       FROM microstructure_capture_transition
+                       WHERE symbol=$1 AND venue=$2
+                       ORDER BY transition_seq DESC LIMIT $3""",
+                    scope.symbol, scope.venue, transition_limit + 1,
+                )
+                transitions_capped = len(transition_rows) > transition_limit
+                transitions = [
+                    dict(row) for row in transition_rows[:transition_limit]
+                ]
+                segment_rows = [dict(row) for row in segments]
+                evidence: dict[str, Any] = {
+                    "db_now_ms": int(db_now_ms),
+                    "segments": segment_rows,
+                    "transitions": transitions,
+                    "transitions_capped": transitions_capped,
+                }
+                if not segment_rows:
+                    return evidence
+                latest = segment_rows[0]
+                segment_id = latest["segment_id"]
+                quote_stats = await conn.fetchrow(
+                    """SELECT COUNT(*)::bigint AS count,
+                              COALESCE(MIN(quote_seq), 0)::bigint AS min_seq,
+                              COALESCE(MAX(quote_seq), 0)::bigint AS max_seq,
+                              COUNT(*) FILTER (
+                                  WHERE exchange_ts_ms > $4 AND exchange_ts_ms <= $5
+                                    AND source_quality IS DISTINCT FROM 'exact_feed'
+                              )::bigint AS bad_window_quality
+                       FROM microstructure_event_tape
+                       WHERE symbol=$1 AND venue=$2 AND segment_id=$3""",
+                    scope.symbol, scope.venue, segment_id, start_ms, end_ms,
+                )
+                quote_order = await conn.fetchval(
+                    """WITH q AS (
+                           SELECT quote_seq, update_id, exchange_ts_ms, received_ts_ms,
+                                  LAG(update_id) OVER (ORDER BY quote_seq) AS prev_uid,
+                                  LAG(exchange_ts_ms) OVER (ORDER BY quote_seq) AS prev_ex,
+                                  LAG(received_ts_ms) OVER (ORDER BY quote_seq) AS prev_rcv
+                           FROM microstructure_event_tape
+                           WHERE symbol=$1 AND venue=$2 AND segment_id=$3
+                       )
+                       SELECT COALESCE(COUNT(*) FILTER (
+                           WHERE prev_uid IS NOT NULL AND (
+                               update_id <= prev_uid OR exchange_ts_ms < prev_ex
+                               OR received_ts_ms < prev_rcv)), 0)::bigint
+                       FROM q""",
+                    scope.symbol, scope.venue, segment_id,
+                )
+                stats = dict(quote_stats)
+                stats["order_break"] = int(quote_order or 0)
+                predecessor = await conn.fetchrow(
+                    """SELECT quote_seq, frame_seq, update_id, exchange_ts_ms,
+                              received_ts_ms, source_quality
+                       FROM microstructure_event_tape
+                       WHERE symbol=$1 AND venue=$2 AND segment_id=$3
+                         AND exchange_ts_ms <= $4
+                       ORDER BY exchange_ts_ms DESC, update_id DESC, quote_seq DESC
+                       LIMIT 1""",
+                    scope.symbol, scope.venue, segment_id, start_ms,
+                )
+                frames = await conn.fetchrow(
+                    """WITH ordered AS (
+                           SELECT frame_seq, first_update_id, final_update_id,
+                                  previous_update_id, book_update_id_before,
+                                  book_update_id_after, exchange_ts_ms, received_ts_ms,
+                                  LAG(frame_seq) OVER (ORDER BY frame_seq) AS prev_seq,
+                                  LAG(book_update_id_after) OVER (ORDER BY frame_seq) AS prev_after
+                           FROM microstructure_capture_frame
+                           WHERE symbol=$1 AND venue=$2 AND segment_id=$3
+                       )
+                       SELECT COUNT(*)::bigint AS count,
+                              COALESCE(MIN(frame_seq), 0)::bigint AS min_seq,
+                              COALESCE(MAX(frame_seq), 0)::bigint AS max_seq,
+                              COUNT(*) FILTER (
+                                  WHERE prev_seq IS NOT NULL AND frame_seq <> prev_seq + 1
+                              )::bigint AS seq_break,
+                              COUNT(*) FILTER (
+                                  WHERE prev_after IS NOT NULL
+                                    AND book_update_id_before <> prev_after
+                              )::bigint AS book_chain_break,
+                              COUNT(*) FILTER (
+                                  WHERE frame_seq > 1 AND $4 = 'futures'
+                                    AND book_update_id_after > book_update_id_before
+                                    AND previous_update_id IS DISTINCT FROM book_update_id_before
+                              )::bigint AS pu_mismatch,
+                              COUNT(*) FILTER (
+                                  WHERE (frame_seq = 1 AND book_update_id_before <> $5)
+                                     OR (frame_seq = 1 AND $4 = 'futures'
+                                         AND (previous_update_id IS NULL
+                                              OR previous_update_id > $5
+                                              OR final_update_id <= $5))
+                                     OR (frame_seq = 1 AND $4 = 'spot'
+                                         AND (first_update_id > $5 + 1
+                                              OR final_update_id <= $5))
+                              )::bigint AS bridge_boundary_bad,
+                              COUNT(*) FILTER (
+                                  WHERE frame_seq > 1 AND $4 = 'spot'
+                                    AND book_update_id_after > book_update_id_before
+                                    AND (first_update_id > book_update_id_before + 1
+                                         OR final_update_id <= book_update_id_before)
+                              )::bigint AS spot_missed,
+                              COUNT(*) FILTER (
+                                  WHERE final_update_id < first_update_id
+                                     OR book_update_id_after < book_update_id_before
+                                     OR (book_update_id_after = book_update_id_before
+                                         AND final_update_id > book_update_id_before)
+                              )::bigint AS invalid_range,
+                              COUNT(*) FILTER (
+                                  WHERE book_update_id_after > book_update_id_before
+                                    AND final_update_id <> book_update_id_after
+                              )::bigint AS advanced_after_mismatch,
+                              COALESCE(MAX(received_ts_ms - exchange_ts_ms), 0)::bigint
+                                  AS max_receive_lag_ms,
+                              COALESCE(MIN(received_ts_ms - exchange_ts_ms), 0)::bigint
+                                  AS min_receive_lag_ms
+                       FROM ordered""",
+                    scope.symbol, scope.venue, segment_id, scope.venue,
+                    latest["start_update_id"],
+                )
+                missing_quote = await conn.fetchval(
+                    """SELECT COUNT(*)::bigint
+                       FROM microstructure_capture_frame f
+                       WHERE f.symbol=$1 AND f.venue=$2 AND f.segment_id=$3
+                         AND f.produced_quote_seq IS NOT NULL
+                         AND NOT EXISTS (
+                             SELECT 1 FROM microstructure_event_tape q
+                             WHERE q.symbol=f.symbol AND q.venue=f.venue
+                               AND q.segment_id=f.segment_id
+                               AND q.frame_seq=f.frame_seq
+                               AND q.quote_seq=f.produced_quote_seq
+                         )""",
+                    scope.symbol, scope.venue, segment_id,
+                )
+                orphan_quote = await conn.fetchval(
+                    """SELECT COUNT(*)::bigint
+                       FROM microstructure_event_tape q
+                       WHERE q.symbol=$1 AND q.venue=$2 AND q.segment_id=$3
+                         AND NOT EXISTS (
+                             SELECT 1 FROM microstructure_capture_frame f
+                             WHERE f.symbol=q.symbol AND f.venue=q.venue
+                               AND f.segment_id=q.segment_id
+                               AND f.frame_seq=q.frame_seq
+                               AND f.produced_quote_seq=q.quote_seq
+                         )""",
+                    scope.symbol, scope.venue, segment_id,
+                )
+                evidence.update({
+                    "segment_quote": {
+                        "stats": stats,
+                        "predecessor": dict(predecessor) if predecessor else None,
+                    },
+                    "segment_frames": dict(frames),
+                    "link": {
+                        "missing_quote": int(missing_quote or 0),
+                        "orphan_quote": int(orphan_quote or 0),
+                    },
+                })
+                return evidence
+
+    # ------------------------------------------------------------------
     # Inference-engine artifact ledger (postgres-first durable layer).
     # Redis latest-inference keys are projections of these rows only.
     # ------------------------------------------------------------------

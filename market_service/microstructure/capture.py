@@ -10,10 +10,12 @@ namespace. Venue is configurable via MICROSTRUCTURE_VENUE (spot|futures|perps).
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import logging
 import os
 import time
+import uuid
 from dataclasses import dataclass
 from typing import Any
 
@@ -22,6 +24,7 @@ import aiohttp
 from market_service.clients import BinanceWebSocket, DepthSnapshot
 from market_service.microstructure.contracts import DepthDelta
 from market_service.microstructure.contracts import MICROSTRUCTURE_SCHEMA_VERSION
+from market_service.microstructure.continuity import CONTINUITY_POLICY_VERSION
 
 # Phase S-4 (docs/STATE_CHARTER_SPEC.md) — the transport-liveness status
 # family: every state ``_status()`` may report, frozen. The charter test
@@ -34,6 +37,7 @@ from market_service.microstructure.ofi import OFIAggregator
 from market_service.microstructure.orderbook import BookGapError, OrderBookReconstructor
 from market_service.runtime.postgres_store import PostgresRuntimeStore
 from market_service.runtime.redis_store import RedisRuntimeStore
+from market_service.runtime.scope import Scope
 from market_service.telemetry_kernel import kernel_for_runtime
 
 log = logging.getLogger(__name__)
@@ -152,10 +156,10 @@ class BinanceSpotDepthCapture:
     def __init__(self, settings: MicrostructureSettings):
         self.settings = settings
         self.store = RedisRuntimeStore(settings.redis_url, settings.redis_prefix)
-        # Durable tape seam (optional): appends every published event to the
-        # Postgres microstructure_event_tape ledger. Best-effort — a failed
-        # durable write NEVER breaks the capture loop (Redis remains the live
-        # seam; the durable read path falls back to the stream).
+        # Durable tape/continuity seam (optional when DATABASE_URL or
+        # tape_postgres is disabled). For an open continuity segment, frame
+        # and quote commits are transactional and failure rotates the
+        # segment; Redis remains the live projection.
         self._tape: PostgresRuntimeStore | None = None
         self.tape_writes = 0
         self.tape_errors = 0
@@ -178,6 +182,12 @@ class BinanceSpotDepthCapture:
         # doubles per gap, halves per success batch.
         self._backoff_ms = self._BACKOFF_MIN_MS
         self._successes_since_gap = 0
+        # Stage 2C durable continuity writer state. The segment is opened only
+        # after a successful bootstrap bridge and is fenced by this session id.
+        self._writer_session_id = uuid.uuid4().hex
+        self._segment_id: str | None = None
+        self._next_open_reason = "bootstrap"
+        self._persistence_failed = False
 
     async def close(self) -> None:
         await self.store.close()
@@ -248,6 +258,7 @@ class BinanceSpotDepthCapture:
             try:
                 await self._tape.connect()
                 await self._tape.ensure_microstructure_tape()
+                await self._tape.ensure_capture_continuity()
             except Exception as exc:
                 log.warning("durable tape connect failed (%s) — falling back to stream-only", exc)
                 self.tape_errors += 1
@@ -255,25 +266,133 @@ class BinanceSpotDepthCapture:
                 return None
         return self._tape
 
-    async def _record_event(self, event_payload: dict) -> None:
-        """Publish one event to the live stream AND the durable tape.
+    def _scope(self) -> Scope:
+        return Scope(self.settings.symbol, self.settings.venue)
 
-        The durable append is best-effort: errors are counted, never raised
-        into the capture loop. Persistence failure degrades reads to the
-        bounded stream — it must never cost live evidence.
-        """
-        await self.store.publish("micro.events", event_payload, ids={"venue": self.settings.venue, "symbol": self.settings.symbol}, maxlen=self.settings.stream_maxlen)
+    def _segment_config(self) -> dict[str, Any]:
+        return {
+            "policy_version": CONTINUITY_POLICY_VERSION,
+            "depth_speed_ms": self.settings.depth_speed_ms,
+            "snapshot_levels": self.settings.snapshot_levels,
+            "l2_depth_levels": self.settings.l2_depth_levels,
+            "interval_seconds": self.settings.interval_seconds,
+        }
+
+    async def _begin_segment(self, snapshot_id: int, delta: DepthDelta) -> None:
+        """Open a durable segment for the bootstrap bridge (if tape is available)."""
         tape = await self._durable_tape()
         if tape is None:
+            self._segment_id = None
+            return
+        supersede = "unconfirmed_persistence" if self._persistence_failed else "restart"
+        try:
+            row = await tape.open_capture_segment(
+                self._scope(),
+                writer_session_id=self._writer_session_id,
+                open_reason=self._next_open_reason,
+                start_update_id=int(snapshot_id),
+                start_exchange_ts_ms=int(delta.exchange_ts_ms) if delta.exchange_ts_ms > 0 else None,
+                start_received_ts_ms=int(delta.received_ts_ms),
+                opened_observer_ms=int(time.time() * 1000),
+                config=self._segment_config(),
+                supersede_reason=supersede,
+            )
+        except Exception as exc:  # noqa: BLE001 — durable proof unavailable, stream continues
+            self.tape_errors += 1
+            self._persistence_failed = True
+            self._segment_id = None
+            log.warning("capture segment open failed (%s) — continuation evidence unavailable", exc)
+            return
+        self._segment_id = row["segment_id"]
+        self._persistence_failed = False
+
+    async def _close_segment(self, reason: str) -> None:
+        segment_id = self._segment_id
+        if segment_id is None:
+            return
+        self._segment_id = None
+        tape = await self._durable_tape()
+        if tape is None:
+            self._persistence_failed = True
             return
         try:
-            inserted = await tape.insert_microstructure_tape_event(event_payload)
-            if inserted:
-                self.tape_writes += 1
-        except Exception as exc:
+            await tape.close_capture_segment(
+                self._scope(), segment_id,
+                writer_session_id=self._writer_session_id,
+                close_reason=reason,
+                closed_observer_ms=int(time.time() * 1000),
+            )
+        except Exception as exc:  # noqa: BLE001 — next open supersedes as unconfirmed
             self.tape_errors += 1
+            self._persistence_failed = True
+            log.warning("capture segment close failed (%s)", exc)
+
+    async def _commit_frame(
+        self, delta: DepthDelta, event: Any | None,
+        before_id: int, after_id: int,
+    ) -> None:
+        if self._segment_id is None:
+            return
+        tape = await self._durable_tape()
+        if tape is None:
+            self._persistence_failed = True
+            self._segment_id = None
+            raise RuntimeError("durable capture tape unavailable")
+        payload = delta.to_dict()
+        digest = hashlib.sha256(
+            json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("ascii")
+        ).hexdigest()
+        try:
+            await tape.commit_capture_frame(
+                self._scope(), self._segment_id,
+                writer_session_id=self._writer_session_id,
+                first_update_id=int(delta.first_update_id),
+                final_update_id=int(delta.final_update_id),
+                previous_update_id=delta.previous_update_id,
+                book_update_id_before=int(before_id),
+                book_update_id_after=int(after_id),
+                exchange_ts_ms=int(delta.exchange_ts_ms),
+                received_ts_ms=int(delta.received_ts_ms),
+                observer_ms=int(time.time() * 1000),
+                payload_digest=digest,
+                quote_event_payload=event.to_dict() if event is not None else None,
+            )
+            if event is not None:
+                self.tape_writes += 1
+        except Exception as exc:  # noqa: BLE001 — fail closed and rotate segment
+            self.tape_errors += 1
+            self._persistence_failed = True
+            self._segment_id = None
             if self.tape_errors % 50 == 1:
-                log.warning("durable tape insert failed (%s) — continuing stream-only", exc)
+                log.warning("durable capture commit failed (%s) — rotating segment", exc)
+            raise RuntimeError("capture continuity persistence failed") from exc
+
+    async def _persist_transition(self, prior: str | None, state: str, payload: dict) -> bool:
+        if not self.settings.tape_postgres:
+            return True
+        tape = await self._durable_tape()
+        if tape is None:
+            return False
+        error = payload.get("error")
+        error_code = None
+        if error:
+            error_code = str(error).split(":", 1)[0].strip()[:64] or None
+        try:
+            await tape.insert_capture_transition(
+                self._scope(),
+                writer_session_id=self._writer_session_id,
+                segment_id=self._segment_id,
+                from_state=prior,
+                to_state=state,
+                observer_at_ms=int(payload.get("updated_at_ms") or time.time() * 1000),
+                error_code=error_code,
+            )
+        except Exception as exc:  # noqa: BLE001 — proof fails closed, capture continues
+            self.tape_errors += 1
+            self._persistence_failed = True
+            log.warning("durable capture transition failed (%s)", exc)
+            return False
+        return True
 
     def _record_success(self) -> None:
         """One clean delta: nudge the backoff down toward the floor."""
@@ -312,6 +431,10 @@ class BinanceSpotDepthCapture:
                         self._book = None
                         self._aggregator.discard()
                         backoff_ms = self._record_gap()
+                        if self._next_open_reason != "gap":
+                            self._next_open_reason = (
+                                "persistence_recovery" if self._persistence_failed else "reconnect"
+                            )
                         log.warning(
                             "microstructure capture %s reconnecting after %s: %s "
                             "(backoff=%dms reconnects=%d)",
@@ -450,6 +573,7 @@ class BinanceSpotDepthCapture:
                     delta.first_update_id, delta.final_update_id,
                     delta.previous_update_id,
                 )
+                await self._begin_segment(snapshot_id, delta)
                 await self._apply_and_publish(delta, bridging=True)
                 head_velocity_ids_per_sec = (
                     max(0, self._book.last_update_id - snapshot_id)
@@ -483,8 +607,8 @@ class BinanceSpotDepthCapture:
         before the REST cut (U < S) — a legitimate rewind, not an
         out-of-order arrival. Only the bootstrap path may set it.
         """
-        await self.store.publish("micro.raw", delta.to_dict(), ids={"venue": self.settings.venue, "symbol": self.settings.symbol}, maxlen=self.settings.stream_maxlen)
         if self._book is None:
+            await self.store.publish("micro.raw", delta.to_dict(), ids={"venue": self.settings.venue, "symbol": self.settings.symbol}, maxlen=self.settings.stream_maxlen)
             return
         previous_id = self._book.last_update_id
         try:
@@ -492,9 +616,14 @@ class BinanceSpotDepthCapture:
         except BookGapError:
             self.gaps += 1
             self._aggregator.discard()
+            self._next_open_reason = "gap"
             await self._status("gap", error="depth sequence gap")
             raise
-        if self._book.last_update_id == previous_id:
+        book_after = self._book.last_update_id
+        if self._segment_id is not None:
+            await self._commit_frame(delta, event, previous_id, book_after)
+        await self.store.publish("micro.raw", delta.to_dict(), ids={"venue": self.settings.venue, "symbol": self.settings.symbol}, maxlen=self.settings.stream_maxlen)
+        if book_after == previous_id:
             return  # A duplicate is raw evidence, not a liveness heartbeat.
         self._record_success()
         quote = self._book.last_quote
@@ -502,7 +631,7 @@ class BinanceSpotDepthCapture:
             await self.store.publish("micro.book", quote.to_dict(), ids={"venue": self.settings.venue, "symbol": self.settings.symbol})
         if event is not None:
             self.events += 1
-            await self._record_event(event.to_dict())
+            await self.store.publish("micro.events", event.to_dict(), ids={"venue": self.settings.venue, "symbol": self.settings.symbol}, maxlen=self.settings.stream_maxlen)
             for interval in self._aggregator.add(event):
                 self.intervals += 1
                 await self.store.publish("micro.ofi", interval.to_dict(), ids={"venue": self.settings.venue, "symbol": self.settings.symbol}, maxlen=self.settings.stream_maxlen)
@@ -541,6 +670,11 @@ class BinanceSpotDepthCapture:
         if self._last_written_status_state != state:
             prior = self._last_written_status_state
             self._last_written_status_state = state
+            if state != "running" and self._segment_id is not None:
+                await self._close_segment({
+                    "gap": "gap", "reconnecting": "reconnect", "stopped": "stopped",
+                }.get(state, "reconnect"))
+            durable_ok = await self._persist_transition(prior, state, payload)
             transition_payload = dict(payload)
             transition_payload["from_state"] = prior
             transition_payload["to_state"] = state
@@ -558,6 +692,8 @@ class BinanceSpotDepthCapture:
             await self._emit_status_transition(
                 payload, prior, state, transition_id,
             )
+            if not durable_ok and state == "running" and self._segment_id is not None:
+                raise RuntimeError("durable capture transition unavailable")
 
 
 async def main_async(symbol: str, venue: str | None = None) -> int:

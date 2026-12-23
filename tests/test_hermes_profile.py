@@ -144,6 +144,9 @@ class ShippedProfileTests(unittest.TestCase):
     def test_runtime_map_reflects_the_current_surface(self):
         runtime_map = (self.home / "workspace" / "HERMES.md").read_text()
         self.assertIn("`substrate`, `evidence`, `tape`", runtime_map)
+        for needle in ("capture_segments", "capture_frames", "capture_transitions",
+                       "unproven", "committed_exchange_ts_ms", "previous_update_id"):
+            self.assertIn(needle, runtime_map)
         self.assertIn("not your input", runtime_map)
         self.assertIn("data.projection", runtime_map)
         self.assertIn("`__envelope__`", runtime_map)
@@ -188,6 +191,17 @@ class ShippedProfileTests(unittest.TestCase):
         soul = (self.home / "SOUL.md").read_text()
         self.assertIn("withheld_arrays", soul)
         self.assertIn("data.slice.has_more", soul)
+        self.assertIn("continuity", soul.lower())
+
+    def test_doctrine_and_runtime_map_explain_durable_capture_semantics(self):
+        runtime_map = (self.home / "workspace" / "HERMES.md").read_text()
+        doctrine = (self.home / "skills" / "market-doctrine" / "SKILL.md").read_text()
+        for needle in ("capture_segments", "capture_transitions", "capture_frames",
+                       "exact_feed", "reconnect", "watermark"):
+            self.assertIn(needle, runtime_map)
+            self.assertIn(needle, doctrine)
+        for needle in ("unproven", "predecessor", "unknown", "degraded", "continuit"):
+            self.assertIn(needle, doctrine.lower())
 
     def test_soul_carries_operator_output_and_position_discipline(self):
         soul = " ".join((self.home / "SOUL.md").read_text().split())

@@ -115,50 +115,73 @@ live admission and production acquisition remain separate gates.
 
 ```sh
 docker compose exec -T calculation python -m market_service.commands.capture_coverage \
-  --lookback-minutes 30 --symbol SOLUSDT --venue futures
+  --lookback-minutes 30 --interval-seconds 10 --symbol SOLUSDT --venue futures
 ```
 
-Use one captured pair. The report has separate Redis transition/quote samples
-and Postgres durable observations, with the retained predecessor before the
-requested start, capture-state age, observed non-running transitions or
-malformed rows, sample caps, durable quote edges, observation holes and
-receive-minus-exchange timestamps. Redis stream IDs and capture observer time
-are not exchange time. PG sample and edges share a read-only snapshot; the
-two stores are **not** an atomic snapshot. The report requires existing
-`PROBE_REDIS_URL` and `READER_DATABASE_URL` and never uses writer credentials.
+Use one captured pair. The report keeps Redis transition/quote and bounded
+Postgres legacy diagnostics, and adds the authoritative durable continuity
+proof from `capture_segments`, `capture_frames`, `capture_transitions` and
+the provenance columns on `microstructure_event_tape`. The proof requires
+one uninterrupted open segment covering the requested window plus an exact
+predecessor quote, contiguous raw-frame and quote sequences, valid raw
+`pu`/update-id chain and frame-to-quote links, running quality transitions
+with no gap/restart/reconnect inside the window, and passing clock/skew and
+retention bounds. PG proof reads use one read-only snapshot; Redis samples
+are supplementary diagnostics, not proof, and the two stores are **not** an
+atomic snapshot. The report requires existing `PROBE_REDIS_URL` and
+`READER_DATABASE_URL` and never uses writer credentials.
 
-**Current live gate: closed.** With the current capture format the best
-possible report is `unknown` / `live_eligible: false` (exit `2`); source
-failures are `error` (exit `1`). Oldest retrievable time, healthy current
-status, absence of retained gap rows and consecutive-looking best quotes
-cannot prove an exact historical interval. Known holes degrade the evidence;
-no holes in a sample do not make eligible windows. `proven_continuous_from_ms`
-and `eligible_closed_windows` remain null, not zero. No live scenario path
-was enabled.
+Exit codes: `0` only for a `proven` proof (`live_eligible: true`); `2` for
+`unknown` or `degraded` (including scope refusal and the fail-closed case);
+`1` for source/operational `error`. `proven_continuous_from_ms`,
+`proven_through_ms`, `eligible_closed_windows` and
+`eligible_closed_buckets` (10/15/30s) are null unless the requested window is
+proven — zero is never substituted for unknown. The report includes the
+versioned policy bounds and exact findings (for example
+`window_starts_before_segment`, `raw_frame_sequence_gap`,
+`frame_quote_link_broken`, `non_running_transition_observed`,
+`capture_commit_stale`, `reader_clock_skew`, `non_exact_quote_quality`).
 
-### Ingest follow-up: verifiable capture continuity and retention
+**Live calculation route remains closed.** The data plane can now prove or
+degrade capture coverage at the operator surface, but no HTTP calculation
+service or Hermes scenario tool exists until Stage 3. Before advertising live
+operations, measure the actual pilot pair and record peak event rate,
+storage/retention headroom (the policy keeps a 48h retention horizon, covering
+the 24h maximum lookback plus boundary margin), commit latency, skew/lag and
+eligible closed-window counts for the 15m/10s OFI and 4h midpoint cases.
 
-**Owner:** ingest/data-plane maintainer. **Blocks:** live Stage 2C sign-off,
-not operator release or offline development. This is the repository tracking
-item; no external ticket or deployment is assumed.
+**Hermes shell context.** The model reaches the new durable data only through
+`market_read`→probe with `READER_DATABASE_URL`; no Postgres credentials are
+given to Hermes. The read surface exposes three bounded, newest-first series
+alongside `tape`: `capture_segments` (segments, boundaries, committed
+watermarks, policy config), `capture_frames` (raw frame/update-id chain,
+clocks, quote link) and `capture_transitions` (durable quality states).
+`hermes/profile/HERMES.md`, `SOUL.md`, `skills/market-doctrine/SKILL.md` and
+the generated `hermes/plugins/market/schemas.json` teach the model how to
+read, cite and qualify these fields, including that legacy NULL-provenance
+tape rows are unproven and that Redis stream tails/status are not continuity
+proof. `db/reader_role.sql` grants SELECT only on the declared continuity
+tables and keeps closed tables denied.
 
-1. Persist verifiable segment/epoch boundaries (including bootstrap, restart,
-   gap and any unconfirmed persistence), a stable ordered source reference,
-   and a committed coverage watermark for the replay-relevant quote path.
-   A futures raw frame links `pu` to the previous frame's `u`; best-quote
-   events can legitimately skip update IDs. A reader must detect missing raw
-   or quote persistence, not impose consecutive IDs on best-quote transitions.
-2. Retain a predecessor plus quality evidence for the supported lookback at
-   measured peak event rates, bound read/clock skew and retention lag, and
-   count only eligible closed windows at the real requested interval. Lost
-   transition appends, trimmed starts, restarts, partial writes and storage
-   races must yield unknown or known degradation, never apparent exactness.
-3. Rehearse fail/recover on disposable stores. Then measure the actual pilot
-   pair over representative windows and share evidence with the operator and
-   methods owners before deciding what live operations to advertise. The
-   15m/10s OFI minimum is 119 eligible closed buckets plus boundaries and fit;
-   a four-path 4h midpoint request needs more than 16h of coverage including
-   its boundary context. Those are requirements, not observations.
+### Ingest continuity implementation and open pilot gate
+
+The Stage 2C implementation now persists segment/epoch boundaries (bootstrap,
+restart, reconnect, gap, persistence recovery and unconfirmed persistence), a
+stable raw frame sequence and quote sequence with committed watermark, and
+durable quality transitions. Capture commits each applied raw frame
+transactionally with an optional best-quote transition and the watermark;
+Redis projections are published after the durable commit. A durable failure
+rotates the segment and never advances proof continuity. Named evidence
+queries detect missing raw or quote persistence without imposing consecutive
+Binance update IDs on best-quote events.
+
+**Still open before live use:** rehearse fail/recover on disposable stores
+and measure a real captured pilot pair over representative windows, then
+share evidence with the operator and methods owners. The 15m/10s OFI
+requirement remains at least 119 eligible closed buckets plus boundary
+coverage and a usable fit; a four-path 4h midpoint request needs more than
+16h of eligible history including boundary context. These are requirements,
+not observations, and fixture passes are not production readiness.
 
 ## Release and rollback boundary
 

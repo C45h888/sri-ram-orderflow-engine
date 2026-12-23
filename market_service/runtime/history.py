@@ -49,10 +49,50 @@ _EVIDENCE_SQL = """
 
 _TAPE_SQL = """
     SELECT update_id, symbol, venue, exchange_ts_ms, received_ts_ms,
-           payload, captured_at
+           segment_id, frame_seq, quote_seq, source_quality, payload, captured_at
       FROM microstructure_event_tape
      WHERE symbol = $1 AND venue = $2
-     ORDER BY exchange_ts_ms DESC
+     ORDER BY exchange_ts_ms DESC, update_id DESC
+     LIMIT $3 OFFSET $4
+"""
+
+_CAPTURE_SEGMENTS_SQL = """
+    SELECT symbol, venue, segment_id, writer_session_id, segment_seq,
+           open_reason, close_reason, state, opened_observer_ms,
+           CEIL(EXTRACT(EPOCH FROM opened_at) * 1000)::bigint AS opened_at_ms,
+           closed_observer_ms,
+           CEIL(EXTRACT(EPOCH FROM closed_at) * 1000)::bigint AS closed_at_ms,
+           start_update_id, start_exchange_ts_ms, start_received_ts_ms,
+           last_raw_seq, last_quote_seq, committed_update_id,
+           committed_exchange_ts_ms, committed_received_ts_ms,
+           committed_observer_ms,
+           CEIL(EXTRACT(EPOCH FROM committed_at) * 1000)::bigint AS committed_at_ms,
+           config
+      FROM microstructure_capture_segment
+     WHERE symbol = $1 AND venue = $2
+     ORDER BY segment_seq DESC
+     LIMIT $3 OFFSET $4
+"""
+
+_CAPTURE_FRAMES_SQL = """
+    SELECT segment_id, frame_seq, first_update_id, final_update_id,
+           previous_update_id, book_update_id_before, book_update_id_after,
+           exchange_ts_ms, received_ts_ms, observer_ms, produced_quote_seq,
+           payload_digest,
+           CEIL(EXTRACT(EPOCH FROM committed_at) * 1000)::bigint AS committed_at_ms
+      FROM microstructure_capture_frame
+     WHERE symbol = $1 AND venue = $2
+     ORDER BY exchange_ts_ms DESC, frame_seq DESC
+     LIMIT $3 OFFSET $4
+"""
+
+_CAPTURE_TRANSITIONS_SQL = """
+    SELECT transition_seq, segment_id, writer_session_id, observer_at_ms,
+           from_state, to_state, error_code,
+           CEIL(EXTRACT(EPOCH FROM recorded_at) * 1000)::bigint AS recorded_at_ms
+      FROM microstructure_capture_transition
+     WHERE symbol = $1 AND venue = $2
+     ORDER BY transition_seq DESC
      LIMIT $3 OFFSET $4
 """
 
@@ -74,9 +114,24 @@ _TAPE_COUNT_SQL = """
      WHERE symbol = $1 AND venue = $2
 """
 
+_CAPTURE_SEGMENTS_COUNT_SQL = """
+    SELECT COUNT(*) FROM microstructure_capture_segment
+     WHERE symbol = $1 AND venue = $2
+"""
+
+_CAPTURE_FRAMES_COUNT_SQL = """
+    SELECT COUNT(*) FROM microstructure_capture_frame
+     WHERE symbol = $1 AND venue = $2
+"""
+
+_CAPTURE_TRANSITIONS_COUNT_SQL = """
+    SELECT COUNT(*) FROM microstructure_capture_transition
+     WHERE symbol = $1 AND venue = $2
+"""
+
 _JSON_COLUMNS = frozenset({
     "coverage", "price_impact_fit", "sensitivity_fit", "depth_scaling_fit",
-    "payload", "trigger", "freshness", "missing_inputs",
+    "payload", "trigger", "freshness", "missing_inputs", "config",
 })
 _TIME_COLUMNS = frozenset({
     "generated_at", "completed_at", "observed_at", "computed_at", "created_at",
@@ -170,6 +225,12 @@ async def fetch(
         sql, args = _EVIDENCE_SQL, (sym, venue or "futures", rows, skip)
     elif series == "tape":
         sql, args = _TAPE_SQL, (sym, venue or "futures", rows, skip)
+    elif series == "capture_segments":
+        sql, args = _CAPTURE_SEGMENTS_SQL, (sym, venue or "futures", rows, skip)
+    elif series == "capture_frames":
+        sql, args = _CAPTURE_FRAMES_SQL, (sym, venue or "futures", rows, skip)
+    elif series == "capture_transitions":
+        sql, args = _CAPTURE_TRANSITIONS_SQL, (sym, venue or "futures", rows, skip)
     else:
         raise ValueError(f"unknown series {series!r}")
 
@@ -215,6 +276,12 @@ async def count(
         sql, args = _EVIDENCE_COUNT_SQL, (sym, venue or "futures")
     elif series == "tape":
         sql, args = _TAPE_COUNT_SQL, (sym, venue or "futures")
+    elif series == "capture_segments":
+        sql, args = _CAPTURE_SEGMENTS_COUNT_SQL, (sym, venue or "futures")
+    elif series == "capture_frames":
+        sql, args = _CAPTURE_FRAMES_COUNT_SQL, (sym, venue or "futures")
+    elif series == "capture_transitions":
+        sql, args = _CAPTURE_TRANSITIONS_COUNT_SQL, (sym, venue or "futures")
     else:
         raise ValueError(f"unknown series {series!r}")
 

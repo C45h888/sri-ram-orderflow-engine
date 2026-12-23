@@ -24,6 +24,45 @@ def _transition(state, previous, stamp):
     return f"{stamp}-0", {"payload": _status(state, stamp, from_state=previous, to_state=state)}
 
 
+def _clean_evidence():
+    return {
+        "db_now_ms": NOW,
+        "segments": [{
+            "symbol": SCOPE.symbol, "venue": SCOPE.venue, "segment_id": "seg-1",
+            "writer_session_id": "session-1", "segment_seq": 1,
+            "open_reason": "bootstrap", "close_reason": None, "state": "open",
+            "opened_observer_ms": START - 1_000, "opened_at_ms": START - 1_000,
+            "closed_observer_ms": None, "closed_at_ms": None,
+            "start_update_id": 100, "start_exchange_ts_ms": START - 100,
+            "start_received_ts_ms": START - 90,
+            "last_raw_seq": 5, "last_quote_seq": 2,
+            "committed_update_id": 210, "committed_exchange_ts_ms": NOW,
+            "committed_received_ts_ms": NOW, "committed_observer_ms": NOW,
+            "committed_at_ms": NOW, "config": {"policy_version": "capture-continuity-v1"},
+        }],
+        "transitions": [{
+            "transition_seq": 1, "segment_id": "seg-1", "writer_session_id": "session-1",
+            "observer_at_ms": START - 1_000, "recorded_at_ms": START - 1_000,
+            "from_state": None, "to_state": "running", "error_code": None,
+        }],
+        "transitions_capped": False,
+        "segment_quote": {
+            "stats": {"count": 2, "min_seq": 1, "max_seq": 2,
+                      "bad_window_quality": 0, "order_break": 0},
+            "predecessor": {"quote_seq": 1, "frame_seq": 1, "update_id": 105,
+                            "exchange_ts_ms": START - 50, "received_ts_ms": START - 40,
+                            "source_quality": "exact_feed"},
+        },
+        "segment_frames": {
+            "count": 5, "min_seq": 1, "max_seq": 5, "seq_break": 0,
+            "book_chain_break": 0, "pu_mismatch": 0, "bridge_boundary_bad": 0,
+            "spot_missed": 0, "invalid_range": 0, "advanced_after_mismatch": 0,
+            "max_receive_lag_ms": 10, "min_receive_lag_ms": 0,
+        },
+        "link": {"missing_quote": 0, "orphan_quote": 0},
+    }
+
+
 class CoverageTests(unittest.TestCase):
     def test_capture_alias_and_rest_override_are_independent(self):
         with patch.dict("os.environ", {"MICROSTRUCTURE_VENUE": "usdm", "MICROSTRUCTURE_SYMBOL": "ETHUSDT",
@@ -74,14 +113,37 @@ class CoverageTests(unittest.TestCase):
         ], start_ms=START, read_at_ms=NOW)
         durable = {"oldest_exchange_ms": START - 100, "newest_exchange_ms": NOW - 100,
                    "window_sample": {"findings": []}}
+        evidence = _clean_evidence()
         with patch.object(cli, "_capture_sample", AsyncMock(return_value=redis)), \
-                patch.object(cli, "_durable_sample", AsyncMock(return_value=durable)):
+                patch.object(cli, "_durable_sample", AsyncMock(return_value=durable)), \
+                patch.object(cli, "_continuity_evidence", AsyncMock(return_value=evidence)):
+            result = asyncio.run(cli.inspect_coverage(SCOPE, 30, read_at_ms=NOW))
+        self.assertEqual(result["status"], "proven")
+        self.assertTrue(result["live_eligible"])
+        self.assertEqual(result["proven_continuous_from_ms"], START)
+        self.assertEqual(result["proven_through_ms"], NOW)
+        self.assertEqual(result["eligible_closed_windows"], 180)
+        self.assertEqual(result["eligible_closed_buckets"]["10"], 180)
+        self.assertEqual(result["eligible_closed_buckets"]["15"], 119)
+        self.assertEqual(result["eligible_closed_buckets"]["30"], 59)
+
+    def test_missing_or_legacy_proof_stays_unknown(self):
+        redis = cli._summarize_capture(SCOPE, _status("running", NOW - 1), [], start_ms=START,
+                                       read_at_ms=NOW)
+        durable = {"oldest_exchange_ms": START - 100, "newest_exchange_ms": NOW - 100,
+                   "window_sample": {"findings": []}}
+        with patch.object(cli, "_capture_sample", AsyncMock(return_value=redis)), \
+                patch.object(cli, "_durable_sample", AsyncMock(return_value=durable)), \
+                patch.object(cli, "_continuity_evidence", AsyncMock(return_value={
+                    "db_now_ms": NOW, "segments": [], "transitions": [],
+                    "transitions_capped": False,
+                })):
             result = asyncio.run(cli.inspect_coverage(SCOPE, 30, read_at_ms=NOW))
         self.assertEqual(result["status"], "unknown")
-        self.assertEqual(result["findings"], ["no_verifiable_continuity_evidence"])
         self.assertFalse(result["live_eligible"])
         self.assertIsNone(result["proven_continuous_from_ms"])
         self.assertIsNone(result["eligible_closed_windows"])
+        self.assertIn("capture_segment_missing", result["findings"])
 
     def test_source_failure_does_not_use_writer_or_report_success(self):
         with patch.dict("os.environ", {"REDIS_URL": "redis://wrong", "DATABASE_URL": "postgresql://wrong"},
@@ -95,6 +157,22 @@ class CoverageTests(unittest.TestCase):
         redis.assert_not_called()
         connect.assert_not_awaited()
 
+    def test_gap_or_recovery_boundary_degrades_proof(self):
+        redis = cli._summarize_capture(SCOPE, _status("running", NOW - 1), [], start_ms=START,
+                                       read_at_ms=NOW)
+        durable = {"oldest_exchange_ms": START - 100, "newest_exchange_ms": NOW - 100,
+                   "window_sample": {"findings": []}}
+        evidence = _clean_evidence()
+        evidence["segments"][0]["open_reason"] = "reconnect"
+        evidence["segments"][0]["start_exchange_ts_ms"] = START + 1
+        with patch.object(cli, "_capture_sample", AsyncMock(return_value=redis)), \
+                patch.object(cli, "_durable_sample", AsyncMock(return_value=durable)), \
+                patch.object(cli, "_continuity_evidence", AsyncMock(return_value=evidence)):
+            result = asyncio.run(cli.inspect_coverage(SCOPE, 30, read_at_ms=NOW))
+        self.assertEqual(result["status"], "unknown")
+        self.assertFalse(result["live_eligible"])
+        self.assertIn("window_starts_before_segment", result["findings"])
+
     def test_off_capture_scope_refuses_before_store_reads(self):
         with patch.dict("os.environ", {"OPERATOR_CAPTURE_SYMBOL": "ETHUSDT", "OPERATOR_CAPTURE_VENUE": "spot"},
                         clear=True), patch.object(cli, "inspect_coverage", AsyncMock()) as inspect, \
@@ -102,6 +180,14 @@ class CoverageTests(unittest.TestCase):
             self.assertEqual(cli.main(["--symbol", "SOLUSDT", "--venue", "spot"]), 2)
         self.assertEqual(json.loads(out.getvalue())["reason"], "scope_not_captured")
         inspect.assert_not_awaited()
+
+    def test_proven_returns_zero_and_unknown_returns_two(self):
+        for status, expected in (("proven", 0), ("unknown", 2), ("degraded", 2)):
+            with self.subTest(status=status), \
+                    patch.object(cli, "inspect_coverage", AsyncMock(return_value={
+                        "status": status, "live_eligible": status == "proven",
+                    })), redirect_stdout(io.StringIO()):
+                self.assertEqual(cli.main(["--lookback-minutes", "30"]), expected)
 
     def test_explicit_empty_scope_is_not_defaulted(self):
         with patch.dict("os.environ", {}, clear=True), patch.object(cli, "inspect_coverage", AsyncMock()) as inspect, \

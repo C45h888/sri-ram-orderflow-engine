@@ -122,14 +122,22 @@ the Docker qualification in the runtime map, including seeded ledger queries,
 fixture determinism, cap cases, performance and full regressions. The running
 calculation image, live gate, HTTP and Hermes registration remain unchanged.
 
-**2C · Continuity gate (implemented, live admission closed).** The
+**2C · Continuity gate (durable ledger, proof, and Hermes context implemented;
+live route closed).** The
 [read-only operator report and ingest follow-up](HERMES_MIGRATION_STAGE2.md#2c--continuity-decision)
 separate observed retention from verified quality. The [capture transition ledger](../market_service/microstructure/capture.py#L513-L555)
 is bounded and its append is best-effort. A latest `running` status or
 gap-free durable timestamps do not prove a historical interval was exact.
 If the predecessor or continuity cannot be established, keep that coverage
 unknown. The tracked ingest follow-up owns verifiable continuity and retention.
-Don't gate offline development on this, but gate *live support* on it. A `4h`
+The source now adds transactional capture segments/frames/quote provenance
+and watermarks, durable quality transitions, a versioned proof verifier,
+bounded read-only probe series (`capture_segments`, `capture_frames`,
+`capture_transitions`) and the corresponding Hermes runtime/doctrine
+context so the model can read and qualify Postgres continuity data without
+store credentials. Don't gate offline development on this, but gate *live
+support* on it: measure the pilot pair, retention/skew budgets and disposable
+fail/recover rehearsal before enabling Stage 3 live calculations. A `4h`
 midpoint call needing four disjoint completed paths requires at least 16 hours
 of eligible past tape plus boundary coverage; the legacy six-hour replay cap
 cannot support that call.

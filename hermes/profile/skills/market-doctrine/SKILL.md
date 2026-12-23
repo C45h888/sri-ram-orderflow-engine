@@ -82,6 +82,67 @@ the runtime map and namespace list. Read both, then follow this.
       governance, telemetry, agent memory, poller control, heartbeats,
       `raw.dedupe`.
 
+### Durable Postgres capture continuity data
+
+The capture-continuity series are durable evidence about the WebSocket
+best-quote tape. Read them through `market_read` like any other durable series
+(`mode="view"` for bounded rows, `mode="manifest"` and `path="rows[i]..."` to
+drill, `offset`/`count` to page newest-first). There is no direct SQL or store
+credential.
+
+- `capture_segments` — one row per capture epoch: `segment_id`,
+  `writer_session_id`, `segment_seq`, `open_reason`, `close_reason`, `state`,
+  boundary clocks, `start_update_id`, committed watermark
+  (`last_raw_seq`, `last_quote_seq`, `committed_update_id`,
+  `committed_exchange_ts_ms`, `committed_received_ts_ms`,
+  `committed_observer_ms`, `committed_at_ms`) and `config` (including
+  `policy_version`). An `open` segment is the only active epoch. Any
+  `bootstrap`, `restart`, `gap`, `reconnect`, `persistence_recovery` or
+  `unconfirmed_persistence` boundary means a window crossing it is not
+  continuous. Use the committed watermark, never the highest Redis stream id
+  or a row count, as the durable coverage end.
+- `capture_transitions` — durable quality/liveness transitions
+  (`transition_seq`, `from_state`, `to_state`, observer/recorded clocks,
+  `segment_id`, sanitized `error_code`). A transition to any state other than
+  `running` inside the active segment/window, a transition-chain gap, or a
+  segment/state mismatch is degradation, not exactness.
+- `capture_frames` — raw frame chain metadata: `frame_seq`, Binance
+  `first_update_id`/`final_update_id`/`previous_update_id`, book update-id
+  before/after, exchange/received/observer clocks, `produced_quote_seq` and
+  `payload_digest`. On futures, advancing frames link through
+  `previous_update_id == prior final_update_id`; a missing frame sequence or
+  broken link means raw persistence loss. Do not browse frames wholesale when
+  a segment watermark answers the question; use bounded views when a specific
+  chain link is in dispute.
+- `tape` — durable best-quote events, now carrying `segment_id`, `frame_seq`,
+  `quote_seq` and `source_quality` when written by the Stage 2C capture.
+  Rows with NULL segment provenance are legacy/unproven. Best-quote events
+  legitimately skip Binance update IDs when the best bid/ask did not change;
+  never test quote continuity by consecutive update IDs. Use the quote
+  sequence, frame->quote link, `source_quality == "exact_feed"` and the
+  segment watermark instead.
+
+How to interpret and report:
+
+- Claim exact continuous coverage only when one uninterrupted open segment
+  covers the requested window plus an exact predecessor at or before its
+  start, frame/quote sequence and links are contiguous, no non-running
+  transition or boundary falls inside the window, and clock/skew and
+  retention bounds pass. Quote the `segment_id`, watermark fields and
+  policy version you relied on.
+- Redis `micro.status` / `micro.status.events` and `micro.events`/`micro.raw`
+  tails are bounded live projections for liveness/context, not continuity
+  proof. A bounded stream cap, trimmed Redis tail, or missing Redis row is not
+  evidence of a gap in the durable tape; equally, a gap-free Redis tail is not
+  proof of exact history.
+- If the needed segment, predecessor, frame/quote link, transition or
+  watermark is missing, or a boundary/clock/retention violation is present,
+  report `unknown` or `degraded` with the exact missing/degraded fields and
+  what would be needed. Never infer exactness from absence of rows, never
+  turn a null into zero coverage, and never present continuity as market
+  direction, probability or a trade instruction. Put material limitations in
+  the mandatory DATA NOTES block.
+
 ### Derived calculations (`compute`, when offered)
 
 Use published values directly when available. For an unpublished calculation

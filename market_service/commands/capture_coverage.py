@@ -12,7 +12,11 @@ from typing import Any
 import asyncpg
 
 from market_service.microstructure.target_replay import MAX_EVENT_GAP_MS
+from market_service.microstructure.continuity import (
+    CONTINUITY_POLICY_VERSION, DEFAULT_POLICY, verify_continuity,
+)
 from market_service.runtime.capture_scope import capture_scope, configured_capture_scope
+from market_service.runtime.postgres_store import PostgresRuntimeStore
 from market_service.runtime.redis_store import RedisRuntimeStore
 from market_service.runtime.scope import Scope
 
@@ -223,18 +227,38 @@ async def _durable_sample(scope: Scope, start_ms: int, read_at_ms: int) -> dict[
             await conn.close(timeout=READ_TIMEOUT_S)
 
 
-async def inspect_coverage(scope: Scope, lookback_minutes: int, *, read_at_ms: int) -> dict[str, Any]:
+async def _continuity_evidence(scope: Scope, start_ms: int, end_ms: int) -> dict[str, Any]:
+    url = (os.getenv("READER_DATABASE_URL") or "").strip()
+    if not url:
+        raise ValueError("missing_reader_url")
+    store = PostgresRuntimeStore(url)
+    try:
+        async with asyncio.timeout(READ_TIMEOUT_S):
+            return await store.read_capture_continuity_evidence(
+                scope, start_ms=start_ms, end_ms=end_ms,
+                transition_limit=DEFAULT_POLICY.max_transition_history,
+            )
+    finally:
+        await store.close()
+
+
+async def inspect_coverage(
+    scope: Scope, lookback_minutes: int, *, read_at_ms: int, interval_seconds: int = 10,
+) -> dict[str, Any]:
     if not 1 <= lookback_minutes <= MAX_LOOKBACK_MINUTES or read_at_ms <= lookback_minutes * 60_000:
         raise ValueError("invalid coverage window")
+    if interval_seconds not in (10, 15, 30):
+        raise ValueError("interval_seconds must be 10, 15 or 30")
     start = read_at_ms - lookback_minutes * 60_000
-    redis, postgres = await asyncio.gather(
+    redis, postgres, continuity = await asyncio.gather(
         _capture_sample(scope, start, read_at_ms), _durable_sample(scope, start, read_at_ms),
+        _continuity_evidence(scope, start, read_at_ms),
         return_exceptions=True,
     )
-    findings = ["no_verifiable_continuity_evidence"]
+    findings: list[str] = []
     sources = {}
     error = False
-    for name, result in (("redis", redis), ("postgres", postgres)):
+    for name, result in (("redis", redis), ("postgres", postgres), ("continuity", continuity)):
         if isinstance(result, asyncio.CancelledError):
             raise result
         if isinstance(result, Exception):
@@ -258,18 +282,55 @@ async def inspect_coverage(scope: Scope, lookback_minutes: int, *, read_at_ms: i
             postgres["latest_observation_age_ms"] = read_at_ms - newest
             if read_at_ms - newest >= MAX_EVENT_GAP_MS:
                 findings.append("durable_observation_tail_before_window_end")
+    if isinstance(continuity, dict):
+        proof = verify_continuity(
+            scope=scope, start_ms=start, end_ms=read_at_ms, read_at_ms=read_at_ms,
+            interval_ms=interval_seconds * 1_000, evidence=continuity,
+        )
+    else:
+        proof = {
+            "policy_version": CONTINUITY_POLICY_VERSION, "status": "unknown",
+            "live_eligible": False, "proven_continuous_from_ms": None,
+            "proven_through_ms": None, "segment_id": None, "segment_seq": None,
+            "watermark": None, "retention_floor_ms": None,
+            "retention_required_ms": DEFAULT_POLICY.retention_ms,
+            "eligible_closed_windows": None,
+            "eligible_closed_buckets": {"10": None, "15": None, "30": None},
+            "findings": ["continuity_source_unavailable"],
+        }
+    findings.extend(proof["findings"])
+    status = "error" if error else proof["status"]
     return {
-        "schema_version": 1, "policy": "operator-continuity-v1", "scope": scope.to_state(),
+        "schema_version": 2, "policy": CONTINUITY_POLICY_VERSION,
+        "policy_version": CONTINUITY_POLICY_VERSION,
+        "policy_bounds": {
+            "max_clock_skew_ms": DEFAULT_POLICY.max_clock_skew_ms,
+            "max_observed_latency_ms": DEFAULT_POLICY.max_observed_latency_ms,
+            "max_commit_lag_ms": DEFAULT_POLICY.max_commit_lag_ms,
+            "retention_ms": DEFAULT_POLICY.retention_ms,
+        },
+        "scope": scope.to_state(),
         "window": {"start_ms": start, "end_ms": read_at_ms, "lookback_minutes": lookback_minutes},
-        "status": "error" if error else "unknown",
-        "live_eligible": False, "proven_continuous_from_ms": None, "eligible_closed_windows": None,
-        "findings": findings, "sources": sources,
+        "interval_seconds": interval_seconds,
+        "status": status,
+        "live_eligible": bool(proof["live_eligible"] and status == "proven"),
+        "proven_continuous_from_ms": proof["proven_continuous_from_ms"],
+        "proven_through_ms": proof["proven_through_ms"],
+        "segment_id": proof["segment_id"],
+        "segment_seq": proof["segment_seq"],
+        "watermark": proof["watermark"],
+        "retention_floor_ms": proof["retention_floor_ms"],
+        "eligible_closed_windows": proof["eligible_closed_windows"],
+        "eligible_closed_buckets": proof["eligible_closed_buckets"],
+        "findings": sorted(set(findings)),
+        "sources": sources,
     }
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--lookback-minutes", type=int, default=30, metavar="1..1440")
+    parser.add_argument("--interval-seconds", type=int, default=10, choices=(10, 15, 30))
     parser.add_argument("--symbol", help="expected configured WebSocket symbol")
     parser.add_argument("--venue", help="expected configured WebSocket venue")
     args = parser.parse_args(argv)
@@ -285,12 +346,14 @@ def main(argv: list[str] | None = None) -> int:
                               "live_eligible": False}))
             return 2
         result = asyncio.run(inspect_coverage(scope, args.lookback_minutes,
-                                             read_at_ms=time.time_ns() // 1_000_000))
+                                             read_at_ms=time.time_ns() // 1_000_000,
+                                             interval_seconds=args.interval_seconds))
     except ValueError as exc:
         parser.error(str(exc))
     print(json.dumps(result, sort_keys=True))
-    # No successful admission exists until ingest can attest continuous tape.
-    return 1 if result["status"] == "error" else 2
+    if result["status"] == "error":
+        return 1
+    return 0 if result["status"] == "proven" else 2
 
 
 if __name__ == "__main__":

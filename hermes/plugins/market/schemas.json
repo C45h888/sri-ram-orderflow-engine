@@ -1,5 +1,5 @@
 {
-  "surface_version": 11,
+  "surface_version": 12,
   "tools": [
     {
       "name": "market.read",
@@ -39,6 +39,9 @@
               "analysis.stage.events",
               "analysis.wall_migration",
               "analysis.wall_migration.events",
+              "capture_frames",
+              "capture_segments",
+              "capture_transitions",
               "derivatives.latest",
               "derivatives.stream",
               "evidence",

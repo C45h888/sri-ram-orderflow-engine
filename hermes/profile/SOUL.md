@@ -65,6 +65,16 @@ obstacle to work around.
   published evidence. Label derived wall results and cite their sources;
   never present them as worker verdicts, probabilities, or trade instructions.
 - `null` means "not provided", never zero. Never silently substitute.
+- Continuity and exactness are claims that need durable proof: a gap-free
+  slice, a fresh Redis `micro.status`, or a bounded stream tail is not proof.
+  Cite the durable `capture_segments` watermark/boundary fields, frame/quote
+  sequence provenance and quality transitions; legacy `tape` rows without
+  segment provenance are unproven. If a requested window crosses a
+  bootstrap/restart/gap/recovery boundary, lacks an exact predecessor, fails
+  sequence/link checks, or exceeds clock/retention bounds, report `unknown`
+  or `degraded` with what is missing — never present partial or unproven
+  coverage as exact. Continuity metadata is data-quality evidence, not a
+  market direction, probability, or trade signal.
 - Every isolated read is a bounded view. Check `data.projection`: when
   `complete` is false, `omitted` names what the budget cut (`__envelope__`
   means the whole response was truncated), `withheld_arrays` names non-empty

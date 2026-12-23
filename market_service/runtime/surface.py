@@ -35,7 +35,7 @@ from typing import Any
 
 from market_service.runtime.redis_store import NAMESPACES, Namespace
 
-SURFACE_VERSION = 11
+SURFACE_VERSION = 12
 
 #: Not market data — the operational/foreign planes. Everything else in
 #: ``NAMESPACES`` is readable.
@@ -71,7 +71,26 @@ READABLE_POSTGRES: tuple[tuple[str, str, str], ...] = (
     (
         "tape", "microstructure_event_tape",
         "Durable raw microstructure event tape. Unnormalised, and the ground "
-        "truth behind the microstructure projections.",
+        "truth behind the microstructure projections. New rows may carry "
+        "segment_id/frame_seq/quote_seq/source_quality provenance; legacy "
+        "NULL-provenance rows are unproven and never exact continuity evidence.",
+    ),
+    (
+        "capture_segments", "microstructure_capture_segment",
+        "Durable capture segments/epochs and their committed coverage "
+        "watermark: open/close reasons, boundary clocks, raw/quote sequence "
+        "watermarks and policy config.",
+    ),
+    (
+        "capture_frames", "microstructure_capture_frame",
+        "Durable raw depth-frame chain metadata: frame sequence, Binance "
+        "update-id ranges and futures pu linkage, timestamps, payload digest "
+        "and produced quote-sequence link.",
+    ),
+    (
+        "capture_transitions", "microstructure_capture_transition",
+        "Durable capture quality/liveness state transitions with observer and "
+        "commit clocks, segment link and sanitized error code.",
     ),
 )
 
@@ -454,6 +473,12 @@ def prompt_section(max_chars: int = 4000) -> str:
     lines.append("")
     lines.append("Postgres durable series (newest first, bounded):")
     lines.extend(f"  {series}" for series, _, _ in READABLE_POSTGRES)
+    lines.append(
+        "  Continuity meaning: capture_segments are epochs/watermarks, "
+        "capture_transitions are quality states, capture_frames are the raw "
+        "sequence/update-id chain; tape rows without segment provenance are "
+        "unproven. See market-doctrine before claiming continuity."
+    )
     lines.append("")
     lines.append(
         "DEEP READS: mode=\"manifest\" lists paths; path=\"...\" reads one "
