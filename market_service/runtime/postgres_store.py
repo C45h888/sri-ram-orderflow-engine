@@ -759,7 +759,17 @@ class PostgresRuntimeStore:
         self, scope: Scope, *, start_ms: int, end_ms: int,
         transition_limit: int = 512, segment_limit: int = 32,
     ) -> dict[str, Any]:
-        """Read one bounded evidence bundle for the pure continuity verifier."""
+        """Read one bounded, window-scoped evidence bundle for the verifier.
+
+        v2 contract (``capture-continuity-evidence-v2``): quote/frame/link
+        aggregates cover only the requested window, seeded by the predecessor
+        quote (and its frame) at the window boundary and capped by the
+        committed watermark. Proof cost grows with the window, not the
+        segment age, and history older than the retention floor fails closed
+        as a missing predecessor instead of being rescanned. Transitions are
+        the current segment's own rows, so pair-wide history from older
+        segments cannot exhaust the limit.
+        """
         if self.pool is None:
             await self.connect()
         assert self.pool is not None
@@ -786,134 +796,162 @@ class PostgresRuntimeStore:
                        ORDER BY segment_seq DESC LIMIT $3""",
                     scope.symbol, scope.venue, segment_limit,
                 )
+                segment_rows = [dict(row) for row in segments]
+                evidence: dict[str, Any] = {
+                    "evidence_version": "capture-continuity-evidence-v2",
+                    "db_now_ms": int(db_now_ms),
+                    "segments": segment_rows,
+                    "transitions": [],
+                    "transitions_capped": False,
+                }
+                if not segment_rows:
+                    return evidence
+                latest = segment_rows[0]
+                segment_id = latest["segment_id"]
+                last_raw = int(latest["last_raw_seq"] or 0)
+                last_quote = int(latest["last_quote_seq"] or 0)
+                committed_exchange = latest["committed_exchange_ts_ms"]
+                proof_end = (
+                    min(end_ms, int(committed_exchange))
+                    if isinstance(committed_exchange, int) else end_ms
+                )
+                evidence["window"] = {
+                    "start_ms": start_ms, "end_ms": end_ms, "proof_end_ms": proof_end,
+                }
                 transition_rows = await conn.fetch(
                     """SELECT transition_seq, segment_id, writer_session_id,
                               observer_at_ms,
                               CEIL(EXTRACT(EPOCH FROM recorded_at)*1000)::bigint AS recorded_at_ms,
                               from_state, to_state, error_code
                        FROM microstructure_capture_transition
-                       WHERE symbol=$1 AND venue=$2
-                       ORDER BY transition_seq DESC LIMIT $3""",
-                    scope.symbol, scope.venue, transition_limit + 1,
+                       WHERE symbol=$1 AND venue=$2 AND segment_id=$3
+                       ORDER BY transition_seq DESC LIMIT $4""",
+                    scope.symbol, scope.venue, segment_id, transition_limit + 1,
                 )
-                transitions_capped = len(transition_rows) > transition_limit
-                transitions = [
+                evidence["transitions_capped"] = len(transition_rows) > transition_limit
+                evidence["transitions"] = [
                     dict(row) for row in transition_rows[:transition_limit]
                 ]
-                segment_rows = [dict(row) for row in segments]
-                evidence: dict[str, Any] = {
-                    "db_now_ms": int(db_now_ms),
-                    "segments": segment_rows,
-                    "transitions": transitions,
-                    "transitions_capped": transitions_capped,
-                }
-                if not segment_rows:
-                    return evidence
-                latest = segment_rows[0]
-                segment_id = latest["segment_id"]
-                quote_stats = await conn.fetchrow(
-                    """SELECT COUNT(*)::bigint AS count,
-                              COALESCE(MIN(quote_seq), 0)::bigint AS min_seq,
-                              COALESCE(MAX(quote_seq), 0)::bigint AS max_seq,
-                              COUNT(*) FILTER (
-                                  WHERE exchange_ts_ms > $4 AND exchange_ts_ms <= $5
-                                    AND source_quality IS DISTINCT FROM 'exact_feed'
-                              )::bigint AS bad_window_quality
-                       FROM microstructure_event_tape
-                       WHERE symbol=$1 AND venue=$2 AND segment_id=$3""",
-                    scope.symbol, scope.venue, segment_id, start_ms, end_ms,
-                )
-                quote_order = await conn.fetchval(
-                    """WITH q AS (
-                           SELECT quote_seq, update_id, exchange_ts_ms, received_ts_ms,
-                                  LAG(update_id) OVER (ORDER BY quote_seq) AS prev_uid,
-                                  LAG(exchange_ts_ms) OVER (ORDER BY quote_seq) AS prev_ex,
-                                  LAG(received_ts_ms) OVER (ORDER BY quote_seq) AS prev_rcv
-                           FROM microstructure_event_tape
-                           WHERE symbol=$1 AND venue=$2 AND segment_id=$3
-                       )
-                       SELECT COALESCE(COUNT(*) FILTER (
-                           WHERE prev_uid IS NOT NULL AND (
-                               update_id <= prev_uid OR exchange_ts_ms < prev_ex
-                               OR received_ts_ms < prev_rcv)), 0)::bigint
-                       FROM q""",
-                    scope.symbol, scope.venue, segment_id,
-                )
-                stats = dict(quote_stats)
-                stats["order_break"] = int(quote_order or 0)
                 predecessor = await conn.fetchrow(
                     """SELECT quote_seq, frame_seq, update_id, exchange_ts_ms,
                               received_ts_ms, source_quality
                        FROM microstructure_event_tape
                        WHERE symbol=$1 AND venue=$2 AND segment_id=$3
-                         AND exchange_ts_ms <= $4
+                         AND quote_seq <= $4 AND exchange_ts_ms <= $5
                        ORDER BY exchange_ts_ms DESC, update_id DESC, quote_seq DESC
                        LIMIT 1""",
-                    scope.symbol, scope.venue, segment_id, start_ms,
+                    scope.symbol, scope.venue, segment_id, last_quote, start_ms,
                 )
+                pred_seq = int(predecessor["quote_seq"]) if (
+                    predecessor is not None and isinstance(predecessor["quote_seq"], int)
+                    and predecessor["quote_seq"] >= 1
+                ) else 0
+                pred_frame = int(predecessor["frame_seq"]) if (
+                    predecessor is not None and isinstance(predecessor["frame_seq"], int)
+                    and predecessor["frame_seq"] >= 1
+                ) else 0
+                # Window-scoped quote aggregates: the predecessor row seeds
+                # the LAG chain across the window boundary; in_window rows
+                # carry the counts the verifier checks.
+                quote_stats = await conn.fetchrow(
+                    """WITH q AS (
+                           SELECT quote_seq, update_id, exchange_ts_ms, received_ts_ms,
+                                  source_quality, quote_seq > $4 AS in_window,
+                                  LAG(update_id) OVER (ORDER BY quote_seq) AS prev_uid,
+                                  LAG(exchange_ts_ms) OVER (ORDER BY quote_seq) AS prev_ex,
+                                  LAG(received_ts_ms) OVER (ORDER BY quote_seq) AS prev_rcv
+                           FROM microstructure_event_tape
+                           WHERE symbol=$1 AND venue=$2 AND segment_id=$3
+                             AND quote_seq >= $4 AND quote_seq <= $5
+                             AND exchange_ts_ms <= $6
+                       )
+                       SELECT COALESCE(COUNT(*) FILTER (WHERE in_window), 0)::bigint AS count,
+                              COALESCE(MIN(quote_seq) FILTER (WHERE in_window), 0)::bigint AS min_seq,
+                              COALESCE(MAX(quote_seq) FILTER (WHERE in_window), 0)::bigint AS max_seq,
+                              COALESCE(COUNT(*) FILTER (
+                                  WHERE in_window
+                                    AND source_quality IS DISTINCT FROM 'exact_feed'
+                              ), 0)::bigint AS bad_window_quality,
+                              COALESCE(COUNT(*) FILTER (
+                                  WHERE prev_uid IS NOT NULL AND (
+                                      update_id <= prev_uid OR exchange_ts_ms < prev_ex
+                                      OR received_ts_ms < prev_rcv)), 0)::bigint AS order_break
+                       FROM q""",
+                    scope.symbol, scope.venue, segment_id, pred_seq, last_quote, end_ms,
+                )
+                stats = dict(quote_stats)
                 frames = await conn.fetchrow(
                     """WITH ordered AS (
                            SELECT frame_seq, first_update_id, final_update_id,
                                   previous_update_id, book_update_id_before,
                                   book_update_id_after, exchange_ts_ms, received_ts_ms,
+                                  frame_seq > $4 AS in_window,
                                   LAG(frame_seq) OVER (ORDER BY frame_seq) AS prev_seq,
                                   LAG(book_update_id_after) OVER (ORDER BY frame_seq) AS prev_after
                            FROM microstructure_capture_frame
                            WHERE symbol=$1 AND venue=$2 AND segment_id=$3
+                             AND frame_seq >= $4 AND frame_seq <= $5
+                             AND exchange_ts_ms <= $6
                        )
-                       SELECT COUNT(*)::bigint AS count,
-                              COALESCE(MIN(frame_seq), 0)::bigint AS min_seq,
-                              COALESCE(MAX(frame_seq), 0)::bigint AS max_seq,
-                              COUNT(*) FILTER (
-                                  WHERE prev_seq IS NOT NULL AND frame_seq <> prev_seq + 1
-                              )::bigint AS seq_break,
-                              COUNT(*) FILTER (
-                                  WHERE prev_after IS NOT NULL
+                       SELECT COALESCE(COUNT(*) FILTER (WHERE in_window), 0)::bigint AS count,
+                              COALESCE(MIN(frame_seq) FILTER (WHERE in_window), 0)::bigint AS min_seq,
+                              COALESCE(MAX(frame_seq) FILTER (WHERE in_window), 0)::bigint AS max_seq,
+                              COALESCE(COUNT(*) FILTER (
+                                  WHERE in_window AND prev_seq IS NOT NULL
+                                    AND frame_seq <> prev_seq + 1
+                              ), 0)::bigint AS seq_break,
+                              COALESCE(COUNT(*) FILTER (
+                                  WHERE in_window AND prev_after IS NOT NULL
                                     AND book_update_id_before <> prev_after
-                              )::bigint AS book_chain_break,
-                              COUNT(*) FILTER (
-                                  WHERE frame_seq > 1 AND $4 = 'futures'
+                              ), 0)::bigint AS book_chain_break,
+                              COALESCE(COUNT(*) FILTER (
+                                  WHERE in_window AND frame_seq > 1 AND $7 = 'futures'
                                     AND book_update_id_after > book_update_id_before
                                     AND previous_update_id IS DISTINCT FROM book_update_id_before
-                              )::bigint AS pu_mismatch,
-                              COUNT(*) FILTER (
-                                  WHERE (frame_seq = 1 AND book_update_id_before <> $5)
-                                     OR (frame_seq = 1 AND $4 = 'futures'
+                              ), 0)::bigint AS pu_mismatch,
+                              COALESCE(COUNT(*) FILTER (
+                                  WHERE (in_window AND frame_seq = 1
+                                         AND book_update_id_before <> $8)
+                                     OR (in_window AND frame_seq = 1 AND $7 = 'futures'
                                          AND (previous_update_id IS NULL
-                                              OR previous_update_id > $5
-                                              OR final_update_id <= $5))
-                                     OR (frame_seq = 1 AND $4 = 'spot'
-                                         AND (first_update_id > $5 + 1
-                                              OR final_update_id <= $5))
-                              )::bigint AS bridge_boundary_bad,
-                              COUNT(*) FILTER (
-                                  WHERE frame_seq > 1 AND $4 = 'spot'
+                                              OR previous_update_id > $8
+                                              OR final_update_id <= $8))
+                                     OR (in_window AND frame_seq = 1 AND $7 = 'spot'
+                                         AND (first_update_id > $8 + 1
+                                              OR final_update_id <= $8))
+                              ), 0)::bigint AS bridge_boundary_bad,
+                              COALESCE(COUNT(*) FILTER (
+                                  WHERE in_window AND frame_seq > 1 AND $7 = 'spot'
                                     AND book_update_id_after > book_update_id_before
                                     AND (first_update_id > book_update_id_before + 1
                                          OR final_update_id <= book_update_id_before)
-                              )::bigint AS spot_missed,
-                              COUNT(*) FILTER (
-                                  WHERE final_update_id < first_update_id
-                                     OR book_update_id_after < book_update_id_before
-                                     OR (book_update_id_after = book_update_id_before
-                                         AND final_update_id > book_update_id_before)
-                              )::bigint AS invalid_range,
-                              COUNT(*) FILTER (
-                                  WHERE book_update_id_after > book_update_id_before
+                              ), 0)::bigint AS spot_missed,
+                              COALESCE(COUNT(*) FILTER (
+                                  WHERE in_window AND (
+                                      final_update_id < first_update_id
+                                      OR book_update_id_after < book_update_id_before
+                                      OR (book_update_id_after = book_update_id_before
+                                          AND final_update_id > book_update_id_before))
+                              ), 0)::bigint AS invalid_range,
+                              COALESCE(COUNT(*) FILTER (
+                                  WHERE in_window
+                                    AND book_update_id_after > book_update_id_before
                                     AND final_update_id <> book_update_id_after
-                              )::bigint AS advanced_after_mismatch,
-                              COALESCE(MAX(received_ts_ms - exchange_ts_ms), 0)::bigint
+                              ), 0)::bigint AS advanced_after_mismatch,
+                              COALESCE(MAX(received_ts_ms - exchange_ts_ms) FILTER (WHERE in_window), 0)::bigint
                                   AS max_receive_lag_ms,
-                              COALESCE(MIN(received_ts_ms - exchange_ts_ms), 0)::bigint
+                              COALESCE(MIN(received_ts_ms - exchange_ts_ms) FILTER (WHERE in_window), 0)::bigint
                                   AS min_receive_lag_ms
-                       FROM ordered""",
-                    scope.symbol, scope.venue, segment_id, scope.venue,
-                    latest["start_update_id"],
+                        FROM ordered""",
+                    scope.symbol, scope.venue, segment_id, pred_frame, last_raw,
+                    end_ms, scope.venue, latest["start_update_id"],
                 )
                 missing_quote = await conn.fetchval(
                     """SELECT COUNT(*)::bigint
                        FROM microstructure_capture_frame f
                        WHERE f.symbol=$1 AND f.venue=$2 AND f.segment_id=$3
+                         AND f.frame_seq > $4 AND f.frame_seq <= $5
+                         AND f.exchange_ts_ms <= $6
                          AND f.produced_quote_seq IS NOT NULL
                          AND NOT EXISTS (
                              SELECT 1 FROM microstructure_event_tape q
@@ -922,12 +960,14 @@ class PostgresRuntimeStore:
                                AND q.frame_seq=f.frame_seq
                                AND q.quote_seq=f.produced_quote_seq
                          )""",
-                    scope.symbol, scope.venue, segment_id,
+                    scope.symbol, scope.venue, segment_id, pred_frame, last_raw, end_ms,
                 )
                 orphan_quote = await conn.fetchval(
                     """SELECT COUNT(*)::bigint
                        FROM microstructure_event_tape q
                        WHERE q.symbol=$1 AND q.venue=$2 AND q.segment_id=$3
+                         AND q.quote_seq > $4 AND q.quote_seq <= $5
+                         AND q.exchange_ts_ms <= $6
                          AND NOT EXISTS (
                              SELECT 1 FROM microstructure_capture_frame f
                              WHERE f.symbol=q.symbol AND f.venue=q.venue
@@ -935,7 +975,7 @@ class PostgresRuntimeStore:
                                AND f.frame_seq=q.frame_seq
                                AND f.produced_quote_seq=q.quote_seq
                          )""",
-                    scope.symbol, scope.venue, segment_id,
+                    scope.symbol, scope.venue, segment_id, pred_seq, last_quote, end_ms,
                 )
                 evidence.update({
                     "segment_quote": {
@@ -949,6 +989,64 @@ class PostgresRuntimeStore:
                     },
                 })
                 return evidence
+
+    async def prune_capture_retention(
+        self, scope: Scope, *, retention_ms: int, now_ms: int | None = None,
+    ) -> dict[str, int]:
+        """Enforce the retention horizon for one captured pair (writer DSN).
+
+        Deletes durable rows older than the floor: pair tape rows and raw
+        frames by exchange time, transitions by record time, and closed
+        segment boundary rows. The open segment's prefix is pruned too —
+        window-scoped proof (v2) needs only the watermark, the predecessor
+        boundary and the sequences inside the requested window, so windows
+        that reach past the floor fail closed as missing predecessor
+        evidence instead of failing to rescan pruned history.
+        """
+        if retention_ms <= 0:
+            raise ValueError("retention_ms must be positive")
+        if self.pool is None:
+            await self.connect()
+        assert self.pool is not None
+        if now_ms is None:
+            now_ms = int(datetime.now(UTC).timestamp() * 1000)
+        floor_ms = int(now_ms) - int(retention_ms)
+        async with self.pool.acquire() as conn:
+            tape = await conn.execute(
+                "DELETE FROM microstructure_event_tape"
+                " WHERE symbol=$1 AND venue=$2 AND exchange_ts_ms < $3",
+                scope.symbol, scope.venue, floor_ms,
+            )
+            frames = await conn.execute(
+                "DELETE FROM microstructure_capture_frame"
+                " WHERE symbol=$1 AND venue=$2 AND exchange_ts_ms < $3",
+                scope.symbol, scope.venue, floor_ms,
+            )
+            transitions = await conn.execute(
+                "DELETE FROM microstructure_capture_transition"
+                " WHERE symbol=$1 AND venue=$2"
+                " AND recorded_at < to_timestamp($3 / 1000.0)",
+                scope.symbol, scope.venue, floor_ms,
+            )
+            segments = await conn.execute(
+                "DELETE FROM microstructure_capture_segment"
+                " WHERE symbol=$1 AND venue=$2 AND state = 'closed'"
+                " AND closed_at < to_timestamp($3 / 1000.0)",
+                scope.symbol, scope.venue, floor_ms,
+            )
+
+        def _count(status: Any) -> int:
+            try:
+                return int(str(status).rsplit(" ", 1)[-1])
+            except (ValueError, IndexError):
+                return 0
+
+        return {
+            "tape_rows": _count(tape),
+            "frame_rows": _count(frames),
+            "transition_rows": _count(transitions),
+            "segment_rows": _count(segments),
+        }
 
     # ------------------------------------------------------------------
     # Inference-engine artifact ledger (postgres-first durable layer).

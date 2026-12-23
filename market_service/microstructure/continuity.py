@@ -14,7 +14,8 @@ from typing import Any
 
 from market_service.runtime.horizons import LONG_HORIZONS_MS
 
-CONTINUITY_POLICY_VERSION = "capture-continuity-v1"
+CONTINUITY_POLICY_VERSION = "capture-continuity-v2"
+CONTINUITY_EVIDENCE_VERSION = "capture-continuity-evidence-v2"
 INTERVAL_SECONDS = (10, 15, 30)
 INTERVAL_MS = tuple(seconds * 1_000 for seconds in INTERVAL_SECONDS)
 
@@ -66,7 +67,16 @@ def verify_continuity(
     *, scope: Any, start_ms: int, end_ms: int, read_at_ms: int, interval_ms: int,
     evidence: dict[str, Any], policy: ContinuityPolicy = DEFAULT_POLICY,
 ) -> dict[str, Any]:
-    """Prove or degrade one requested window from durable evidence."""
+    """Prove or degrade one requested window from bounded durable evidence.
+
+    The evidence bundle is window-scoped (``capture-continuity-evidence-v2``):
+    frame/quote aggregates cover the requested window seeded by its
+    predecessor row, so proof cost is proportional to the window rather than
+    the segment age, and history older than the retention floor is simply
+    unprovable (fail closed) instead of unbounded to rescan. Transition
+    evidence is the current segment's own durable history; older segments
+    cannot exhaust it.
+    """
     if not 0 < start_ms < end_ms or not _is_int(read_at_ms) or read_at_ms < end_ms:
         raise ValueError("invalid continuity window")
     if interval_ms not in policy.intervals_ms:
@@ -80,6 +90,8 @@ def verify_continuity(
     def degrade(code: str) -> None:
         degraded.add(code)
 
+    if evidence.get("evidence_version") != CONTINUITY_EVIDENCE_VERSION:
+        miss("continuity_evidence_malformed")
     segments = evidence.get("segments")
     transitions = evidence.get("transitions")
     if not isinstance(segments, list) or not isinstance(transitions, list):
@@ -99,6 +111,8 @@ def verify_continuity(
         segment = candidates[0] if candidates else None
     if segment is None:
         miss("capture_segment_missing")
+
+    window = evidence.get("window")
 
     watermark: dict[str, Any] | None = None
     proven_through: int | None = None
@@ -166,11 +180,24 @@ def verify_continuity(
                 miss("tape_ends_before_window_start")
             elif end_ms - proven_through > policy.max_observed_latency_ms:
                 degrade("watermark_behind_window_end")
+
+            # The reader must have bounded its row reads at exactly the
+            # proof range derived here from the same snapshot; any
+            # disagreement means the bundle does not describe this proof.
+            if not isinstance(window, dict) or not all(
+                _is_int(window.get(key)) for key in ("start_ms", "end_ms", "proof_end_ms")
+            ):
+                miss("continuity_evidence_malformed")
+            elif (window["start_ms"] != start_ms or window["end_ms"] != end_ms
+                    or window["proof_end_ms"] != proven_through):
+                miss("continuity_evidence_malformed")
         else:
             miss("watermark_missing")
 
-        # Durable quality history: current segment must be running and all
-        # transitions from its opening onward must be running and ordered.
+        # Durable quality history: current segment must be running and its
+        # own transitions must be running and ordered. The read is scoped to
+        # this segment, so pair-wide history from older segments cannot
+        # exhaust the bound and degrade a clean segment.
         if evidence.get("transitions_capped"):
             degrade("transition_history_capped")
         clean_transitions = [row for row in transitions if isinstance(row, dict)]
@@ -220,26 +247,33 @@ def verify_continuity(
             for row in epoch:
                 if row.get("to_state") != "running":
                     degrade("non_running_transition_observed")
-            if not evidence.get("transitions_capped"):
-                first_seq = clean_transitions[0].get("transition_seq")
-                if _is_int(first_seq) and first_seq != 1:
-                    degrade("transition_sequence_gap")
 
         quote = _row(evidence, "segment_quote")
         stats = quote.get("stats") if isinstance(quote.get("stats"), dict) else {}
         counts = ("count", "min_seq", "max_seq", "bad_window_quality", "order_break")
+        predecessor = quote.get("predecessor")
         if any(not _is_int(stats.get(key)) for key in counts):
             miss("quote_evidence_missing")
         else:
-            last_quote = segment.get("last_quote_seq")
-            if (stats["min_seq"] != 1 or stats["count"] != last_quote
-                    or stats["max_seq"] != last_quote):
-                degrade("quote_sequence_gap")
-            if stats["bad_window_quality"]:
-                degrade("non_exact_quote_quality")
+            # Window-scoped quote sequence: the predecessor row at or before
+            # the window start seeds the read, so the first in-window quote
+            # must continue it exactly. An empty window (frozen best quote)
+            # carries no sequence finding of its own; a missing anchor is
+            # reported once as a miss, not as a derived degradation.
+            pred_seq = predecessor.get("quote_seq") if isinstance(predecessor, dict) else None
+            pred_valid = _is_int(pred_seq) and pred_seq >= 1
+            if isinstance(predecessor, dict) and stats["count"] > 0:
+                if not pred_valid or stats["min_seq"] != pred_seq + 1:
+                    degrade("quote_sequence_gap")
+                elif stats["count"] != stats["max_seq"] - stats["min_seq"] + 1:
+                    degrade("quote_sequence_gap")
+                if (proven_through is not None and committed_exchange <= end_ms
+                        and stats["max_seq"] != segment.get("last_quote_seq")):
+                    degrade("quote_sequence_gap")
             if stats["order_break"]:
                 degrade("quote_transition_order_invalid")
-        predecessor = quote.get("predecessor")
+            if stats["bad_window_quality"]:
+                degrade("non_exact_quote_quality")
         if not isinstance(predecessor, dict):
             miss("predecessor_quote_missing")
         else:
@@ -263,10 +297,21 @@ def verify_continuity(
         if any(not _is_int(frames.get(key)) for key in frame_counts):
             miss("frame_evidence_missing")
         else:
-            last_raw = segment.get("last_raw_seq")
-            if (frames["min_seq"] != 1 or frames["count"] != last_raw
-                    or frames["max_seq"] != last_raw or frames["seq_break"]):
-                degrade("raw_frame_sequence_gap")
+            # Frame window seeded by the frame that produced the predecessor
+            # quote: the first in-window frame must continue that boundary,
+            # and the watermark frame must close it when it is inside the
+            # window. Segment history before the boundary is never rescanned.
+            pred_frame = predecessor.get("frame_seq") if isinstance(predecessor, dict) else None
+            pred_frame_valid = _is_int(pred_frame) and pred_frame >= 1
+            if isinstance(predecessor, dict) and frames["count"] > 0:
+                if not pred_frame_valid or frames["min_seq"] != pred_frame + 1:
+                    degrade("raw_frame_sequence_gap")
+                elif (frames["count"] != frames["max_seq"] - frames["min_seq"] + 1
+                        or frames["seq_break"]):
+                    degrade("raw_frame_sequence_gap")
+                if (proven_through is not None and committed_exchange <= end_ms
+                        and frames["max_seq"] != segment.get("last_raw_seq")):
+                    degrade("raw_frame_sequence_gap")
             if any(frames[key] for key in (
                 "book_chain_break", "pu_mismatch", "bridge_boundary_bad",
                 "spot_missed", "invalid_range", "advanced_after_mismatch",
@@ -330,7 +375,8 @@ def required_ofi_buckets(horizon: str, interval_seconds: int) -> int | None:
 
 
 __all__ = [
-    "ALLOWED_CLOSE_REASONS", "ALLOWED_OPEN_REASONS", "CONTINUITY_POLICY_VERSION",
+    "ALLOWED_CLOSE_REASONS", "ALLOWED_OPEN_REASONS", "CONTINUITY_EVIDENCE_VERSION",
+    "CONTINUITY_POLICY_VERSION",
     "ContinuityPolicy", "DEFAULT_POLICY", "INTERVAL_MS", "INTERVAL_SECONDS",
     "required_ofi_buckets", "verify_continuity",
 ]

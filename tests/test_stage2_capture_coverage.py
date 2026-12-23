@@ -26,7 +26,9 @@ def _transition(state, previous, stamp):
 
 def _clean_evidence():
     return {
+        "evidence_version": "capture-continuity-evidence-v2",
         "db_now_ms": NOW,
+        "window": {"start_ms": START, "end_ms": NOW, "proof_end_ms": NOW},
         "segments": [{
             "symbol": SCOPE.symbol, "venue": SCOPE.venue, "segment_id": "seg-1",
             "writer_session_id": "session-1", "segment_seq": 1,
@@ -38,7 +40,7 @@ def _clean_evidence():
             "last_raw_seq": 5, "last_quote_seq": 2,
             "committed_update_id": 210, "committed_exchange_ts_ms": NOW,
             "committed_received_ts_ms": NOW, "committed_observer_ms": NOW,
-            "committed_at_ms": NOW, "config": {"policy_version": "capture-continuity-v1"},
+            "committed_at_ms": NOW, "config": {"policy_version": "capture-continuity-v2"},
         }],
         "transitions": [{
             "transition_seq": 1, "segment_id": "seg-1", "writer_session_id": "session-1",
@@ -47,14 +49,16 @@ def _clean_evidence():
         }],
         "transitions_capped": False,
         "segment_quote": {
-            "stats": {"count": 2, "min_seq": 1, "max_seq": 2,
+            # Window-scoped: the predecessor quote (seq 1) seeds the read;
+            # in-window rows start at seq 2.
+            "stats": {"count": 1, "min_seq": 2, "max_seq": 2,
                       "bad_window_quality": 0, "order_break": 0},
             "predecessor": {"quote_seq": 1, "frame_seq": 1, "update_id": 105,
                             "exchange_ts_ms": START - 50, "received_ts_ms": START - 40,
                             "source_quality": "exact_feed"},
         },
         "segment_frames": {
-            "count": 5, "min_seq": 1, "max_seq": 5, "seq_break": 0,
+            "count": 4, "min_seq": 2, "max_seq": 5, "seq_break": 0,
             "book_chain_break": 0, "pu_mismatch": 0, "bridge_boundary_bad": 0,
             "spot_missed": 0, "invalid_range": 0, "advanced_after_mismatch": 0,
             "max_receive_lag_ms": 10, "min_receive_lag_ms": 0,

@@ -73,6 +73,13 @@ class MicrostructureSettings:
     # reads are no longer bounded by the volatile Redis stream maxlen.
     # Env: MICROSTRUCTURE_TAPE_POSTGRES ("0" disables even with DATABASE_URL).
     tape_postgres: bool = True
+    # Durable retention horizon in hours. A periodic prune deletes tape rows,
+    # raw frames, transitions and closed segments older than the floor; the
+    # open segment's prefix is pruned too (window-scoped proof only needs the
+    # watermark, the predecessor boundary and in-window sequences). 0
+    # disables pruning; storage is then unbounded by policy.
+    # Env: MICROSTRUCTURE_RETENTION_HOURS.
+    retention_hours: int = 48
 
     @classmethod
     def from_env(cls, symbol: str, venue: str | None = None) -> MicrostructureSettings:
@@ -122,7 +129,7 @@ class MicrostructureSettings:
             )
             depth_speed_ms = 500 if raw_venue == "futures" else 100
         return cls(
-            redis_url=os.getenv("REDIS_URL", "redis://redis:6379/0"),
+            redis_url=os.getenv("REDIS_URL", "redis://market_writer@redis:6379/0"),
             redis_prefix=os.getenv("REDIS_KEY_PREFIX", "marketflow"),
             symbol=symbol.upper(),
             venue=raw_venue,
@@ -136,6 +143,9 @@ class MicrostructureSettings:
             l2_depth_levels=_positive_env("MICROSTRUCTURE_L2_LEVELS", 20),
             tape_postgres=(os.getenv("MICROSTRUCTURE_TAPE_POSTGRES", "1").strip().lower()
                            not in ("0", "false", "no", "off")),
+            retention_hours=max(0, _positive_env("MICROSTRUCTURE_RETENTION_HOURS", 48)
+                                if os.getenv("MICROSTRUCTURE_RETENTION_HOURS", "48").strip()
+                                not in ("0", "false", "no", "off") else 0),
         )
 
 
@@ -188,6 +198,8 @@ class BinanceSpotDepthCapture:
         self._segment_id: str | None = None
         self._next_open_reason = "bootstrap"
         self._persistence_failed = False
+        # Periodic durable retention prune (never gates capture).
+        self._retention_task: asyncio.Task | None = None
 
     async def close(self) -> None:
         await self.store.close()
@@ -394,6 +406,35 @@ class BinanceSpotDepthCapture:
             return False
         return True
 
+    _RETENTION_PRUNE_INTERVAL_S = 900.0
+
+    async def _prune_once(self) -> dict[str, int] | None:
+        """One retention prune pass; None when disabled or tape unavailable."""
+        if self.settings.retention_hours <= 0 or not self.settings.tape_postgres:
+            return None
+        tape = await self._durable_tape()
+        if tape is None:
+            return None
+        return await tape.prune_capture_retention(
+            self._scope(), retention_ms=self.settings.retention_hours * 3_600_000,
+        )
+
+    async def _retention_loop(self) -> None:
+        """Prune durable capture history on a fixed cadence, never fatally."""
+        try:
+            while True:
+                try:
+                    pruned = await self._prune_once()
+                    if pruned and any(pruned.values()):
+                        log.info("capture retention prune: %s", pruned)
+                except asyncio.CancelledError:
+                    raise
+                except Exception as exc:  # noqa: BLE001 — retention never gates capture
+                    log.warning("capture retention prune failed (%s)", exc)
+                await asyncio.sleep(self._RETENTION_PRUNE_INTERVAL_S)
+        except asyncio.CancelledError:
+            pass
+
     def _record_success(self) -> None:
         """One clean delta: nudge the backoff down toward the floor."""
         self._successes_since_gap += 1
@@ -418,6 +459,8 @@ class BinanceSpotDepthCapture:
                 "started", process="capture",
                 durable=self._telemetry_pg is not None,
             )
+        if self.settings.tape_postgres and self.settings.retention_hours > 0:
+            self._retention_task = asyncio.create_task(self._retention_loop())
         await self._status("starting")
         try:
             async with aiohttp.ClientSession() as session:
@@ -444,6 +487,8 @@ class BinanceSpotDepthCapture:
                         await self._status("reconnecting", error=f"{type(exc).__name__}: {exc}")
                         await asyncio.sleep(backoff_ms / 1000.0)
         finally:
+            if self._retention_task is not None:
+                self._retention_task.cancel()
             await self._status("stopped")
             await self.close()
 

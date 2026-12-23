@@ -10,11 +10,13 @@ from market_service.microstructure.capture import (
     BinanceSpotDepthCapture, MicrostructureSettings,
 )
 from market_service.microstructure.continuity import (
-    CONTINUITY_POLICY_VERSION, DEFAULT_POLICY, required_ofi_buckets, verify_continuity,
+    CONTINUITY_EVIDENCE_VERSION, CONTINUITY_POLICY_VERSION, DEFAULT_POLICY,
+    required_ofi_buckets, verify_continuity,
 )
 from market_service.microstructure.contracts import DepthDelta
 from market_service.microstructure.orderbook import OrderBookReconstructor
 from market_service.runtime import history
+from market_service.runtime.postgres_store import PostgresRuntimeStore
 
 from .test_stage2_capture_coverage import NOW, SCOPE, START, _clean_evidence
 
@@ -163,6 +165,109 @@ class ContinuityProofTests(unittest.TestCase):
         result = _proof(evidence)
         self.assertIn("transport_lag_exceeded", result["findings"])
 
+    def test_window_bounded_proof_at_representative_rate(self):
+        """A 20-minute window deep inside a long segment proves without the
+        whole-segment rescan: 4,000 committed quotes/frames exist, the window
+        covers the last 1,200 seeded by the predecessor at seq 2,800."""
+        evidence = _clean_evidence()
+        segment = evidence["segments"][0]
+        segment["last_quote_seq"] = 4_000
+        segment["last_raw_seq"] = 4_000
+        evidence["segment_quote"]["stats"] = {
+            "count": 1_200, "min_seq": 2_801, "max_seq": 4_000,
+            "bad_window_quality": 0, "order_break": 0,
+        }
+        evidence["segment_quote"]["predecessor"] = {
+            "quote_seq": 2_800, "frame_seq": 2_800, "update_id": 90_000,
+            "exchange_ts_ms": START - 50, "received_ts_ms": START - 40,
+            "source_quality": "exact_feed",
+        }
+        evidence["segment_frames"] = {
+            "count": 1_200, "min_seq": 2_801, "max_seq": 4_000, "seq_break": 0,
+            "book_chain_break": 0, "pu_mismatch": 0, "bridge_boundary_bad": 0,
+            "spot_missed": 0, "invalid_range": 0, "advanced_after_mismatch": 0,
+            "max_receive_lag_ms": 10, "min_receive_lag_ms": 0,
+        }
+        result = _proof(evidence)
+        self.assertEqual((result["status"], result["live_eligible"]), ("proven", True),
+                         result["findings"])
+
+    def test_pair_wide_transition_history_cannot_degrade_clean_segment(self):
+        """Transitions are read per segment: historical segments may hold
+        hundreds of rows, the current segment's own clean chain is complete,
+        and the cap flag is only for this segment's own truncation."""
+        evidence = _clean_evidence()
+        evidence["transitions"] = [
+            {"transition_seq": 900, "segment_id": "seg-1",
+             "writer_session_id": "session-1", "observer_at_ms": START - 1_000,
+             "recorded_at_ms": START - 1_000, "from_state": "connected",
+             "to_state": "running", "error_code": None},
+        ]
+        result = _proof(evidence)
+        self.assertEqual(result["status"], "proven", result["findings"])
+
+        evidence["transitions_capped"] = True
+        result = _proof(evidence)
+        self.assertEqual(result["status"], "degraded")
+        self.assertIn("transition_history_capped", result["findings"])
+
+    def test_evidence_version_and_window_bound_gates(self):
+        evidence = _clean_evidence()
+        del evidence["evidence_version"]
+        result = _proof(evidence)
+        self.assertEqual(result["status"], "unknown")
+        self.assertIn("continuity_evidence_malformed", result["findings"])
+
+        evidence = _clean_evidence()
+        evidence["window"]["proof_end_ms"] = NOW - 1
+        result = _proof(evidence)
+        self.assertEqual(result["status"], "unknown")
+        self.assertIn("continuity_evidence_malformed", result["findings"])
+
+        evidence = _clean_evidence()
+        evidence["window"] = "stale-reader"
+        result = _proof(evidence)
+        self.assertIn("continuity_evidence_malformed", result["findings"])
+
+    def test_pruned_history_window_fails_closed(self):
+        """Retention pruned the prefix: the window's predecessor is gone and
+        the window is unprovable (unknown), never silently accepted."""
+        evidence = _clean_evidence()
+        evidence["segment_quote"]["predecessor"] = None
+        result = _proof(evidence)
+        self.assertEqual(result["status"], "unknown")
+        self.assertIn("predecessor_quote_missing", result["findings"])
+
+    def test_watermark_chain_gap_degrades(self):
+        evidence = _clean_evidence()
+        evidence["segment_quote"]["stats"]["max_seq"] = 1
+        result = _proof(evidence)
+        self.assertEqual(result["status"], "degraded")
+        self.assertIn("quote_sequence_gap", result["findings"])
+
+        evidence = _clean_evidence()
+        evidence["segment_frames"]["max_seq"] = 4
+        result = _proof(evidence)
+        self.assertIn("raw_frame_sequence_gap", result["findings"])
+
+        # Watermark beyond the window end: no chain requirement past it.
+        evidence = _clean_evidence()
+        evidence["segments"][0]["committed_exchange_ts_ms"] = NOW + 30_000
+        evidence["window"]["proof_end_ms"] = NOW
+        result = _proof(evidence)
+        self.assertEqual(result["status"], "proven", result["findings"])
+
+    def test_empty_quote_window_is_not_a_sequence_break(self):
+        """A frozen best quote commits frames without quotes: an empty
+        in-window quote set carries no sequence finding of its own."""
+        evidence = _clean_evidence()
+        evidence["segment_quote"]["stats"] = {
+            "count": 0, "min_seq": 0, "max_seq": 0,
+            "bad_window_quality": 0, "order_break": 0,
+        }
+        result = _proof(evidence)
+        self.assertEqual(result["status"], "proven", result["findings"])
+
 
 class FakeCaptureStore:
     def __init__(self):
@@ -182,6 +287,7 @@ class FakeContinuityTape:
         self.closed = []
         self.commits = []
         self.transitions = []
+        self.prunes = []
         self.fail_commit = False
 
     async def open_capture_segment(self, scope, **kwargs):
@@ -201,6 +307,10 @@ class FakeContinuityTape:
     async def insert_capture_transition(self, scope, **kwargs):
         self.transitions.append(kwargs)
         return {"transition_seq": len(self.transitions), "recorded_at_ms": kwargs["observer_at_ms"]}
+
+    async def prune_capture_retention(self, scope, **kwargs):
+        self.prunes.append(kwargs)
+        return {"tape_rows": 1, "frame_rows": 1, "transition_rows": 0, "segment_rows": 0}
 
 
 class CaptureContinuityWriterTests(unittest.TestCase):
@@ -308,6 +418,219 @@ class CaptureSeriesHistoryTests(unittest.TestCase):
                 self.assertEqual(count, 7)
             with self.assertRaises(ValueError):
                 asyncio.run(history.fetch("capture_nope", "SOLUSDT", url="postgresql://x/y"))
+
+
+class _FakeConn:
+    """Scripted asyncpg connection recording every call."""
+
+    def __init__(self, results):
+        self.results = list(results)
+        self.calls = []
+        self.transaction_kwargs = None
+
+    def _take(self, kind, sql, args):
+        self.calls.append((kind, sql, args))
+        expected, result, _ = self.results.pop(0)
+        assert kind == expected, (kind, expected, sql)
+        return result
+
+    def transaction(self, **kwargs):
+        self.transaction_kwargs = kwargs
+        return _FakeTx()
+
+    async def fetchval(self, sql, *args):
+        return self._take("fetchval", sql, args)
+
+    async def fetch(self, sql, *args):
+        return self._take("fetch", sql, args)
+
+    async def fetchrow(self, sql, *args):
+        return self._take("fetchrow", sql, args)
+
+    async def execute(self, sql, *args):
+        return self._take("execute", sql, args)
+
+
+class _FakeTx:
+    async def __aenter__(self):
+        return None
+
+    async def __aexit__(self, *exc):
+        return False
+
+
+class _FakeConnCtx:
+    def __init__(self, conn):
+        self.conn = conn
+
+    async def __aenter__(self):
+        return self.conn
+
+    async def __aexit__(self, *exc):
+        return False
+
+    def transaction(self, **kwargs):
+        self.conn.transaction_kwargs = kwargs
+        return _FakeTx()
+
+
+class _FakePool:
+    def __init__(self, conn):
+        self._conn = conn
+
+    def acquire(self):
+        return _FakeConnCtx(self._conn)
+
+
+class WindowBoundedEvidenceReaderTests(unittest.TestCase):
+    def test_reader_bounds_rows_and_reports_v2_contract(self):
+        now = NOW
+        committed_exchange = NOW - 1_000  # below end → proof_end = watermark
+        segment = {
+            "symbol": SCOPE.symbol, "venue": SCOPE.venue, "segment_id": "seg-1",
+            "writer_session_id": "session-1", "segment_seq": 7,
+            "open_reason": "restart", "close_reason": None, "state": "open",
+            "opened_observer_ms": START - 1_000, "opened_at_ms": START - 1_000,
+            "closed_observer_ms": None, "closed_at_ms": None,
+            "start_update_id": 100, "start_exchange_ts_ms": START - 100,
+            "start_received_ts_ms": START - 90,
+            "last_raw_seq": 4_000, "last_quote_seq": 4_000,
+            "committed_update_id": 900, "committed_exchange_ts_ms": committed_exchange,
+            "committed_received_ts_ms": committed_exchange,
+            "committed_observer_ms": committed_exchange,
+            "committed_at_ms": committed_exchange, "config": {},
+        }
+        predecessor = {"quote_seq": 2_800, "frame_seq": 2_790, "update_id": 1,
+                       "exchange_ts_ms": START - 50, "received_ts_ms": START - 40,
+                       "source_quality": "exact_feed"}
+        conn = _FakeConn([
+            ("fetchval", now, None),          # db_now_ms
+            ("fetch", [segment], None),       # segments
+            ("fetch", [{"transition_seq": 900, "segment_id": "seg-1",
+                        "writer_session_id": "session-1",
+                        "observer_at_ms": START - 1_000,
+                        "recorded_at_ms": START - 1_000,
+                        "from_state": "connected", "to_state": "running",
+                        "error_code": None}], None),       # transitions (per segment)
+            ("fetchrow", predecessor, None),  # predecessor quote
+            ("fetchrow", {"count": 1200, "min_seq": 2801, "max_seq": 4000,
+                          "bad_window_quality": 0, "order_break": 0}, None),
+            ("fetchrow", {"count": 1210, "min_seq": 2791, "max_seq": 4000,
+                          "seq_break": 0, "book_chain_break": 0, "pu_mismatch": 0,
+                          "bridge_boundary_bad": 0, "spot_missed": 0,
+                          "invalid_range": 0, "advanced_after_mismatch": 0,
+                          "max_receive_lag_ms": 5, "min_receive_lag_ms": 0}, None),
+            ("fetchval", 0, None),            # missing_quote
+            ("fetchval", 0, None),            # orphan_quote
+        ])
+        store = PostgresRuntimeStore("postgresql://fixture/fixture")
+        store.pool = _FakePool(conn)
+        evidence = asyncio.run(store.read_capture_continuity_evidence(
+            SCOPE, start_ms=START, end_ms=NOW))
+        self.assertEqual(evidence["evidence_version"], CONTINUITY_EVIDENCE_VERSION)
+        self.assertEqual(evidence["window"], {"start_ms": START, "end_ms": NOW,
+                                              "proof_end_ms": committed_exchange})
+        self.assertFalse(evidence["transitions_capped"])
+        self.assertEqual(evidence["segment_quote"]["predecessor"]["quote_seq"], 2_800)
+        sqls = [(kind, sql, args) for kind, sql, args in conn.calls]
+        transitions_sql = next(sql for kind, sql, _ in sqls
+                               if kind == "fetch" and "capture_transition" in sql)
+        self.assertIn("segment_id=$3", transitions_sql)
+        quote_sql, quote_args = next((sql, args) for kind, sql, args in sqls
+                                     if "quote_seq > $4" in sql)
+        self.assertIn("quote_seq >= $4", quote_sql)
+        self.assertIn("exchange_ts_ms <= $6", quote_sql)
+        self.assertEqual(quote_args[3], 2_800)      # seeded at predecessor seq
+        self.assertEqual(quote_args[4], 4_000)      # capped at last_quote_seq
+        self.assertEqual(quote_args[5], NOW)        # window end bound
+        frames_sql, frames_args = next((sql, args) for kind, sql, args in sqls
+                                       if "frame_seq > $4" in sql)
+        self.assertEqual(frames_args[3], 2_790)     # seeded at predecessor frame
+        self.assertEqual(frames_args[4], 4_000)
+        self.assertEqual(frames_args[5], NOW)
+        # The v2 evidence must verify clean.
+        result = verify_continuity(
+            scope=SCOPE, start_ms=START, end_ms=NOW, read_at_ms=NOW,
+            interval_ms=10_000, evidence=evidence,
+        )
+        self.assertEqual(result["status"], "proven", result["findings"])
+
+    def test_reader_without_segments_returns_malformed_guarded_bundle(self):
+        conn = _FakeConn([
+            ("fetchval", NOW, None),
+            ("fetch", [], None),
+        ])
+        store = PostgresRuntimeStore("postgresql://fixture/fixture")
+        store.pool = _FakePool(conn)
+        evidence = asyncio.run(store.read_capture_continuity_evidence(
+            SCOPE, start_ms=START, end_ms=NOW))
+        self.assertEqual(evidence["evidence_version"], CONTINUITY_EVIDENCE_VERSION)
+        self.assertEqual(evidence["transitions"], [])
+        result = verify_continuity(
+            scope=SCOPE, start_ms=START, end_ms=NOW, read_at_ms=NOW,
+            interval_ms=10_000, evidence=evidence,
+        )
+        self.assertEqual((result["status"], result["live_eligible"]), ("unknown", False))
+        self.assertIn("capture_segment_missing", result["findings"])
+
+
+class RetentionPruneTests(unittest.TestCase):
+    def test_prune_deletes_older_than_floor_in_order(self):
+        conn = _FakeConn([
+            ("execute", "DELETE 12", None),
+            ("execute", "DELETE 3", None),
+            ("execute", "DELETE 0", None),
+            ("execute", "DELETE 1", None),
+        ])
+        store = PostgresRuntimeStore("postgresql://fixture/fixture")
+        store.pool = _FakePool(conn)
+        now_ms = 10_000_000_000
+        result = asyncio.run(store.prune_capture_retention(
+            SCOPE, retention_ms=48 * 3_600_000, now_ms=now_ms))
+        self.assertEqual(result, {"tape_rows": 12, "frame_rows": 3,
+                                  "transition_rows": 0, "segment_rows": 1})
+        floors = [args[-1] for _, _, args in conn.calls]
+        self.assertEqual(floors, [now_ms - 48 * 3_600_000] * 4)
+        order = [sql for _, sql, _ in conn.calls]
+        self.assertIn("microstructure_event_tape", order[0])
+        self.assertIn("microstructure_capture_frame", order[1])
+        self.assertIn("microstructure_capture_transition", order[2])
+        self.assertIn("state = 'closed'", order[3])
+
+    def test_prune_rejects_nonpositive_retention(self):
+        store = PostgresRuntimeStore("postgresql://fixture/fixture")
+        store.pool = _FakePool(_FakeConn([]))
+        with self.assertRaises(ValueError):
+            asyncio.run(store.prune_capture_retention(SCOPE, retention_ms=0))
+
+    def test_capture_prune_once_wiring(self):
+        capture = BinanceSpotDepthCapture(MicrostructureSettings(
+            redis_url="redis://unused", redis_prefix="test", symbol="SOLUSDT",
+            venue="futures", tape_postgres=True, retention_hours=48,
+        ))
+        capture.store = FakeCaptureStore()
+        capture.telemetry = None
+        capture._telemetry_kernel = lambda: None
+        tape = FakeContinuityTape()
+        capture._durable_tape = AsyncMock(return_value=tape)
+        pruned = asyncio.run(capture._prune_once())
+        self.assertEqual(pruned["tape_rows"], 1)
+        self.assertEqual(tape.prunes[-1]["retention_ms"], 48 * 3_600_000)
+
+        import dataclasses
+        capture.settings = dataclasses.replace(capture.settings, retention_hours=0)
+        self.assertIsNone(asyncio.run(capture._prune_once()))
+        self.assertEqual(len(tape.prunes), 1)
+
+    def test_retention_hours_env_parse(self):
+        with patch.dict("os.environ", {"MICROSTRUCTURE_RETENTION_HOURS": "24"}):
+            self.assertEqual(MicrostructureSettings.from_env("SOLUSDT").retention_hours, 24)
+        with patch.dict("os.environ", {"MICROSTRUCTURE_RETENTION_HOURS": "0"}):
+            self.assertEqual(MicrostructureSettings.from_env("SOLUSDT").retention_hours, 0)
+        with patch.dict("os.environ", {}, clear=False):
+            import os
+            os.environ.pop("MICROSTRUCTURE_RETENTION_HOURS", None)
+            self.assertEqual(MicrostructureSettings.from_env("SOLUSDT").retention_hours, 48)
 
 
 if __name__ == "__main__":
