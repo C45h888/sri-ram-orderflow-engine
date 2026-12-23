@@ -14,9 +14,11 @@ from urllib.parse import parse_qsl, unquote, urlsplit
 
 WRITER_ROLE = "market_writer"
 PROBE_ROLE = "interpret"
+SCENARIO_ROLE = "scenario_reader"
 _CREDENTIAL_FILES = {
     WRITER_ROLE: "REDIS_WRITER_PASSWORD_FILE",
     PROBE_ROLE: "REDIS_READER_PASSWORD_FILE",
+    SCENARIO_ROLE: "REDIS_SCENARIO_READER_PASSWORD_FILE",
 }
 _FILE_PASSWORD = re.compile(rb"[A-Za-z0-9_-]{32,1024}\Z")
 
@@ -39,18 +41,22 @@ def _password_file(path: str, *, variable: str) -> str:
     return secret.decode("ascii")
 
 
-def redis_password_options(url: str, *, reader: bool = False) -> dict[str, str]:
+def redis_password_options(
+    url: str, *, reader: bool = False, scenario_reader: bool = False,
+) -> dict[str, str]:
     """Keep probe and writer credential selection separate, including on the host.
 
     An explicitly authenticated URL remains usable by operator and fixture
     clients. The deployed Compose services use only file-based passwords.
     """
-    role = PROBE_ROLE if reader else WRITER_ROLE
+    if reader and scenario_reader:
+        raise ValueError("select either the probe or scenario Redis identity, not both")
+    role = SCENARIO_ROLE if scenario_reader else (PROBE_ROLE if reader else WRITER_ROLE)
     variable = _CREDENTIAL_FILES[role]
     path = os.environ.get(variable, "").strip()
     parsed = urlsplit(url)
     supplied_user = unquote(parsed.username or "")
-    if not (reader or path or supplied_user == role):
+    if not (reader or scenario_reader or path or supplied_user == role):
         # Generic unconfigured clients may still talk to a test store. The
         # deployed Redis disables the default user regardless of client code.
         return {}

@@ -6,7 +6,11 @@ NOOA CLI/engine or fall back to it. The old commands, `ooagent` service,
 model/analyst workflow and historical data are retained. Stage 2C includes
 migration and reader-role definitions in source; that is not evidence that the
 live database has been migrated or granted access. No live scenario HTTP route
-or Hermes scenario-tool registration is included.
+or Hermes scenario-tool registration is included in this Stage 2 record; the
+later Phase 3-1 store-access and Phase 3-2 calculator work are tracked in
+[HERMES_STAGE3_1_STORE_ACCESS.md](HERMES_STAGE3_1_STORE_ACCESS.md) and
+[HERMES_STAGE3_2_CALCULATOR.md](HERMES_STAGE3_2_CALCULATOR.md), still disabled
+by default and not production-deployed.
 
 ## Source and deployment status
 

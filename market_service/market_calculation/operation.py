@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from typing import Any, Callable, Literal
 
 from market_service.microstructure.contracts import OrderBookEvent
+from market_service.runtime.scope import Scope
 
 from .contracts import Reason, ScopedRequest
 from .frame import MAX_ROWS, FrozenFrame
@@ -23,6 +24,23 @@ class DomainDisposition(Exception):
         super().__init__(code)
         self.status = status
         self.reason = Reason(code, details)
+
+
+@dataclass(frozen=True, slots=True)
+class LiveAttestation:
+    """Trusted proof that a live frozen frame covers the requested window.
+
+    The adapter sets this only after verifying durable continuity and fresh
+    capture state at the same fixed read cutoff. A wire request cannot supply
+    or override this object.
+    """
+
+    scope: Scope
+    window_start_ms: int
+    window_end_ms: int
+    read_at_ms: int
+    continuity_policy: str
+    findings: tuple[str, ...] = ()
 
 
 def insufficient(code: str, **details: Any) -> DomainDisposition:

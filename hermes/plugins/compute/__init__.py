@@ -784,18 +784,22 @@ def _wall_error_json(status: str, reason: str, *, operation: str | None = None,
 
 def _call_wall_service(body: bytes) -> dict[str, Any]:
     try:
-        url = urlsplit(os.environ.get(_URL_ENV, ""))
+        calculation_url = (os.environ.get("MARKET_SCENARIO_URL") or "").strip()
+        base_env = "MARKET_SCENARIO_URL" if calculation_url else _URL_ENV
+        url = urlsplit(calculation_url or os.environ.get(_URL_ENV, ""))
         if (url.scheme != "http" or not url.hostname or url.port is None
                 or url.username is not None or url.password is not None
                 or url.path not in ("", "/") or url.query or url.fragment):
-            raise _ToolFailure("error", f"The private {_URL_ENV} is not configured correctly.")
+            raise _ToolFailure("error", f"The private {base_env} is not configured correctly.")
         with closing(http.client.HTTPConnection(url.hostname, url.port, timeout=8)) as conn:
-            conn.request("POST", "/wall", body, {"Content-Type": "application/json"})
+            path = "/v1/market/wall" if calculation_url else "/wall"
+            conn.request("POST", path, body, {"Content-Type": "application/json"})
             response = conn.getresponse()
             if response.status != 200:
                 raise _ToolFailure("error", f"The wall service returned HTTP {response.status}.")
-            raw = response.read(_RESPONSE_BYTES + 1)
-        if len(raw) > _RESPONSE_BYTES:
+            limit = _wall_response_limit()
+            raw = response.read(limit + 1)
+        if len(raw) > limit:
             raise _ToolFailure("error", "The wall service response exceeded its output limit.")
         reply = json.loads(raw)
         if not isinstance(reply, dict):
@@ -807,6 +811,22 @@ def _call_wall_service(body: bytes) -> dict[str, Any]:
         raise _ToolFailure("error", "The wall service is unavailable or timed out.")
     except (ValueError, RecursionError):
         raise _ToolFailure("error", "The wall service returned an invalid response.")
+
+
+def _wall_request_limit() -> int:
+    try:
+        value = int(os.environ.get("HERMES_WALL_REQUEST_BYTES", str(_REQUEST_BYTES)))
+    except ValueError:
+        return _REQUEST_BYTES
+    return value if value > 0 else _REQUEST_BYTES
+
+
+def _wall_response_limit() -> int:
+    try:
+        value = int(os.environ.get("HERMES_WALL_RESPONSE_BYTES", str(_RESPONSE_BYTES)))
+    except ValueError:
+        return _RESPONSE_BYTES
+    return value if value > 0 else _RESPONSE_BYTES
 
 
 # --- plugin registration ---------------------------------------------------
@@ -881,10 +901,11 @@ def register(ctx: Any) -> None:
                                   separators=(",", ":")).encode("utf-8")
             except (TypeError, ValueError, RecursionError):
                 raise _ToolFailure("error", "Wall arguments must be finite UTF-8 JSON.")
-            if len(body) > _REQUEST_BYTES:
+            if len(body) > _wall_request_limit():
                 raise _ToolFailure(
                     "error",
-                    f"The wall analysis request exceeds 16 KiB ({len(body)} bytes); "
+                    f"The wall analysis request exceeds {_wall_request_limit() // 1024} KiB "
+                    f"({len(body)} bytes); "
                     "request a narrower band or fewer rows.")
             reply = _call_wall_service(body)
         except _ToolFailure as exc:

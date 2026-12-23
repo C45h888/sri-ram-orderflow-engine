@@ -206,6 +206,9 @@ isolated seeded Postgres under clock, capping and incompatibility cases;
 runs cannot reach stores, live services or NOOA. The evidence is recorded in
 [HERMES_STAGE2_QUALIFICATION.md](HERMES_STAGE2_QUALIFICATION.md). Do not count
 a fixture pass as production readiness. Stage 2C owns live
-continuity/retention. Stage 3 owns production tape acquisition,
-HTTP/authentication, store grants, deployed concurrency and deadlines, Hermes
-registration and rollout.
+continuity/retention. Phase 3-1/3-2 now contain the authenticated store
+grants, live OFI input adapter, isolated HTTP service and Hermes client
+wiring; see [HERMES_STAGE3_1_STORE_ACCESS.md](HERMES_STAGE3_1_STORE_ACCESS.md)
+and [HERMES_STAGE3_2_CALCULATOR.md](HERMES_STAGE3_2_CALCULATOR.md). Staging
+image qualification, deployed concurrency/deadlines, real CLI/Telegram proof
+and production rollout remain open.

@@ -76,6 +76,20 @@ published wall tables, separately labelled derived band metrics, and a
 futures book check. `substrate.density` `output.book_walls` combines spot and
 futures; the fresh futures book is a separate observation, not a replacement.
 
+### `market_scenario` (CLI and Telegram, when offered)
+
+Use `market_scenario` only when the tool is present. It runs one approved
+read-only calculation: `ofi_exceedance` for `SOLUSDT` `futures`, `15m`
+horizon, `10s` buckets and `20m` fit/distribution windows. Pass the explicit
+`target_price` as a finite positive decimal string and `horizon="15m"`.
+Report the returned `operation`, normalized `request`, `snapshot`,
+`coverage`, `sources`, `status` and qualified result. Historical flow
+exceedance is not a target-touch probability. If `snapshot.as_of_ms` plus
+the horizon is before delivery, label the result historical; never move
+the anchor to make it look current. Ask when the target or question type is
+ambiguous, and never fall back to `compute` for a refused or unavailable
+scenario.
+
 ### Other tools
 
 Web search and extraction, memory, and clarifying questions are available.

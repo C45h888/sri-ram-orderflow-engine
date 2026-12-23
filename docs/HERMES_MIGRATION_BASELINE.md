@@ -5,6 +5,12 @@ inventory or deployment sign-off. Pre-change source: `14bd18caf350`.
 See the [delivery plan](HERMES_MIGRATION_PLAN.md) and
 [target contract](HERMES_MIGRATION_CONTRACT.md).
 
+**Handoff note:** Stages 0–2 evidence below is historical baseline context.
+Phase 3-1 store access and Phase 3-2 read-only calculator/tool wiring are
+now implemented in source and isolated-qualified; see
+[HERMES_STAGE3_2_CALCULATOR.md](HERMES_STAGE3_2_CALCULATOR.md) for the
+remaining staging, real model-call qualification and production gates.
+
 ## Stage 0 — What we confirmed
 
 ### Callers and compatibility to retain

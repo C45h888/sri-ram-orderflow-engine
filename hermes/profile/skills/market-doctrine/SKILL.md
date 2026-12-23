@@ -178,6 +178,18 @@ directly for their published verdicts. Label `wall_analysis` output **derived**
 and cite its sources. Do not use it for imputation, probabilities, orders, or
 recommendations.
 
+### Typed market scenario (`market_scenario`, when offered)
+
+When `market_scenario` is offered, use it for the approved read-only
+`ofi_exceedance` calculation on `SOLUSDT` `futures` at `15m` with `10s`
+buckets and `20m` fit/distribution windows. Supply the explicit target price
+as a decimal string; do not invent a target, substitute a different scope or
+horizon, or treat empirical historical flow exceedance as target-touch odds.
+Cite the returned normalized request, snapshot anchor/read time, coverage,
+sources and qualified result. An expired result is historical, not current;
+an `insufficient` or `refused` status is the answer, not a prompt to retry via
+`compute`.
+
 ## 2. Regulating the data — truth rules
 
 ### Status and envelope

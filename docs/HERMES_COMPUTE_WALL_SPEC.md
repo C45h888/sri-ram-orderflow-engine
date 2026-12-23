@@ -9,6 +9,17 @@ implementation scope. Stage 2 (`wall_analysis` sibling tool) starts only after
 Stage 1 is implemented and verified. Both stages keep the existing compute
 sandbox, networks, limits, and credential split unchanged.
 
+**Phase 3-2 routing note (2026-12-23):** the historical compute sandbox and
+its existing limits remain unchanged. When `MARKET_SCENARIO_URL` is supplied
+by the opt-in Phase 3-2 Compose overlay, the `wall_analysis` client sends its
+already-fetched bounded request to the read-only `market-scenarios` service
+route `/v1/market/wall`; without that URL it keeps the existing
+`hermes-compute` `/wall` path for rollback. Wall request/response limits are
+configurable per tool (`HERMES_WALL_*`, `SCENARIO_WALL_*`) rather than
+introducing a new global gate. `compute` itself remains in `hermes-compute`
+because it executes model Python and must not run in a store-connected
+service. See [HERMES_STAGE3_2_CALCULATOR.md](HERMES_STAGE3_2_CALCULATOR.md).
+
 ## 1. Decisions at a glance
 
 | Topic | Decision |

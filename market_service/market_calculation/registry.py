@@ -25,7 +25,9 @@ from .impact import OPERATIONS as IMPACT
 from .inputs import FrozenInputs
 from .midpoint import MIDPOINT_OPERATION
 from .ofi_exceedance import OFI_OPERATION
-from .operation import DomainDisposition, NonOK, Operation, RunContext, insufficient, refused
+from .operation import (
+    DomainDisposition, LiveAttestation, NonOK, Operation, RunContext, insufficient, refused,
+)
 from .results import RESULT_SHAPES, validate_success
 
 
@@ -93,13 +95,33 @@ def _coverage(frame: FrozenFrame) -> dict[str, Any]:
     }
 
 
-def _admit(request: ScopedRequest, spec: Operation, inputs: FrozenInputs) -> RunContext:
+def _admit(
+    request: ScopedRequest, spec: Operation, inputs: FrozenInputs,
+    *, live_attestation: LiveAttestation | None = None,
+) -> RunContext:
     frame = inputs.frame
     if request.scope != frame.scope:
         raise refused("frame_scope_mismatch", request=request.scope.to_state(),
                       frame=frame.scope.to_state())
     if not frame.offline_fixture:
-        raise refused("live_continuity_unproved", detail="retained rows do not attest continuity")
+        if not isinstance(live_attestation, LiveAttestation):
+            raise refused("live_continuity_unproved", detail="trusted continuity proof missing")
+        lookback_ms = max(
+            getattr(request, "fit_window_minutes", 0) * 60_000,
+            getattr(request, "distribution_lookback_minutes", 0) * 60_000,
+            getattr(request, "observation_window_minutes", 0) * 60_000,
+            getattr(request, "lookback_minutes", 0) * 60_000,
+            getattr(request, "lookback_seconds", 0) * 1_000,
+        )
+        if (live_attestation.scope != request.scope
+                or live_attestation.scope != frame.scope
+                or live_attestation.window_end_ms != frame.read_at_ms
+                or live_attestation.read_at_ms != frame.read_at_ms
+                or lookback_ms <= 0
+                or live_attestation.window_start_ms != frame.read_at_ms - lookback_ms
+                or live_attestation.window_start_ms < frame.start_ms
+                or live_attestation.continuity_policy != "capture-continuity-v2"):
+            raise refused("live_continuity_unproved", detail="proof does not match request window")
     if any(source.capped for source in frame.sources):
         raise insufficient("source_capped", capped_sources=[
             source.kind for source in frame.sources if source.capped
@@ -117,6 +139,15 @@ def _admit(request: ScopedRequest, spec: Operation, inputs: FrozenInputs) -> Run
     if covering:
         raise refused("anchor_excluded", exclusions=len(covering))
     coverage = _coverage(frame)
+    if not frame.offline_fixture and isinstance(live_attestation, LiveAttestation):
+        coverage.update({
+            "live_eligible": True,
+            "continuity": "proven",
+            "continuity_policy": live_attestation.continuity_policy,
+            "proven_from_ms": live_attestation.window_start_ms,
+            "proven_through_ms": live_attestation.window_end_ms,
+            "live_read_at_ms": live_attestation.read_at_ms,
+        })
     counts = Counter(span.reason for span in frame.exclusions)
     shown = sorted(counts.items())[:8]
     coverage["exclusions_by_reason"] = {
@@ -137,7 +168,10 @@ def input_problem(request: ScopedRequest, status: NonOK, code: str) -> Calculati
     )
 
 
-def evaluate(request: ScopedRequest, frame: FrozenFrame | FrozenInputs) -> CalculationEnvelope:
+def evaluate(
+    request: ScopedRequest, frame: FrozenFrame | FrozenInputs,
+    *, live_attestation: LiveAttestation | None = None,
+) -> CalculationEnvelope:
     """Dispatch exactly one normalized offline request on one immutable snapshot."""
     spec = _operation(request)
     echo = request.to_dict()
@@ -166,7 +200,7 @@ def evaluate(request: ScopedRequest, frame: FrozenFrame | FrozenInputs) -> Calcu
         )
 
     try:
-        context = _admit(request, spec, inputs)
+        context = _admit(request, spec, inputs, live_attestation=live_attestation)
         coverage = context.coverage
         with localcontext(ARITHMETIC):
             result = envelope("ok", None, spec.run(request, context))

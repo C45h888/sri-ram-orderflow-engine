@@ -1,11 +1,19 @@
 # Hermes Phase 3-1 — store access, staging, and rollout
 
-This is the authentication and topology work package of the
+This is the Phase 3-1 authentication and topology work package of the
 [migration plan](HERMES_MIGRATION_PLAN.md#stage-3--prove-the-new-tool-path).
-It does not add the calculator service, scenario HTTP route, Hermes tool,
+Phase 3-1 does not add the calculator service, scenario HTTP route, Hermes tool,
 or live admission. The [Stage 2 runbook](HERMES_MIGRATION_STAGE2.md) still
 owns capture/proof and operator acceptance. A source change or isolated
 test does not mean a deployed stack has switched to these credentials.
+
+**Next workflow:** Phase 3-2 now implements the read-only input adapter,
+`market-scenarios`/`/v1/market/calculate`, `market_scenario` and the wall
+calculation route in source; see
+[HERMES_STAGE3_2_CALCULATOR.md](HERMES_STAGE3_2_CALCULATOR.md). Stage the
+overlays in order (`scenario-grants`, `store-reader`, `scenario-service`)
+using synthetic/disposable credentials first. Production activation and
+Stage 4/5 cutover are still separate operator approvals.
 
 ## Runtime contract
 

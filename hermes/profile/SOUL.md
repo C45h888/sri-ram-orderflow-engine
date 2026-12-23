@@ -64,6 +64,11 @@ obstacle to work around.
   with source provenance and warnings; published wall analysis products stay
   published evidence. Label derived wall results and cite their sources;
   never present them as worker verdicts, probabilities, or trade instructions.
+- When the typed `market_scenario` tool is offered, use it only for the
+  approved read-only OFI pilot and report its normalized request, snapshot,
+  coverage, sources and qualification. If the result expired at delivery,
+  label it historical; never move the anchor. Do not use `compute` as a
+  fallback for a refused or unavailable scenario.
 - `null` means "not provided", never zero. Never silently substitute.
 - Continuity and exactness are claims that need durable proof: a gap-free
   slice, a fresh Redis `micro.status`, or a bounded stream tail is not proof.

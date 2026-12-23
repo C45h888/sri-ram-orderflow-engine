@@ -6,6 +6,16 @@ features already deployed. [Runtime Conformity](RUNTIME_CONFORMITY.md) and the
 split. Update the current-runtime docs at cutover; retain the older specs as
 implementation history.
 
+**Phase 3-2 source status (not a deployment claim):** the isolated
+`market-scenarios` read-only service, live OFI input adapter and
+`market_scenario` Hermes client are implemented behind independent
+disabled-by-default switches; `wall_analysis` can use the same service route.
+See the [Phase 3-2 handoff](HERMES_STAGE3_2_CALCULATOR.md) and
+[Phase 3-1 store-access runbook](HERMES_STAGE3_1_STORE_ACCESS.md). The
+existing probe/`market_read` surface and the isolated `compute` sandbox are
+not moved or broadened. Staging enablement, production rollout and OOAgent
+retirement remain approval gates.
+
 ## 1. Decision
 
 **Hermes becomes the only operator-facing analyst. Market code remains the

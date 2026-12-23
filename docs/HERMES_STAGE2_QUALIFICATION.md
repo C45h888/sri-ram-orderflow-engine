@@ -318,3 +318,17 @@ transitions degraded a clean new segment forever. The source change:
   `POST /v1/market/calculate`, register `market_scenario`/
   `market_diagnostics`, or cut over until Stage 3 isolation/budget gates and
   Stage 4 rehearsal pass.
+
+## Stage 3-2 follow-up (2026-12-23)
+
+The Stage 2 gate records above remain historical evidence, not a deployment
+claim. Phase 3-1 added authenticated Redis identities, scoped scenario grants
+and the opt-in internal store-reader topology. Phase 3-2 now adds the
+read-only live OFI input adapter, `market-scenarios` service,
+`market_scenario` Hermes client and the calculation-service wall route in
+source, verified with disposable PostgreSQL/Redis/Compose fixtures. Neither
+`POST /v1/market/calculate` nor Hermes tool registration is enabled by
+default; production deployment, real pinned Hermes CLI/Telegram call proof
+and Stage 4 cutover remain open. See
+[HERMES_STAGE3_2_CALCULATOR.md](HERMES_STAGE3_2_CALCULATOR.md) and
+[HERMES_STAGE3_1_STORE_ACCESS.md](HERMES_STAGE3_1_STORE_ACCESS.md).

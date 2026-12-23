@@ -20,6 +20,15 @@
 > distinguishes committed data-plane and Hermes context changes from what is
 > running. The wall-report change does not change the provider or deploy Stage 2.
 
+> **Phase 3-2 source note (2026-12-23):** authenticated stores and scoped
+> scenario grants are in Phase 3-1; the isolated read-only
+> `market-scenarios` service, live OFI reader, optional `market_scenario`
+> tool and wall-calculation route are in Phase 3-2. They are disabled by
+> default and not deployed by this note. `market_read`/the probe remains
+> unchanged, and arbitrary Python `compute` remains in the isolated
+> `hermes-compute` sandbox. See `docs/HERMES_STAGE3_2_CALCULATOR.md` for the
+> remaining staging/release gates.
+
 Status: CONFORMITY SPLIT — see `docs/RUNTIME_CONFORMITY.md`. §§15+ (decoupled:
 `inference.*` + `canonical_output` closed) is CURRENT. §§1.3/6.1/12/14
 consuming-era passages (`canonical_output` readable, `inference.*` readable)

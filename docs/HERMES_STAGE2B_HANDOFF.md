@@ -242,26 +242,39 @@ and isolated evidence are complete.
 
 ### C. Stage 3: add the isolated read-only tool path
 
-- Deliver `POST /v1/market/calculate` and a disabled-by-default service/tool
-  switch.
-- Add Redis authentication/scoped grants and Postgres reader-role access in
-  separate reviewed changes.
-- Keep `market-scenarios` on `toolplane` and an internal store-reader network;
-  no published HTTP port and no Hermes store credentials.
-- Register typed operations with Hermes, validate schema drift, response
-  identity and expiry, and test pinned CLI and authorized Telegram paths.
-- Do not add a compute fallback, worker mutation or write path.
+- **Phase 3-1 (source implemented and isolated-qualified):** Redis
+  authentication with named writer/probe/maintenance/scenario identities,
+  scoped Postgres scenario views, and the opt-in internal store-reader
+  network. See [HERMES_STAGE3_1_STORE_ACCESS.md](HERMES_STAGE3_1_STORE_ACCESS.md).
+- **Phase 3-2 (source implemented and isolated-qualified):**
+  `POST /v1/market/calculate` with the approved OFI pilot only, the live
+  read-only input adapter, disabled-by-default service/model switches,
+  schema drift check, response identity/expiry validation, `market_scenario`
+  for CLI/Telegram, and the optional calculation-service wall route. See
+  [HERMES_STAGE3_2_CALCULATOR.md](HERMES_STAGE3_2_CALCULATOR.md).
+- **Remaining for the next agent:** build/qualify fresh pinned images on a
+  disposable staging project, verify real pinned Hermes CLI and authorized
+  Telegram calls with both switches on and off (including an existing profile
+  volume), measure freshness/load/probe latency and wall-route limits, then
+  run Stage 4 staging rehearsal/cutover and Stage 5 retirement only after
+  operator approval. Do not add a compute fallback, worker mutation, write
+  path, or production deployment by implication.
 - Stage 4 is staging, rehearsal, cutover and rollback; Stage 5 removes the old
   runtime and analyst mount.
 
 ## Suggested prompt for the next agent
 
-> Begin the rigorous Stage 2B Docker qualification phase for the current source
-> tree in `/Users/kamii/harness-crypto-analysis`. Preserve all uncommitted
-> changes and do not commit, deploy, access live stores/services/network,
-> change schemas, or register Hermes tools. Build a fresh pinned candidate in
-> isolated Docker infrastructure and execute the qualification checklist in
-> `docs/HERMES_STAGE2B_RUNTIME_MAP.md`, including seeded Postgres fit-read tests,
-> deterministic fixture replay, maximum-size and latency checks, and offline
-> isolation. Report exact commands, images, failures and fixes. Do not proceed
-> to Stage 2C live admission until qualification passes.
+> Continue the Phase 3-2 handoff in `/Users/kamii/harness-crypto-analysis`
+> from the committed `main` worktree. First read
+> `docs/HERMES_STAGE3_2_CALCULATOR.md`, `docs/HERMES_STAGE3_1_STORE_ACCESS.md`,
+> and `docs/HERMES_MIGRATION_PLAN.md`. Preserve the production stack and its
+> volumes: use a disposable explicit-env Compose project, synthetic secrets,
+> cached/pinned candidate images and the isolated fixtures. Qualify fresh
+> pinned images, verify the real pinned Hermes CLI and authorized Telegram
+> calls with independent service/model switches and existing-profile-volume
+> rollback, measure freshness/store-load/probe latency and wall-route limits,
+> then stage the approved Stage 4 rehearsal. Do not enable production, retire
+> OOAgent, broaden the OFI pilot, add a blanket gate/hard cap, or move
+> arbitrary Python `compute` into a store-connected service. Report exact
+> commands, image IDs, evidence and any failures; do not commit unrelated
+> concurrent work.

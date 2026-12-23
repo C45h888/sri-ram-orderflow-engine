@@ -1,0 +1,187 @@
+# Hermes Phase 3-2 — read-only calculator and Hermes tool route
+
+This is the stage 3-2 implementation of the migration's
+[typed calculation surface](HERMES_MIGRATION_PLAN.md#stage-3--prove-the-new-tool-path).
+It adds the isolated service code and client wiring; it does not deploy,
+enable production traffic, remove OOAgent, or add any operation outside the
+approved pilot.
+
+## What is wired
+
+- **Typed scenario (`market_scenario`)**: one `POST /v1/market/calculate`
+  operation, `ofi_exceedance` for `SOLUSDT`/`futures`, `15m` horizon, `10s`
+  buckets, and `20m` fit/distribution windows. The client sends the
+  normalized typed request; the service returns the full versioned envelope
+  (`request`, `snapshot`, `coverage`, `sources`, `status`, `reason`, `result`).
+- **Read-only live input adapter**: `market_service/runtime/scenario_inputs.py`
+  reads the scenario Redis exact keys and the four `scenario_read` Postgres
+  views through the reader-only identities. It verifies the reader session,
+  checks fresh capture status/quality, proves the requested window with
+  `capture-continuity-v2`, merges durable-first with the Redis events, and
+  refuses stale, missing, gapped, capped, or non-proven evidence. It never
+  has a writer fallback and never treats unavailable data as zero.
+- **Shared trusted calculations**: the existing calculation registry remains
+  the authority for the typed operation. The trusted wall calculation used
+  by `wall_analysis` is also hosted by this service. `wall_analysis` uses
+  `MARKET_SCENARIO_URL` `/v1/market/wall` when configured, and retains the
+  existing `/wall` computation route when the URL is absent for rollback.
+- **Arbitrary Python `compute`**: remains in the isolated
+  `hermes-compute` sandbox with its existing same-turn read receipt. It is
+  not moved into the store-connected service; the typed scenario result
+  must never fall back to `compute`.
+- **Existing `market_read`/probe**: unchanged. Its namespace surface,
+  reader credentials and HTTP routes are not widened. The scenario input
+  adapter uses the same reader-role/declared-key discipline, and tests hold
+  both surfaces against the same fixtures.
+
+The service has no published port, no writer credentials, no default-network
+membership, no shared writable volume, and no model or exchange access. It
+joins `toolplane` (HTTP only there) and the internal `store-reader` network;
+Hermes receives only the HTTP URL.
+
+## Limits and future growth
+
+The Phase 3-2 change does not introduce a new global request gate, queue
+gate, or one-size-fits-all tool cap. It keeps the existing contracts:
+
+- the typed calculation request/response encoding ceilings already owned by
+  `market_service/market_calculation` (`8 KiB` / `16 KiB`);
+- the existing operation input bounds (`MAX_ROWS`, bounded windows) and the
+  Postgres reader role's statement/lock/connection settings;
+- existing Hermes tool output limits.
+
+Wall limits remain the existing wall-tool defaults and are configurable
+without changing code or adding a new admission layer:
+`SCENARIO_WALL_MAX_REQUEST_BYTES`, `SCENARIO_WALL_MAX_RESPONSE_BYTES`,
+`HERMES_WALL_REQUEST_BYTES`, `HERMES_WALL_RESPONSE_BYTES`. Larger future
+tools should add operation-specific bounds rather than a common new cap.
+
+## Enablement
+
+The service and model registration are separate switches and both default
+off:
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `SCENARIO_SERVICE_ENABLED` | `false` | Refuses service startup until explicitly enabled. |
+| `MARKET_SCENARIO_ENABLED` | `false` | Registers `market_scenario` with Hermes CLI/Telegram when enabled. `market_read` works with either value. |
+| `MARKET_SCENARIO_URL` | empty | Hermes-only service base URL (`http://market-scenarios:8070` in the Compose overlay). |
+
+The deployment sequence is:
+
+1. Complete Phase 3-1 store auth and scoped grants
+   ([runbook](HERMES_STAGE3_1_STORE_ACCESS.md)).
+2. Merge the four Compose files for a staging project:
+
+   ```sh
+   docker compose --env-file <staging-env> \
+     -f docker-compose.yml \
+     -f docker-compose.scenario-grants.yml \
+     -f docker-compose.store-reader.yml \
+     -f docker-compose.scenario-service.yml \
+     --profile scenario-grants config
+   ```
+
+   Run the grant job once after the database migration, then build the
+   candidate image and start `market-scenarios` only after auth and grants
+   have passed. Set `SCENARIO_SERVICE_ENABLED=true` in the staging env to
+   start the service; set `MARKET_SCENARIO_ENABLED=true` only when testing
+   the model catalog.
+3. In staging, call `/v1/market/calculate` directly first, then test actual
+   pinned Hermes CLI and authorized Telegram tool calls. The service binds
+   its toolplane alias and publishes no port.
+
+Rollback is flag-first: set `MARKET_SCENARIO_ENABLED=false` to remove the
+model tool without stopping the read tool, then unset the service overlay or
+`SCENARIO_SERVICE_ENABLED=false`. Removing `MARKET_SCENARIO_URL` restores
+the existing wall-analysis path. Keep store authentication and scoped
+grants in place; never restore anonymous Redis. Do not reset volumes or
+delete evidence.
+
+## Qualification
+
+Unit/schema/shape checks run offline in the repo image:
+
+```sh
+python -B -m unittest -q \
+  tests.test_stage2b_ofi_exceedance tests.test_stage3_store_access \
+  tests.test_stage3_live_scenario tests.test_hermes_compute \
+  tests.test_hermes_scenario tests.test_hermes_profile
+python -B -m market_service.market_calculation.hermes_schema --check
+```
+
+Real-store isolated checks:
+
+```sh
+python3 -B tests/scenario_redis_fixture.py
+SCENARIO_LIVE_TEST_DOCKER_HOST=unix://$HOME/.docker/run/docker.sock \
+  bash tests/scenario_live_fixture.sh
+```
+
+The PG fixture uses a Unix-socket-only, no-network Postgres 16 cluster,
+provisions `scenario_ro` with the Stage 3-1 prerequisites, seeds a complete
+continuity-bearing tape, and verifies the live adapter through the actual
+four scoped views. The Redis fixture verifies authentication, scoped keys,
+off-pair denial and same-volume rollback. Neither uses production `.env`,
+production volumes or exchange/model network calls.
+
+## Still open before live release
+
+- Fresh pinned image builds and staging deployment in the approved release
+  window; measure worker freshness, probe p95 and store load under the real
+  cadence.
+- Site-specific Postgres HBA/ACL changes and the staging network subnet.
+- Real pinned Hermes CLI/Telegram model-call proof with the service and
+  model flags on/off, including the existing profile-volume rollback test.
+- Other scenarios/horizons, Route B fit history and `market_diagnostics`;
+  those are not enabled by this change. `compute` remains an isolated
+  arithmetic sandbox, not a calculation backend.
+- Production cutover and OOAgent retirement belong to stages 4–5 and need
+  separate approval.
+
+## Next agent handoff checklist
+
+The Phase 3-2 implementation is committed on `main` together with the Phase
+3-1 store-access commits. The next agent should start from that clean tree
+and preserve all evidence and concurrent Stage 2 records.
+
+1. **Read first:** `docs/HERMES_STAGE3_2_CALCULATOR.md` (this file),
+   `docs/HERMES_STAGE3_1_STORE_ACCESS.md`, `docs/HERMES_MIGRATION_PLAN.md`,
+   `docs/HERMES_MIGRATION_CONTRACT.md`, and the profile doctrine under
+   `hermes/profile/` (`HERMES.md`, `SOUL.md`,
+   `skills/market-doctrine/SKILL.md`).
+2. **Inspect the implementation:** `market_service/runtime/scenario_inputs.py`
+   (reader-only adapter and continuity gate),
+   `market_service/commands/scenario_server.py` (HTTP routes),
+   `market_service/market_calculation/{registry,operation,wall,hermes_schema}.py`,
+   `hermes/plugins/market/__init__.py` (`market_scenario`),
+   `hermes/plugins/compute/__init__.py` (wall route selection) and
+   `docker-compose.scenario-service.yml`.
+3. **Re-run isolated checks before changing anything:**
+   ```sh
+   python -B -m unittest -q \
+     tests.test_stage2b_ofi_exceedance tests.test_stage3_store_access \
+     tests.test_stage3_live_scenario tests.test_hermes_compute \
+     tests.test_hermes_scenario tests.test_hermes_profile
+   python -B -m market_service.market_calculation.hermes_schema --check
+   python3 -B tests/scenario_redis_fixture.py
+   SCENARIO_LIVE_TEST_DOCKER_HOST=unix://$HOME/.docker/run/docker.sock \
+     bash tests/scenario_live_fixture.sh
+   ```
+4. **Staging qualification still to perform:** build fresh pinned images
+   (including the Hermes base by digest, not the moving `:latest` default),
+   create the explicit staging env with synthetic secrets and the ordered
+   overlays, verify the Redis/Postgres reader ACLs and site-specific HBA,
+   then exercise `market_scenario` from real pinned CLI and authorized
+   Telegram calls with `SCENARIO_SERVICE_ENABLED` and
+   `MARKET_SCENARIO_ENABLED` independently on/off. Include the existing
+   Hermes profile-volume rollback check and the Linux sandbox tests.
+5. **Release gates:** measure worker freshness, probe p95, store load and
+   wall-route limits under real cadence; confirm the route cannot publish,
+   join worker groups, read closed data or expose credentials; then proceed
+   to Stage 4 staging/cutover rehearsal only after operator approval.
+6. **Do not do by implication:** enable production, deploy to the live
+   stack, retire OOAgent, broaden the OFI scope/horizon, add other scenario
+   operations or `market_diagnostics`, add a blanket queue/concurrency cap,
+   or move arbitrary Python `compute` into the store-connected service.
+   Report exact commands, image IDs, fixture evidence and open failures.

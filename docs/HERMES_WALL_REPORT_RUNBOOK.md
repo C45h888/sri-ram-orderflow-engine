@@ -7,6 +7,14 @@ gateway was not updated and Telegram delivery was not tested. See the
 [Stage 2 deployment snapshot](HERMES_MIGRATION_STAGE2.md#source-and-deployment-status)
 for the data-plane and model status.
 
+**Phase 3-2 routing note:** the report contract is unchanged. If the optional
+calculation service is enabled, `wall_analysis` calls its trusted
+`/v1/market/wall` route using inputs fetched through the current read-only
+probe path; otherwise it retains the existing isolated `hermes-compute`
+wall route. Neither path changes this report's evidence/freshness rules or
+permits Hermes to hold store credentials. See
+[HERMES_STAGE3_2_CALCULATOR.md](HERMES_STAGE3_2_CALCULATOR.md).
+
 ## Problem and scope
 
 The operator wants a self-contained report for SOLUSDT perps: published

@@ -1,0 +1,56 @@
+# Phase 3-2 isolated calculation service. Merge after the store-access
+# overlays so its named reader endpoints and secrets already exist:
+#   docker-compose.yml
+#   docker-compose.scenario-grants.yml
+#   docker-compose.store-reader.yml
+#   docker-compose.scenario-service.yml
+# It has no published port and no store-writer credential.
+services:
+  market-scenarios:
+    build: .
+    image: crypto-ai-anal-market-scenarios:latest
+    user: "marketflow"
+    command: ["python", "-m", "market_service.commands.scenario_server"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 64
+    cpus: ${SCENARIO_CPUS:-0.5}
+    mem_limit: ${SCENARIO_MEM_LIMIT:-512m}
+    environment:
+      SCENARIO_SERVICE_ENABLED: ${SCENARIO_SERVICE_ENABLED:-false}
+      SCENARIO_BIND_HOST: ${SCENARIO_SERVICE_BIND_HOST:-market-scenarios-toolplane}
+      SCENARIO_SERVICE_PORT: ${SCENARIO_SERVICE_PORT:-8070}
+      SCENARIO_CAPTURE_SYMBOL: ${MICROSTRUCTURE_SYMBOL:-SOLUSDT}
+      SCENARIO_CAPTURE_VENUE: ${MICROSTRUCTURE_VENUE:-futures}
+      SCENARIO_REDIS_URL: redis://scenario_reader@redis-scenario-store:6379/0
+      REDIS_SCENARIO_READER_PASSWORD_FILE: /run/secrets/redis_scenario_password
+      SCENARIO_DATABASE_URL: postgresql://scenario_ro@postgres-scenario-store:5432/${POSTGRES_DB:-marketflow}
+      PG_SCENARIO_READER_PASSWORD_FILE: /run/secrets/pg_scenario_password
+      REDIS_KEY_PREFIX: ${REDIS_KEY_PREFIX:-marketflow}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    secrets:
+      - redis_scenario_password
+      - pg_scenario_password
+    networks:
+      toolplane:
+        aliases: [market-scenarios-toolplane]
+      store-reader: {}
+    depends_on:
+      redis:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    tmpfs:
+      - /tmp:mode=1777,noexec,nosuid,nodev
+    healthcheck:
+      test: ["CMD", "python", "-B", "-c", "from urllib.request import urlopen; urlopen('http://market-scenarios-toolplane:${SCENARIO_SERVICE_PORT:-8070}/health', timeout=2).close()"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+    restart: ${RESTART_POLICY:-no}
+
+  hermes:
+    environment:
+      MARKET_SCENARIO_URL: http://market-scenarios:${SCENARIO_SERVICE_PORT:-8070}
+      MARKET_SCENARIO_ENABLED: ${MARKET_SCENARIO_ENABLED:-false}

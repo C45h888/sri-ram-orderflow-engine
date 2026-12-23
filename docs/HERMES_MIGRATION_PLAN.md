@@ -153,7 +153,9 @@ eligible past tape plus boundary coverage; the pilot did not accumulate that
 history (and its ~114k quote rows exceed the 50k-row frame cap, so capture
 time alone cannot qualify it), so 4h midpoint live advertising
 remains explicitly open; the legacy six-hour replay cap cannot support that
-call. Stage 3 service/tool surfaces and live admission remain unstarted.
+call. Phase 3-1 store access and Phase 3-2 calculator/tool wiring are
+implemented in source and isolated-qualified; staging enablement,
+production deployment and live admission remain open.
 
 ## Stages 3–5 — Pilot, cut over, then retire
 
@@ -161,7 +163,18 @@ call. Stage 3 service/tool surfaces and live admission remain unstarted.
 
 Follow the [Phase 3-1 store-access runbook](HERMES_STAGE3_1_STORE_ACCESS.md)
 for authenticated client migration, optional scenario grants, reader-network
-qualification, and auth-compatible rollback. These do not enable the tool.
+qualification, and auth-compatible rollback. The
+[Phase 3-2 calculator runbook](HERMES_STAGE3_2_CALCULATOR.md) documents the
+implemented read-only service/tool wiring and its staging gates. These do
+not enable the tool in production.
+
+**Repository state at the Stage 3-2 handoff:** the Phase 3-1 authentication,
+scenario reader roles and opt-in store-reader topology are committed; the
+Phase 3-2 live input adapter, `market-scenarios` service, `market_scenario`
+client, shared wall route and isolated fixtures are committed on `main`.
+The next agent owns staged image qualification, real pinned CLI/Telegram
+proof, measured budgets/freshness and the Stage 4 rehearsal. Do not treat
+source or fixture evidence as a production release record.
 
 1. **Prerequisites before enabling the pilot.** Land Redis authentication
    and scoped grants separately from adding the reader network. The previous
@@ -201,8 +214,10 @@ qualification, and auth-compatible rollback. These do not enable the tool.
 3. **Close the release matrix.** For each contract operation/disposition,
    record owner, surface, method/policy versions, captured scope and supported
    horizon, success or qualified-null fixture, and measured budgets. Enforce
-   the 8 KiB request / 16 KiB response ceilings plus row, query, concurrency,
-   queue and time limits. Verify deadline cancellation, and show that a
+   the existing operation-specific ceilings and measured resource bounds;
+   do not add a new blanket queue/concurrency gate merely for the new route.
+   Measure per-tool limits (wall analysis may need larger configurable bounds)
+   and verify deadline cancellation, and show that a
    saturated queue or a stopped gateway leaves worker freshness, store load
    and probe latency within baseline. A terminal probability needs calibration
    for the exact comparison, displacement, horizon, label version and
