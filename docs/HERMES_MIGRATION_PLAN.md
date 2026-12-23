@@ -203,7 +203,22 @@ here explicitly for handoff; **both are remaining and neither is started as
 a staged deployment** (source implementation and isolated fixtures from
 3-1/3-2 are the only completed inputs).
 
+**Base-contract alignment:** the authoritative
+[migration contract](HERMES_MIGRATION_CONTRACT.md#9-delivery-sequence-gates-and-rollback)
+does not define Phase 3-3/3-4; it defines Stages 0–5. All remaining Hermes
+tool additions and the §7 registry dispositions remain Stage 3
+implementation work, completed incrementally before cutover. Stage 4 is
+the OOAgent-disabled cutover rehearsal/traffic switch; Stage 5 deletes the
+old runtime and fallback completely. The 3-3/3-4 labels below are only
+handoff subdivisions of Stage 3 release qualification.
+
 #### Phase 3-3 — Pinned staging deployment and real Hermes tool proof
+
+The executable work-surface map, staging tool, and operator sequence are in
+the [Phase 3-3 runbook](HERMES_STAGE3_3_STAGING.md). Repository integration
+(`RUNTIME_ENV_FILE` isolation, the Hermes-owned credential fallback, staging
+preflight, and shell-check staging flags) is in place; pinned staged
+deployment and real CLI/Telegram proof remain operator gates.
 
 - Build fresh pinned images for Redis, all four writers, the
   `market-scenarios` service and Hermes, with the Hermes base pinned by

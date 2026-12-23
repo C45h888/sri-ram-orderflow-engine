@@ -258,7 +258,21 @@ For an unambiguous handoff, the remaining phases are defined as follows.
 Both are **remaining / not started as staged deployment**; the completed
 inputs are the Phase 3-1/3-2 source, isolated fixtures and docs.
 
+**Contract mapping note:** the authoritative
+[migration contract](HERMES_MIGRATION_CONTRACT.md#9-delivery-sequence-gates-and-rollback)
+defines Stages 0–5, not Phase 3-3/3-4. Phase 3-3/3-4 below are handoff
+subdivisions of Stage 3 release gates. The contract's Stage 3 owns adding
+Hermes tools incrementally and finishing the registry dispositions in
+§7 (not only the OFI pilot); Stage 4 owns cutover with OOAgent disabled;
+Stage 5 owns actually deleting `ooagent`, its command mount/package,
+dependencies and credential fallback. Do not treat Phase 3-3/3-4 as
+authority to skip the remaining Stage 3 tool implementations or to move
+cutover/removal earlier.
+
 ### Phase 3-3 — Pinned staging deployment and real Hermes tool proof
+
+The [Phase 3-3 staging runbook](HERMES_STAGE3_3_STAGING.md) documents the
+implemented disposable-staging preflight and the remaining live proof steps.
 
 - [ ] Build fresh pinned candidate images for Redis, `poller`, `calculation`,
   `analysis`, retained `ooagent`/operator paths, `market-scenarios` and
