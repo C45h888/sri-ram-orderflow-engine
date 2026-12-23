@@ -16,3 +16,4 @@ tests/fixtures/long_tape_*.json
 
 # Local VPS Hermes skills/scripts extract and analysis (not tracked)
 /hermes-vps-extract/
+/.docker-config/
