@@ -1,0 +1,1050 @@
+{
+  "events": [
+    {
+      "type": "call",
+      "tool": "tool_describe",
+      "args": {}
+    },
+    {
+      "type": "result",
+      "tool": "tool_describe"
+    },
+    {
+      "type": "call",
+      "tool": "market_read",
+      "via": "tool_call",
+      "args": {
+        "namespace": "substrate.ladders",
+        "mode": "view",
+        "fields": [
+          "output.reference.mid",
+          "observed_at_ms",
+          "age_ms"
+        ]
+      }
+    },
+    {
+      "type": "call",
+      "tool": "market_read",
+      "via": "tool_call",
+      "args": {
+        "namespace": "substrate.density",
+        "mode": "view",
+        "fields": [
+          "observed_at_ms",
+          "status",
+          "age_ms",
+          "computed_at_ms"
+        ]
+      }
+    },
+    {
+      "type": "call",
+      "tool": "market_read",
+      "via": "tool_call",
+      "args": {
+        "namespace": "raw.latest",
+        "mode": "view",
+        "fields": [
+          "observed_at_ms",
+          "futures.order_book.T",
+          "futures.order_book.bids[0][0]",
+          "futures.order_book.asks[0][0]"
+        ]
+      }
+    },
+    {
+      "type": "call",
+      "tool": "market_read",
+      "via": "tool_call",
+      "args": {
+        "namespace": "substrate.density",
+        "path": "output.book_walls.bids",
+        "count": 20
+      }
+    },
+    {
+      "type": "call",
+      "tool": "market_read",
+      "via": "tool_call",
+      "args": {
+        "namespace": "substrate.density",
+        "path": "output.book_walls.asks",
+        "count": 20
+      }
+    },
+    {
+      "type": "result",
+      "tool": "tool_call"
+    },
+    {
+      "type": "result",
+      "tool": "tool_call"
+    },
+    {
+      "type": "result",
+      "tool": "tool_call"
+    },
+    {
+      "type": "result",
+      "tool": "tool_call"
+    },
+    {
+      "type": "result",
+      "tool": "tool_call"
+    },
+    {
+      "type": "call",
+      "tool": "tool_search",
+      "args": {}
+    },
+    {
+      "type": "result",
+      "tool": "tool_search"
+    },
+    {
+      "type": "call",
+      "tool": "mcp__market__market_read",
+      "via": "tool_call",
+      "args": {
+        "namespace": "substrate.ladders",
+        "mode": "view",
+        "fields": [
+          "output.reference.mid",
+          "observed_at_ms",
+          "age_ms"
+        ]
+      }
+    },
+    {
+      "type": "call",
+      "tool": "mcp__market__market_read",
+      "via": "tool_call",
+      "args": {
+        "namespace": "substrate.density",
+        "mode": "view",
+        "fields": [
+          "observed_at_ms",
+          "status",
+          "age_ms",
+          "computed_at_ms"
+        ]
+      }
+    },
+    {
+      "type": "call",
+      "tool": "mcp__market__market_read",
+      "via": "tool_call",
+      "args": {
+        "namespace": "raw.latest",
+        "mode": "view",
+        "fields": [
+          "observed_at_ms",
+          "futures.order_book.T",
+          "futures.order_book.bids[0][0]",
+          "futures.order_book.asks[0][0]"
+        ]
+      }
+    },
+    {
+      "type": "call",
+      "tool": "mcp__market__market_read",
+      "via": "tool_call",
+      "args": {
+        "namespace": "substrate.density",
+        "path": "output.book_walls.bids",
+        "count": 20
+      }
+    },
+    {
+      "type": "call",
+      "tool": "mcp__market__market_read",
+      "via": "tool_call",
+      "args": {
+        "namespace": "substrate.density",
+        "path": "output.book_walls.asks",
+        "count": 20
+      }
+    },
+    {
+      "type": "result",
+      "tool": "tool_call"
+    },
+    {
+      "type": "result",
+      "tool": "tool_call"
+    },
+    {
+      "type": "result",
+      "tool": "tool_call"
+    },
+    {
+      "type": "result",
+      "tool": "tool_call"
+    },
+    {
+      "type": "result",
+      "tool": "tool_call"
+    },
+    {
+      "type": "call",
+      "tool": "mcp__market_compute__market_read",
+      "via": "tool_call",
+      "args": {
+        "namespace": "substrate.density",
+        "mode": "describe"
+      }
+    },
+    {
+      "type": "call",
+      "tool": "tool_describe",
+      "via": "tool_call",
+      "args": {}
+    },
+    {
+      "type": "result",
+      "tool": "tool_call"
+    },
+    {
+      "type": "result",
+      "tool": "tool_call"
+    },
+    {
+      "type": "call",
+      "tool": "tool_search",
+      "args": {}
+    },
+    {
+      "type": "result",
+      "tool": "tool_search"
+    },
+    {
+      "type": "call",
+      "tool": "market_read",
+      "via": "tool_call",
+      "args": {
+        "namespace": "substrate.density",
+        "mode": "describe"
+      }
+    },
+    {
+      "type": "result",
+      "tool": "market_read",
+      "status": "ok",
+      "reason": null,
+      "namespace": "substrate.density",
+      "mode": "describe",
+      "projection": {}
+    },
+    {
+      "type": "call",
+      "tool": "market_read",
+      "via": "tool_call",
+      "args": {
+        "namespace": "substrate.ladders",
+        "mode": "view",
+        "fields": [
+          "output.reference.mid",
+          "observed_at_ms",
+          "age_ms"
+        ]
+      }
+    },
+    {
+      "type": "result",
+      "tool": "market_read",
+      "status": "error",
+      "reason": "key 'age_ms' not found at '<root>'; available: computed_at_ms, freshness, horizons, missing_inputs, observed_at_ms, output, provenance, schema_version, status, substrate, symbol, trigger",
+      "namespace": "substrate.ladders",
+      "path": "fields",
+      "projection": {}
+    },
+    {
+      "type": "call",
+      "tool": "market_read",
+      "via": "tool_call",
+      "args": {
+        "namespace": "substrate.ladders",
+        "mode": "view",
+        "fields": [
+          "output.reference.mid",
+          "observed_at_ms",
+          "computed_at_ms",
+          "status",
+          "provenance"
+        ]
+      }
+    },
+    {
+      "type": "result",
+      "tool": "market_read",
+      "status": "ok",
+      "reason": null,
+      "namespace": "substrate.ladders",
+      "age_ms": 43204,
+      "mode": "view",
+      "projection": {
+        "complete": true,
+        "omitted": [],
+        "withheld_arrays": [],
+        "truncated_values_count": 0
+      },
+      "payload": {
+        "output.reference.mid": 58.335,
+        "observed_at_ms": 1797998224722,
+        "computed_at_ms": 1797998223840,
+        "status": "healthy"
+      }
+    },
+    {
+      "type": "call",
+      "tool": "market_read",
+      "via": "tool_call",
+      "args": {
+        "namespace": "substrate.density",
+        "mode": "view",
+        "fields": [
+          "observed_at_ms",
+          "computed_at_ms",
+          "status",
+          "provenance"
+        ]
+      }
+    },
+    {
+      "type": "result",
+      "tool": "market_read",
+      "status": "ok",
+      "reason": null,
+      "namespace": "substrate.density",
+      "age_ms": 62226,
+      "mode": "view",
+      "projection": {
+        "complete": true,
+        "omitted": [],
+        "withheld_arrays": [],
+        "truncated_values_count": 0
+      },
+      "payload": {
+        "observed_at_ms": 1797998206809,
+        "computed_at_ms": 1797998207633,
+        "status": "degraded"
+      }
+    },
+    {
+      "type": "call",
+      "tool": "market_read",
+      "via": "tool_call",
+      "args": {
+        "namespace": "raw.latest",
+        "mode": "view",
+        "fields": [
+          "observed_at_ms",
+          "futures.order_book.T",
+          "futures.order_book.bids[0][0]",
+          "futures.order_book.asks[0][0]"
+        ]
+      }
+    },
+    {
+      "type": "result",
+      "tool": "market_read",
+      "status": "ok",
+      "reason": null,
+      "namespace": "raw.latest",
+      "age_ms": 18821,
+      "mode": "view",
+      "projection": {
+        "complete": true,
+        "omitted": [],
+        "withheld_arrays": [],
+        "truncated_values_count": 0
+      },
+      "payload": {
+        "observed_at_ms": 1797998252913,
+        "futures.order_book.T": 1797998253020,
+        "futures.order_book.bids[0][0]": "58.3400",
+        "futures.order_book.asks[0][0]": "58.3500"
+      }
+    },
+    {
+      "type": "call",
+      "tool": "market_read",
+      "via": "tool_call",
+      "args": {
+        "namespace": "substrate.density",
+        "path": "output.book_walls.bids",
+        "count": 20
+      }
+    },
+    {
+      "type": "result",
+      "tool": "market_read",
+      "status": "ok",
+      "reason": null,
+      "namespace": "substrate.density",
+      "path": "output.book_walls.bids",
+      "age_ms": 65456,
+      "slice": {
+        "path": "output.book_walls.bids",
+        "total": 23,
+        "offset": 0,
+        "count": 20,
+        "returned": 20,
+        "has_more": true,
+        "next_offset": 20,
+        "capped": false
+      },
+      "mode": "view",
+      "projection": {
+        "complete": true,
+        "omitted": [],
+        "withheld_arrays": [],
+        "truncated_values_count": 0
+      },
+      "payload": [
+        {
+          "price": 56.81,
+          "qty": 27634.225,
+          "notional": 1569900.32225,
+          "spot_qty": 33.885,
+          "fut_qty": 27600.34,
+          "spot_pct": 0.12261968627670941
+        },
+        {
+          "price": 57.54,
+          "qty": 25224.409,
+          "notional": 1451412.49386,
+          "spot_qty": 8.699,
+          "fut_qty": 25215.71,
+          "spot_pct": 0.03448643732346712
+        },
+        {
+          "price": 56.73,
+          "qty": 22715.728,
+          "notional": 1288663.24944,
+          "spot_qty": 1.108,
+          "fut_qty": 22714.62,
+          "spot_pct": 0.004877677704188042
+        },
+        {
+          "price": 57.8,
+          "qty": 21322.154,
+          "notional": 1232420.5011999998,
+          "spot_qty": 237.064,
+          "fut_qty": 21085.09,
+          "spot_pct": 1.1118201284917086
+        },
+        {
+          "price": 56.0,
+          "qty": 21096.515,
+          "notional": 1181404.8399999999,
+          "spot_qty": 7779.915,
+          "fut_qty": 13316.6,
+          "spot_pct": 36.877726013040544
+        },
+        {
+          "price": 57.24,
+          "qty": 20544.682,
+          "notional": 1175977.5976800001,
+          "spot_qty": 16.792,
+          "fut_qty": 20527.89,
+          "spot_pct": 0.08173404679614901
+        },
+        {
+          "price": 58.14,
+          "qty": 19546.019,
+          "notional": 1136405.5446600001,
+          "spot_qty": 41.619,
+          "fut_qty": 19504.4,
+          "spot_pct": 0.21292826943430268
+        },
+        {
+          "price": 57.45,
+          "qty": 19741.088000000003,
+          "notional": 1134125.5056000003,
+          "spot_qty": 167.348,
+          "fut_qty": 19573.74,
+          "spot_pct": 0.8477141685402547
+        },
+        {
+          "price": 57.0,
+          "qty": 19678.135,
+          "notional": 1121653.6949999998,
+          "spot_qty": 6079.325,
+          "fut_qty": 13598.81,
+          "spot_pct": 30.893806755569063
+        },
+        {
+          "price": 57.69,
+          "qty": 17469.65,
+          "notional": 1007824.1085000001,
+          "spot_qty": 70.97,
+          "fut_qty": 17398.68,
+          "spot_pct": 0.40624740621592303
+        },
+        {
+          "price": 58.0,
+          "qty": 16682.287,
+          "notional": 967572.6460000001,
+          "spot_qty": 4016.857,
+          "fut_qty": 12665.43,
+          "spot_pct": 24.078575077865523
+        },
+        {
+          "price": 58.1,
+          "qty": 16640.260000000002,
+          "notional": 966799.1060000001,
+          "spot_qty": 4231.59,
+          "fut_qty": 12408.67,
+          "spot_pct": 25.429831024274858
+        },
+        {
+          "price": 57.5,
+          "qty": 14711.241,
+          "notional": 845896.3575,
+          "spot_qty": 1147.861,
+          "fut_qty": 13563.38,
+          "spot_pct": 7.802611621956299
+        },
+        {
+          "price": 57.59,
+          "qty": 12947.261,
+          "notional": 745632.7609900001,
+          "spot_qty": 2.611,
+          "fut_qty": 12944.65,
+          "spot_pct": 0.020166427478367818
+        },
+        {
+          "price": 56.5,
+          "qty": 12009.814,
+          "notional": 678554.491,
+          "spot_qty": 1618.834,
+          "fut_qty": 10390.98,
+          "spot_pct": 13.479259545568315
+        },
+        {
+          "price": 57.82,
+          "qty": 10431.869999999999,
+          "notional": 603170.7233999999,
+          "spot_qty": 3.82,
+          "fut_qty": 10428.05,
+          "spot_pct": 0.03661855448735462
+        },
+        {
+          "price": 56.01,
+          "qty": 6512.146000000001,
+          "notional": 364745.29746000003,
+          "spot_qty": 56.426,
+          "fut_qty": 6455.72,
+          "spot_pct": 0.8664732025356925
+        },
+        {
+          "price": 55.5,
+          "qty": 6082.002,
+          "notional": 337551.11100000003,
+          "spot_qty": 760.332,
+          "fut_qty": 5321.67,
+          "spot_pct": 12.50134412977832
+        },
+        {
+          "price": 55.46,
+          "qty": 5647.223000000001,
+          "notional": 313194.9875800001,
+          "spot_qty": 22.953,
+          "fut_qty": 5624.27,
+          "spot_pct": 0.40644755838400565
+        },
+        {
+          "price": 56.02,
+          "qty": 4351.456,
+          "notional": 243768.56512,
+          "spot_qty": 9.366,
+          "fut_qty": 4342.09,
+          "spot_pct": 0.21523830184655432
+        }
+      ]
+    },
+    {
+      "type": "call",
+      "tool": "market_read",
+      "via": "tool_call",
+      "args": {
+        "namespace": "substrate.density",
+        "path": "output.book_walls.bids",
+        "offset": 20,
+        "count": 5
+      }
+    },
+    {
+      "type": "result",
+      "tool": "market_read",
+      "status": "ok",
+      "reason": null,
+      "namespace": "substrate.density",
+      "path": "output.book_walls.bids",
+      "age_ms": 67041,
+      "slice": {
+        "path": "output.book_walls.bids",
+        "total": 23,
+        "offset": 20,
+        "count": 5,
+        "returned": 3,
+        "has_more": false,
+        "next_offset": null,
+        "capped": false
+      },
+      "mode": "view",
+      "projection": {
+        "complete": true,
+        "omitted": [],
+        "withheld_arrays": [],
+        "truncated_values_count": 0
+      },
+      "payload": [
+        {
+          "price": 56.03,
+          "qty": 4164.724,
+          "notional": 233349.48572000003,
+          "spot_qty": 6.734,
+          "fut_qty": 4157.99,
+          "spot_pct": 0.16169138699227126
+        },
+        {
+          "price": 55.98,
+          "qty": 3571.1130000000003,
+          "notional": 199910.90574000002,
+          "spot_qty": 11.483,
+          "fut_qty": 3559.63,
+          "spot_pct": 0.32155241237115706
+        },
+        {
+          "price": 55.78,
+          "qty": 2697.714,
+          "notional": 150478.48692,
+          "spot_qty": 150.574,
+          "fut_qty": 2547.14,
+          "spot_pct": 5.581540519121004
+        }
+      ]
+    },
+    {
+      "type": "call",
+      "tool": "market_read",
+      "via": "tool_call",
+      "args": {
+        "namespace": "substrate.density",
+        "path": "output.book_walls.asks",
+        "count": 20
+      }
+    },
+    {
+      "type": "result",
+      "tool": "market_read",
+      "status": "ok",
+      "reason": null,
+      "namespace": "substrate.density",
+      "path": "output.book_walls.asks",
+      "age_ms": 68879,
+      "slice": {
+        "path": "output.book_walls.asks",
+        "total": 18,
+        "offset": 0,
+        "count": 20,
+        "returned": 18,
+        "has_more": false,
+        "next_offset": null,
+        "capped": false
+      },
+      "mode": "view",
+      "projection": {
+        "complete": true,
+        "omitted": [],
+        "withheld_arrays": [],
+        "truncated_values_count": 0
+      },
+      "payload": [
+        {
+          "price": 60.04,
+          "qty": 24810.269999999997,
+          "notional": 1489608.6107999997,
+          "spot_qty": 1.51,
+          "fut_qty": 24808.76,
+          "spot_pct": 0.006086189307895481
+        },
+        {
+          "price": 59.11,
+          "qty": 21407.201999999997,
+          "notional": 1265379.7102199998,
+          "spot_qty": 1.782,
+          "fut_qty": 21405.42,
+          "spot_pct": 0.008324301326254594
+        },
+        {
+          "price": 58.62,
+          "qty": 21371.551,
+          "notional": 1252800.31962,
+          "spot_qty": 1722.141,
+          "fut_qty": 19649.41,
+          "spot_pct": 8.058100228663797
+        },
+        {
+          "price": 59.56,
+          "qty": 19425.076,
+          "notional": 1156957.5265600001,
+          "spot_qty": 2.516,
+          "fut_qty": 19422.56,
+          "spot_pct": 0.012952330276597115
+        },
+        {
+          "price": 58.7,
+          "qty": 19460.286,
+          "notional": 1142318.7882,
+          "spot_qty": 3920.746,
+          "fut_qty": 15539.54,
+          "spot_pct": 20.14742229379363
+        },
+        {
+          "price": 59.22,
+          "qty": 16700.799,
+          "notional": 989021.3167799999,
+          "spot_qty": 2.499,
+          "fut_qty": 16698.3,
+          "spot_pct": 0.014963355944826354
+        },
+        {
+          "price": 59.0,
+          "qty": 15250.742999999999,
+          "notional": 899793.8369999999,
+          "spot_qty": 450.353,
+          "fut_qty": 14800.39,
+          "spot_pct": 2.952990552657009
+        },
+        {
+          "price": 59.33,
+          "qty": 13392.812,
+          "notional": 794595.53596,
+          "spot_qty": 261.462,
+          "fut_qty": 13131.35,
+          "spot_pct": 1.952256180404832
+        },
+        {
+          "price": 58.97,
+          "qty": 13025.592999999999,
+          "notional": 768119.2192099999,
+          "spot_qty": 1.193,
+          "fut_qty": 13024.4,
+          "spot_pct": 0.009158892036623593
+        },
+        {
+          "price": 59.21,
+          "qty": 12355.974,
+          "notional": 731597.22054,
+          "spot_qty": 2.674,
+          "fut_qty": 12353.3,
+          "spot_pct": 0.021641353405243487
+        },
+        {
+          "price": 59.3,
+          "qty": 9987.258,
+          "notional": 592244.3994,
+          "spot_qty": 14.028,
+          "fut_qty": 9973.23,
+          "spot_pct": 0.1404589728231713
+        },
+        {
+          "price": 59.1,
+          "qty": 7791.857999999999,
+          "notional": 460498.80779999995,
+          "spot_qty": 1.668,
+          "fut_qty": 7790.19,
+          "spot_pct": 0.021406960958477425
+        },
+        {
+          "price": 61.0,
+          "qty": 6955.266,
+          "notional": 424271.22599999997,
+          "spot_qty": 2849.216,
+          "fut_qty": 4106.05,
+          "spot_pct": 40.96487467193922
+        },
+        {
+          "price": 58.96,
+          "qty": 6415.948,
+          "notional": 378284.29408,
+          "spot_qty": 3.148,
+          "fut_qty": 6412.8,
+          "spot_pct": 0.04906523556612367
+        },
+        {
+          "price": 58.95,
+          "qty": 6222.726000000001,
+          "notional": 366829.6977000001,
+          "spot_qty": 0.666,
+          "fut_qty": 6222.06,
+          "spot_pct": 0.01070270489171466
+        },
+        {
+          "price": 60.7,
+          "qty": 5794.927,
+          "notional": 351752.0689,
+          "spot_qty": 75.187,
+          "fut_qty": 5719.74,
+          "spot_pct": 1.2974624184221821
+        },
+        {
+          "price": 60.72,
+          "qty": 5494.049,
+          "notional": 333598.65528,
+          "spot_qty": 6.589,
+          "fut_qty": 5487.46,
+          "spot_pct": 0.11992976400465305
+        },
+        {
+          "price": 60.83,
+          "qty": 4529.487999999999,
+          "notional": 275528.75503999996,
+          "spot_qty": 11.788,
+          "fut_qty": 4517.7,
+          "spot_pct": 0.26025016514007765
+        }
+      ]
+    },
+    {
+      "type": "call",
+      "tool": "wall_analysis",
+      "via": "tool_call",
+      "args": {
+        "operation": "levels",
+        "side": "both",
+        "band_bps": 100,
+        "top_n": 20
+      }
+    },
+    {
+      "type": "result",
+      "tool": "wall_analysis",
+      "status": "ok",
+      "operation": "levels",
+      "scope": {
+        "symbol": "SOLUSDT",
+        "venue": "futures"
+      },
+      "sources": [
+        {
+          "namespace": "substrate.ladders",
+          "status": "healthy",
+          "age_ms": 55407,
+          "observed_at_ms": 1797998224722,
+          "computed_at_ms": 1797998223840
+        },
+        {
+          "namespace": "substrate.density",
+          "status": "degraded",
+          "age_ms": 71626,
+          "observed_at_ms": 1797998206809,
+          "computed_at_ms": 1797998207633,
+          "warnings": [
+            "source status degraded",
+            "missing_inputs present in source view"
+          ]
+        }
+      ],
+      "warnings": [],
+      "result": {
+        "mid": 58.335,
+        "mid_source": "substrate.ladders.output.reference.mid",
+        "side": "both",
+        "band_bps": 100.0,
+        "min_notional": 0.0,
+        "top_n": 20,
+        "matched": 7,
+        "returned": 7,
+        "truncated_by_top_n": false,
+        "walls": [
+          {
+            "side": "ask",
+            "price": 58.62,
+            "qty": 21371.551,
+            "notional": 1252800.31962,
+            "distance_bps": 48.855747,
+            "distance_pct": 0.488557,
+            "spot_qty": 1722.141,
+            "fut_qty": 19649.41,
+            "spot_pct": 8.058100228663797,
+            "ratio": 4.144340370508555
+          },
+          {
+            "side": "bid",
+            "price": 57.8,
+            "qty": 21322.154,
+            "notional": 1232420.5011999998,
+            "distance_bps": -91.711665,
+            "distance_pct": -0.917117,
+            "spot_qty": 237.064,
+            "fut_qty": 21085.09,
+            "spot_pct": 1.1118201284917086,
+            "ratio": 9.113094818327095
+          },
+          {
+            "side": "ask",
+            "price": 58.7,
+            "qty": 19460.286,
+            "notional": 1142318.7882,
+            "distance_bps": 62.569641,
+            "distance_pct": 0.625696,
+            "spot_qty": 3920.746,
+            "fut_qty": 15539.54,
+            "spot_pct": 20.14742229379363,
+            "ratio": 4.938743351923563
+          },
+          {
+            "side": "bid",
+            "price": 58.14,
+            "qty": 19546.019,
+            "notional": 1136405.5446600001,
+            "distance_bps": -33.427616,
+            "distance_pct": -0.334276,
+            "spot_qty": 41.619,
+            "fut_qty": 19504.4,
+            "spot_pct": 0.21292826943430268,
+            "ratio": 4.267500588947695
+          },
+          {
+            "side": "bid",
+            "price": 58.0,
+            "qty": 16682.287,
+            "notional": 967572.6460000001,
+            "distance_bps": -57.426931,
+            "distance_pct": -0.574269,
+            "spot_qty": 4016.857,
+            "fut_qty": 12665.43,
+            "spot_pct": 24.078575077865523,
+            "ratio": 4.042239243768735
+          },
+          {
+            "side": "bid",
+            "price": 58.1,
+            "qty": 16640.260000000002,
+            "notional": 966799.1060000001,
+            "distance_bps": -40.284563,
+            "distance_pct": -0.402846,
+            "spot_qty": 4231.59,
+            "fut_qty": 12408.67,
+            "spot_pct": 25.429831024274858,
+            "ratio": 3.5636273690443625
+          },
+          {
+            "side": "bid",
+            "price": 57.82,
+            "qty": 10431.869999999999,
+            "notional": 603170.7233999999,
+            "distance_bps": -88.283192,
+            "distance_pct": -0.882832,
+            "spot_qty": 3.82,
+            "fut_qty": 10428.05,
+            "spot_pct": 0.03661855448735462,
+            "ratio": 4.048094224913396
+          }
+        ]
+      }
+    },
+    {
+      "type": "call",
+      "tool": "wall_analysis",
+      "via": "tool_call",
+      "args": {
+        "operation": "balance",
+        "band_bps": 100
+      }
+    },
+    {
+      "type": "result",
+      "tool": "wall_analysis",
+      "status": "ok",
+      "operation": "balance",
+      "scope": {
+        "symbol": "SOLUSDT",
+        "venue": "futures"
+      },
+      "sources": [
+        {
+          "namespace": "substrate.ladders",
+          "status": "healthy",
+          "age_ms": 57212,
+          "observed_at_ms": 1797998224722,
+          "computed_at_ms": 1797998223840
+        },
+        {
+          "namespace": "substrate.density",
+          "status": "degraded",
+          "age_ms": 73489,
+          "observed_at_ms": 1797998206809,
+          "computed_at_ms": 1797998207633,
+          "warnings": [
+            "source status degraded",
+            "missing_inputs present in source view"
+          ]
+        }
+      ],
+      "warnings": [],
+      "result": {
+        "mid": 58.335,
+        "mid_source": "substrate.ladders.output.reference.mid",
+        "band_bps": 100.0,
+        "min_notional": 0.0,
+        "bid": {
+          "wall_count": 5,
+          "qty": 84622.59,
+          "notional": 4906368.52126
+        },
+        "ask": {
+          "wall_count": 2,
+          "qty": 40831.837,
+          "notional": 2395119.10782
+        },
+        "total_wall_count": 7,
+        "net_notional": 2511249.41344,
+        "bid_ask_notional_ratio": 2.048486,
+        "bid_ask_qty_ratio": 2.072466
+      }
+    },
+    {
+      "type": "result",
+      "tool": "tool_call"
+    },
+    {
+      "type": "result",
+      "tool": "tool_call"
+    },
+    {
+      "type": "result",
+      "tool": "tool_call"
+    },
+    {
+      "type": "result",
+      "tool": "tool_call"
+    },
+    {
+      "type": "result",
+      "tool": "tool_call"
+    },
+    {
+      "type": "result",
+      "tool": "tool_call"
+    }
+  ],
+  "route": {
+    "model": "z-ai/glm-5.3-flash",
+    "provider": "openrouter",
+    "surface": "cli",
+    "history": "0"
+  },
+  "query": "Give me the current bid and ask walls for SOLUSDT perps (futures), as published by the runtime, plus a fresh-book check.",
+  "started_utc": "2026-12-23T03:56:24+00:00",
+  "finished_utc": "2026-12-23T03:58:53+00:00",
+  "candidate_image": "sha256:84a52b88fb161618be6b6cd9b5d8a7108f42ad5c11e277bd424e741af8467670",
+  "candidate_soul_sha256": "5463b924340e57ee7dbb489a16af5820a75801714fbe724d3446351e2352cc6a",
+  "cli_exit": 0,
+  "stdout_matches_session_reply": true
+}

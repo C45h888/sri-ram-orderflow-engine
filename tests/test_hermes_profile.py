@@ -252,6 +252,31 @@ class ShippedProfileTests(unittest.TestCase):
         for dead in ("__surface__", "ns.read"):
             self.assertNotIn(dead, text)
 
+    def test_wall_only_report_is_rendered_in_the_identity_without_skills_tools(self):
+        soul = (self.home / "SOUL.md").read_text()
+        report = soul.split("## Interactive wall-plane report (CLI and Telegram)", 1)[1]
+        report = report.split("## Who you are talking to", 1)[0]
+        config = yaml.safe_load((self.home / "config.yaml").read_text())
+        for surface in ("cli", "telegram"):
+            self.assertNotIn("skills", config["platform_toolsets"][surface])
+        doctrine = (self.home / "skills" / "market-doctrine" / "SKILL.md").read_text()
+        self.assertIn("not the full-read opening", doctrine)
+        self.assertIn("plain-text monitor contract", doctrine)
+        labels = ("ANCHOR", "1) PUBLISHED WALLS IN BAND (derived)",
+                  "2) PUBLISHED BID WALL LIST", "3) PUBLISHED ASK WALL LIST",
+                  "4) FRESH-BOOK CHECK", "5) OTHER PUBLISHED WALL CONSTRUCTS", "DATA NOTES")
+        positions = [report.index(f"**{label}**") for label in labels]
+        self.assertEqual(positions, sorted(positions))
+
+        for requirement in ("compute_receipt", "`wall_analysis` `levels`", "`balance`",
+                            "output.book_walls.bids", "output.book_walls.asks", "data.slice",
+                            "combined spot + futures", "futures.order_book.T",
+                            "futures.order_book.bids[0][0]", "futures.order_book.asks[0][0]",
+                            "raw `observed_at_ms` minus wall `observed_at_ms`", "`gap: n/a`",
+                            "`fut_qty`", "`micro.book`", "level is unknown"):
+            with self.subTest(requirement=requirement):
+                self.assertIn(requirement, report)
+
     def test_no_secrets_in_the_rendered_profile(self):
         for path in self.home.rglob("*"):
             if path.is_file():
@@ -447,7 +472,8 @@ class EntrypointContractTests(unittest.TestCase):
         self.assertEqual(env["PROBE_BIND_HOST"], "calculation-probe")
         # The door binds the READER-only credentials, under names that
         # cannot collide with the worker plane's RW credentials.
-        self.assertIn("interpret:", env["PROBE_REDIS_URL"])
+        self.assertEqual(env["PROBE_REDIS_URL"], "redis://interpret@redis:6379/0")
+        self.assertEqual(env["REDIS_READER_PASSWORD_FILE"], "/run/secrets/redis_probe_password")
         self.assertIn("interpret_ro:", env["READER_DATABASE_URL"])
         # The healthcheck uses the scoped probe alias, not container loopback.
         self.assertEqual(calc["healthcheck"]["test"][0], "CMD-SHELL")

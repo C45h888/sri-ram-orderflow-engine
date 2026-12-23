@@ -1,0 +1,44 @@
+**Published walls** — `substrate.density` (redis-live, writer substrate_worker.density), observed_at 1797997604772 (~50s before the book read), `output.book_walls`. 21 bid walls, 15 ask walls, sorted by notional. Mid reference from the fresh book below: 58.505 — distances are my derivation, not the system's.
+
+Bids (top 10 of 21, `output.book_walls.bids`):
+
+| price | qty | notional ($) | dist from mid |
+|---|---|---|---|
+| 57.50 | 30,921.6 | 1,777,992 | -1.73% |
+| 57.00 | 27,078.2 | 1,543,457 | -2.57% |
+| 56.81 | 25,581.1 | 1,453,263 | -2.90% |
+| 57.54 | 24,295.8 | 1,397,979 | -1.65% |
+| 57.80 | 21,424.1 | 1,238,316 | -1.21% |
+| 56.00 | 21,948.9 | 1,229,139 | -4.29% |
+| 56.74 | 21,357.0 | 1,211,796 | -3.01% |
+| 57.69 | 19,532.6 | 1,126,838 | -1.39% |
+| 58.00 | 18,974.4 | 1,100,515 | -0.86% |
+| 57.52 | 18,479.0 | 1,062,910 | -1.69% |
+
+Ask side (top 10 of 15, `output.book_walls.asks`):
+
+| price | qty | notional ($) | dist from mid |
+|---|---|---|---|
+| 59.98 | 23,748.5 | 1,424,435 | +2.52% |
+| 59.09 | 22,044.8 | 1,302,626 | +1.00% |
+| 59.51 | 20,033.7 | 1,192,203 | +1.72% |
+| 59.75 | 18,290.3 | 1,092,847 | +2.13% |
+| 58.98 | 17,824.3 | 1,051,279 | +0.81% |
+| 59.22 | 17,494.6 | 1,036,031 | +1.23% |
+| 59.29 | 16,300.1 | 966,432 | +1.34% |
+| 58.58 | 16,123.6 | 944,520 | +0.13% |
+| 59.33 | 14,059.4 | 834,145 | +1.41% |
+| 59.08 | 10,104.6 | 596,978 | +0.99% |
+
+Spot/fut split matters on a few: 57.50 wall is 96% futures (ratio 9.7); 57.00 is 22.9% spot; 56.00 is 35.6% spot; 61.00 ask is 54.3% spot (ratio 28.5). Nearly everything else is futures-only.
+
+**Fresh-book check** — `micro.book`, age 6 ms at read, received_ts 1797997655223 (≈50 s newer than the wall plane):
+- Best bid 58.5000 × 3,181.03
+- Best ask 58.5100 × 455.65
+- Spread 0.01 (1.7 bps, derived)
+- Top-of-book bid notional ~$186k (derived: 3,181.03 × 58.50) — there is no published wall at the touch; nearest large bid wall is 58.00 (-0.86%), nearest large ask wall 58.58 (+0.13%).
+
+DATA NOTES:
+- `substrate.density.status = "degraded"` — `missing_inputs: ["horizon_degraded: 4h oldest_entry_ms=1797983582603"]`; the 4h horizon's oldest segment is stale (14 segments present). The 15-min window inputs were fresh at build (stream_staleness 12.1 s, 3,254 futures / 1,331 spot trades).
+- The wall plane is a ~50 s snapshot vs a live book; walls move. Treat as dated, not current.
+- The walls combine spot + futures (`book_walls` is the combined plane); the fresh futures book is a separate observation and does not replace it.

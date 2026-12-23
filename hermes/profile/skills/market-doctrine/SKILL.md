@@ -445,6 +445,12 @@ final message as:
    always safe to show; only add trade semantics when the operator asks for
    it.
 
+### 4.1 Wall-plane report (CLI and Telegram)
+
+For interactive wall-only requests use the `Interactive wall-plane report`
+contract in `SOUL.md`, not the full-read opening above. Keep the report
+self-contained rather than importing prior-chat deltas by default.
+
 ## 5. Monitor / ambient cycle output
 
 When producing a monitor cycle (recurring or ambient check), use the

@@ -1,0 +1,86 @@
+**ANCHOR**
+
+- Wall mid/source: `market.read(substrate.ladders) → data.payload.output.reference.mid` = **58.465** (`substrate.ladders.output.reference.mid` per wall_analysis; never the fresh-book mid)
+- Wall plane (substrate.density, the book_walls source): `observed_at_ms` 1797997965677, `computed_at_ms` 1797997965542 — **degraded** (`substrate.density` → status; `missing_inputs` = `horizon_degraded: 4h oldest_entry_ms=1797983582603`; `freshness.input_fingerprint.observed_at_ms` 1797997965677, stream_staleness 12,902 ms)
+- Ladders plane (mid reference): `observed_at_ms` 1797997984315 — ~18.6 s newer than the density wall cut (derived from the two observed_at_ms)
+- Futures book (separate cut, raw.latest): `futures.order_book.T` 1797997983013, exchange `T` shown separately from pipeline `observed_at_ms` 1797997982774; best bid 58.4600 / best ask 58.4700 (`raw.latest` fields). Raw book is ~17.3 s newer than the density wall cut (derived: 1797997983013 − 1797997965677), and ~1.5 s older than the ladders observed timestamp.
+
+**1) PUBLISHED WALLS IN BAND (derived)** — wall_analysis `levels`, side=both, ±100 bps, top_n=20; matched 5, returned 5, no cap. Mid 58.465 from `substrate.ladders.output.reference.mid`. All labelled derived.
+
+side | price | qty | notional | dist_bps
+bid  | 57.92 | 25,985.58 | 1,505,084.91 | −93.2
+ask  | 58.90 | 13,338.44 | 785,634.23 | +74.4
+bid  | 58.00 | 11,757.69 | 681,945.85 | −79.5
+bid  | 57.91 | 11,209.17 | 649,122.92 | −94.9
+bid  | 58.02 | 8,931.37 | 518,197.91 | −76.1
+
+Balance (same band, min_notional 0):
+- bid: 4 walls, 57,883.80 qty, 3,354,351.59 notional
+- ask: 1 wall, 13,338.44 qty, 785,634.23 notional
+- net notional +2,568,717.35 bid-favored; bid/ask notional ratio 4.27; qty ratio 4.34
+
+**2) PUBLISHED BID WALL LIST** — `substrate.density → output.book_walls.bids`, published order, combined spot + futures, 23/23 shown (20 + page at offset 20).
+
+price | qty | notional | spot_qty | fut_qty
+56.81 | 35,243.53 | 2,002,184.88 | 42.67 | 35,200.86
+57.92 | 25,985.58 | 1,505,084.91 | 3.43 | 25,982.15
+57.00 | 26,393.35 | 1,504,421.01 | 6,138.56 | 20,254.79
+57.54 | 24,647.53 | 1,418,218.82 | 8.70 | 24,638.83
+57.33 | 24,677.92 | 1,414,785.21 | 13.00 | 24,664.92
+56.90 | 23,579.50 | 1,341,673.32 | 137.17 | 23,442.33
+57.80 | 21,523.52 | 1,244,059.69 | 237.06 | 21,286.46
+56.00 | 19,754.21 | 1,106,235.76 | 7,778.13 | 11,976.08
+57.69 | 17,969.48 | 1,036,659.36 | 2.98 | 17,966.50
+57.50 | 15,267.29 | 877,869.29 | 1,099.65 | 14,167.64
+56.80 | 14,919.42 | 847,423.28 | 256.45 | 14,662.97
+57.68 | 13,580.17 | 783,304.38 | 11.42 | 13,568.75
+58.00 | 11,757.69 | 681,945.85 | 4,006.11 | 7,751.58
+57.91 | 11,209.17 | 649,122.92 | 1.20 | 11,207.97
+58.02 | 8,931.37 | 518,197.91 | 163.68 | 8,767.69
+56.17 | 7,759.55 | 435,853.70 | 0.34 | 7,759.21
+56.16 | 7,382.02 | 414,574.36 | 9.78 | 7,372.24
+56.40 | 6,303.86 | 355,537.76 | 220.04 | 6,083.82
+56.14 | 6,264.95 | 351,714.41 | 7.38 | 6,257.57
+56.38 | 5,613.30 | 316,477.57 | 27.88 | 5,585.42
+56.15 | 5,206.63 | 292,352.44 | 20.82 | 5,185.81
+56.07 | 3,606.12 | 202,195.37 | 6.94 | 3,599.18
+56.10 | 2,834.31 | 159,004.57 | 1,515.67 | 1,318.64
+
+**3) PUBLISHED ASK WALL LIST** — `substrate.density → output.book_walls.asks`, 18/18 shown.
+
+price | qty | notional | spot_qty | fut_qty
+59.69 | 23,419.36 | 1,397,901.84 | 1.08 | 23,418.28
+59.46 | 22,669.16 | 1,347,907.96 | 4.62 | 22,664.54
+59.11 | 21,934.60 | 1,296,554.32 | 1.78 | 21,932.82
+60.17 | 20,701.30 | 1,245,597.46 | 19.75 | 20,681.55
+59.92 | 16,648.00 | 997,547.92 | 2.87 | 16,645.13
+59.22 | 16,083.11 | 952,441.54 | 8.82 | 16,074.29
+59.33 | 13,686.41 | 812,014.82 | 261.46 | 13,424.95
+58.90 | 13,338.44 | 785,634.23 | 104.75 | 13,233.69
+59.34 | 12,900.80 | 765,533.29 | 2.50 | 12,898.30
+59.10 | 12,621.09 | 745,906.54 | 1.76 | 12,619.33
+59.45 | 8,823.19 | 524,538.76 | 4.57 | 8,818.62
+60.89 | 8,412.85 | 512,258.44 | 1.56 | 8,411.29
+60.44 | 8,276.51 | 500,232.45 | 4.42 | 8,272.09
+60.83 | 6,514.36 | 396,268.40 | 11.79 | 6,502.57
+61.00 | 6,163.29 | 375,960.51 | 2,848.22 | 3,315.07
+60.87 | 5,996.88 | 365,030.02 | 3.38 | 5,993.50
+59.30 | 4,891.53 | 290,067.61 | 14.03 | 4,877.50
+60.90 | 4,633.60 | 282,186.30 | 7.94 | 4,625.66
+
+**4) FRESH-BOOK CHECK** — raw.latest futures book (T 1797997983013) is ~17.3 s **newer** than the density wall cut (1797997965677); newer does not imply fresh — that is a single snapshot ~10 s old at read. Verified raw futures levels at exact wall prices (raw.qty vs published fut_qty, all deltas **derived** via compute from cited inputs):
+
+price/side | wall fut_qty | raw book qty | Δ (raw − wall)
+58.00 bid | 7,751.58 | 6,279.12 | −1,472.46
+58.02 bid | 8,767.69 | 5,471.83 | −3,295.86
+57.92 bid | 25,982.15 | 26,977.36 | +995.21
+57.91 bid | 11,207.97 | 10,241.23 | −966.74
+58.90 ask | 13,233.69 | 3,112.27 | −10,121.42
+
+Notable: the 58.90 ask wall shows ~76% less futures depth in the newer raw snapshot — most likely book churn between cuts, but it is the only in-band ask wall and the divergence is large; treat its fut_qty as dated. Other deltas are within normal churn scale. Unseen raw levels are unknown, not zero.
+
+**DATA NOTES**
+- Wall tables (sections 2–3): `substrate.density → output.book_walls.bids/asks`, observed 1797997965677 — **degraded status** (missing input: 4h horizon oldest entry 1797983582603); wall rows themselves carry per-price spot/fut split.
+- Band metrics (section 1) and freshness: `substrate.ladders` (healthy, observed 1797997984315) + degraded density; combined only because scope, mid/source and source timestamps were present and agree (mid 58.465 in both).
+- Fresh-book check: `raw.latest` (observed 1797997982774, exchange T 1797997983013); exchange T reported separately, not as pipeline latency. Deltas derived via compute, inputs cited above; all reads this turn, not carried from prior reads.
+- No caps hit: bids 23/23, asks 18/18, levels 5/5 matched. Raw book arrays: 500 levels total, only first 51 bids / 50 asks read — walls outside that window were not re-verified against the fresh book.

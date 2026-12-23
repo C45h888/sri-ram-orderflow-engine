@@ -1,0 +1,520 @@
+{
+  "events": [
+    {
+      "type": "call",
+      "tool": "tool_describe",
+      "args": {}
+    },
+    {
+      "type": "result",
+      "tool": "tool_describe"
+    },
+    {
+      "type": "call",
+      "tool": "tool_call",
+      "args": {}
+    },
+    {
+      "type": "call",
+      "tool": "tool_call",
+      "args": {}
+    },
+    {
+      "type": "result",
+      "tool": "market_read",
+      "status": "ok",
+      "reason": null,
+      "namespace": "substrate.density",
+      "path": "",
+      "age_ms": 50576,
+      "mode": "manifest",
+      "projection": {
+        "complete": true,
+        "omitted": [],
+        "withheld_arrays": [],
+        "truncated_values_count": 0
+      }
+    },
+    {
+      "type": "result",
+      "tool": "market_read",
+      "status": "ok",
+      "reason": null,
+      "namespace": "micro.book",
+      "age_ms": 6,
+      "mode": "view",
+      "projection": {
+        "complete": true,
+        "omitted": [],
+        "withheld_arrays": [],
+        "truncated_values_count": 0
+      },
+      "payload": {
+        "exchange_ts_ms": 1797997655169,
+        "received_ts_ms": 1797997655223,
+        "bid_price": "58.5000",
+        "bid_qty": "3181.03",
+        "ask_price": "58.5100",
+        "ask_qty": "455.65"
+      }
+    },
+    {
+      "type": "call",
+      "tool": "tool_call",
+      "args": {}
+    },
+    {
+      "type": "result",
+      "tool": "tool_call"
+    },
+    {
+      "type": "call",
+      "tool": "tool_search",
+      "args": {}
+    },
+    {
+      "type": "result",
+      "tool": "tool_search"
+    },
+    {
+      "type": "call",
+      "tool": "tool_call",
+      "args": {}
+    },
+    {
+      "type": "result",
+      "tool": "market_read",
+      "status": "ok",
+      "reason": null,
+      "namespace": "substrate.density",
+      "path": "output",
+      "age_ms": 56761,
+      "mode": "manifest",
+      "projection": {
+        "complete": true,
+        "omitted": [],
+        "withheld_arrays": [],
+        "truncated_values_count": 0
+      }
+    },
+    {
+      "type": "call",
+      "tool": "tool_call",
+      "args": {}
+    },
+    {
+      "type": "result",
+      "tool": "market_read",
+      "status": "ok",
+      "reason": null,
+      "namespace": "substrate.density",
+      "path": "output.book_walls",
+      "age_ms": 58418,
+      "mode": "view",
+      "projection": {
+        "complete": false,
+        "omitted": [],
+        "withheld_arrays": [
+          "output.book_walls.bids",
+          "output.book_walls.asks"
+        ],
+        "truncated_values_count": 0
+      },
+      "payload": {}
+    },
+    {
+      "type": "call",
+      "tool": "tool_call",
+      "args": {}
+    },
+    {
+      "type": "call",
+      "tool": "tool_call",
+      "args": {}
+    },
+    {
+      "type": "result",
+      "tool": "market_read",
+      "status": "ok",
+      "reason": null,
+      "namespace": "substrate.density",
+      "path": "output.book_walls.bids",
+      "age_ms": 60365,
+      "slice": {
+        "path": "output.book_walls.bids",
+        "total": 21,
+        "offset": 0,
+        "count": 21,
+        "returned": 21,
+        "has_more": false,
+        "next_offset": null,
+        "capped": false
+      },
+      "mode": "view",
+      "projection": {
+        "complete": true,
+        "omitted": [],
+        "withheld_arrays": [],
+        "truncated_values_count": 0
+      },
+      "payload": [
+        {
+          "price": 57.5,
+          "qty": 30921.604,
+          "notional": 1777992.23,
+          "spot_qty": 1229.894,
+          "fut_qty": 29691.71,
+          "spot_pct": 3.97745860790404
+        },
+        {
+          "price": 57.0,
+          "qty": 27078.199,
+          "notional": 1543457.343,
+          "spot_qty": 6195.309,
+          "fut_qty": 20882.89,
+          "spot_pct": 22.87932443365233
+        },
+        {
+          "price": 56.81,
+          "qty": 25581.114999999998,
+          "notional": 1453263.14315,
+          "spot_qty": 33.885,
+          "fut_qty": 25547.23,
+          "spot_pct": 0.13246099710665465
+        },
+        {
+          "price": 57.54,
+          "qty": 24295.769,
+          "notional": 1397978.54826,
+          "spot_qty": 8.699,
+          "fut_qty": 24287.07,
+          "spot_pct": 0.035804588033414374
+        },
+        {
+          "price": 57.8,
+          "qty": 21424.144,
+          "notional": 1238315.5232,
+          "spot_qty": 237.064,
+          "fut_qty": 21187.08,
+          "spot_pct": 1.1065272899584693
+        },
+        {
+          "price": 56.0,
+          "qty": 21948.917,
+          "notional": 1229139.352,
+          "spot_qty": 7808.307,
+          "fut_qty": 14140.61,
+          "spot_pct": 35.57490786447458
+        },
+        {
+          "price": 56.74,
+          "qty": 21356.996000000003,
+          "notional": 1211795.9530400003,
+          "spot_qty": 11.276,
+          "fut_qty": 21345.72,
+          "spot_pct": 0.05279768746503487
+        },
+        {
+          "price": 57.69,
+          "qty": 19532.64,
+          "notional": 1126838.0015999998,
+          "spot_qty": 1.77,
+          "fut_qty": 19530.87,
+          "spot_pct": 0.00906175509301354
+        },
+        {
+          "price": 58.0,
+          "qty": 18974.401,
+          "notional": 1100515.2580000001,
+          "spot_qty": 4002.371,
+          "fut_qty": 14972.03,
+          "spot_pct": 21.093530172573036
+        },
+        {
+          "price": 57.52,
+          "qty": 18478.956000000002,
+          "notional": 1062909.54912,
+          "spot_qty": 35.756,
+          "fut_qty": 18443.2,
+          "spot_pct": 0.19349577973993767
+        },
+        {
+          "price": 58.09,
+          "qty": 16166.042,
+          "notional": 939085.3797800001,
+          "spot_qty": 2.142,
+          "fut_qty": 16163.9,
+          "spot_pct": 0.013249996505019596
+        },
+        {
+          "price": 58.2,
+          "qty": 15666.937,
+          "notional": 911815.7334,
+          "spot_qty": 25.267,
+          "fut_qty": 15641.67,
+          "spot_pct": 0.1612759405364303
+        },
+        {
+          "price": 57.29,
+          "qty": 14149.788,
+          "notional": 810641.35452,
+          "spot_qty": 8.598,
+          "fut_qty": 14141.19,
+          "spot_pct": 0.06076416127223956
+        },
+        {
+          "price": 58.24,
+          "qty": 11923.594,
+          "notional": 694430.11456,
+          "spot_qty": 36.694,
+          "fut_qty": 11886.9,
+          "spot_pct": 0.30774278292266577
+        },
+        {
+          "price": 58.15,
+          "qty": 11736.111,
+          "notional": 682454.85465,
+          "spot_qty": 5683.831,
+          "fut_qty": 6052.28,
+          "spot_pct": 48.430276434842845
+        },
+        {
+          "price": 57.9,
+          "qty": 11489.031,
+          "notional": 665214.8949000001,
+          "spot_qty": 80.241,
+          "fut_qty": 11408.79,
+          "spot_pct": 0.698413991571613
+        },
+        {
+          "price": 57.75,
+          "qty": 9923.009,
+          "notional": 573053.76975,
+          "spot_qty": 15.349,
+          "fut_qty": 9907.66,
+          "spot_pct": 0.15468090374603108
+        },
+        {
+          "price": 57.94,
+          "qty": 8920.894,
+          "notional": 516876.59836,
+          "spot_qty": 1.004,
+          "fut_qty": 8919.89,
+          "spot_pct": 0.011254477409999492
+        },
+        {
+          "price": 57.93,
+          "qty": 8604.456,
+          "notional": 498456.13608,
+          "spot_qty": 1.276,
+          "fut_qty": 8603.18,
+          "spot_pct": 0.014829525538860331
+        },
+        {
+          "price": 57.55,
+          "qty": 6688.686,
+          "notional": 384933.8793,
+          "spot_qty": 66.646,
+          "fut_qty": 6622.04,
+          "spot_pct": 0.9963989937634986
+        },
+        {
+          "price": 56.02,
+          "qty": 6617.696,
+          "notional": 370723.32992,
+          "spot_qty": 9.366,
+          "fut_qty": 6608.33,
+          "spot_pct": 0.14152961997649935
+        }
+      ]
+    },
+    {
+      "type": "result",
+      "tool": "market_read",
+      "status": "ok",
+      "reason": null,
+      "namespace": "substrate.density",
+      "path": "output.book_walls.asks",
+      "age_ms": 60388,
+      "slice": {
+        "path": "output.book_walls.asks",
+        "total": 15,
+        "offset": 0,
+        "count": 15,
+        "returned": 15,
+        "has_more": false,
+        "next_offset": null,
+        "capped": false
+      },
+      "mode": "view",
+      "projection": {
+        "complete": true,
+        "omitted": [],
+        "withheld_arrays": [],
+        "truncated_values_count": 0
+      },
+      "payload": [
+        {
+          "price": 59.98,
+          "qty": 23748.499,
+          "notional": 1424434.97002,
+          "spot_qty": 28.859,
+          "fut_qty": 23719.64,
+          "spot_pct": 0.12151925896453498
+        },
+        {
+          "price": 59.09,
+          "qty": 22044.772,
+          "notional": 1302625.5774800002,
+          "spot_qty": 101.212,
+          "fut_qty": 21943.56,
+          "spot_pct": 0.45912019412130917
+        },
+        {
+          "price": 59.51,
+          "qty": 20033.666,
+          "notional": 1192203.4636600001,
+          "spot_qty": 1.276,
+          "fut_qty": 20032.39,
+          "spot_pct": 0.0063692785933438245
+        },
+        {
+          "price": 59.75,
+          "qty": 18290.329999999998,
+          "notional": 1092847.2174999998,
+          "spot_qty": 6.96,
+          "fut_qty": 18283.37,
+          "spot_pct": 0.03805289461699161
+        },
+        {
+          "price": 58.98,
+          "qty": 17824.334000000003,
+          "notional": 1051279.2193200001,
+          "spot_qty": 0.364,
+          "fut_qty": 17823.97,
+          "spot_pct": 0.002042152037770387
+        },
+        {
+          "price": 59.22,
+          "qty": 17494.609,
+          "notional": 1036030.74498,
+          "spot_qty": 2.499,
+          "fut_qty": 17492.11,
+          "spot_pct": 0.014284400411578219
+        },
+        {
+          "price": 59.29,
+          "qty": 16300.082,
+          "notional": 966431.86178,
+          "spot_qty": 1.332,
+          "fut_qty": 16298.75,
+          "spot_pct": 0.008171738031747327
+        },
+        {
+          "price": 58.58,
+          "qty": 16123.596000000001,
+          "notional": 944520.2536800001,
+          "spot_qty": 2235.816,
+          "fut_qty": 13887.78,
+          "spot_pct": 13.866732954608882
+        },
+        {
+          "price": 59.33,
+          "qty": 14059.411999999998,
+          "notional": 834144.9139599999,
+          "spot_qty": 55.612,
+          "fut_qty": 14003.8,
+          "spot_pct": 0.39554997036860434
+        },
+        {
+          "price": 59.08,
+          "qty": 10104.578,
+          "notional": 596978.46824,
+          "spot_qty": 2.188,
+          "fut_qty": 10102.39,
+          "spot_pct": 0.02165355148923587
+        },
+        {
+          "price": 59.21,
+          "qty": 6147.1539999999995,
+          "notional": 363972.98834,
+          "spot_qty": 2.674,
+          "fut_qty": 6144.48,
+          "spot_pct": 0.043499804950388424
+        },
+        {
+          "price": 60.71,
+          "qty": 5761.97,
+          "notional": 349809.1987,
+          "spot_qty": 4.75,
+          "fut_qty": 5757.22,
+          "spot_pct": 0.08243708315038085
+        },
+        {
+          "price": 61.0,
+          "qty": 5248.677,
+          "notional": 320169.29699999996,
+          "spot_qty": 2848.217,
+          "fut_qty": 2400.46,
+          "spot_pct": 54.26542726862408
+        },
+        {
+          "price": 60.75,
+          "qty": 4530.4400000000005,
+          "notional": 275224.23000000004,
+          "spot_qty": 4.39,
+          "fut_qty": 4526.05,
+          "spot_pct": 0.09690008034539689
+        },
+        {
+          "price": 60.83,
+          "qty": 4119.048,
+          "notional": 250561.68983999998,
+          "spot_qty": 11.788,
+          "fut_qty": 4107.26,
+          "spot_pct": 0.28618263249177966
+        }
+      ]
+    },
+    {
+      "type": "call",
+      "tool": "tool_call",
+      "args": {}
+    },
+    {
+      "type": "result",
+      "tool": "market_read",
+      "status": "ok",
+      "reason": null,
+      "namespace": "substrate.density",
+      "age_ms": 63269,
+      "mode": "view",
+      "projection": {
+        "complete": true,
+        "omitted": [],
+        "withheld_arrays": [],
+        "truncated_values_count": 0
+      },
+      "payload": {
+        "status": "degraded",
+        "missing_inputs": [
+          "horizon_degraded: 4h oldest_entry_ms=1797983582603"
+        ],
+        "observed_at_ms": 1797997604772
+      }
+    }
+  ],
+  "route": {
+    "model": "z-ai/glm-5.3-flash",
+    "provider": "openrouter",
+    "surface": "cli",
+    "history": "0"
+  },
+  "query": "Give me the current bid and ask walls for SOLUSDT perps (futures), as published by the runtime, plus a fresh-book check.",
+  "started_utc": "2026-12-23T03:47:08+00:00",
+  "finished_utc": "2026-12-23T03:47:53+00:00",
+  "candidate_image": "sha256:84a52b88fb161618be6b6cd9b5d8a7108f42ad5c11e277bd424e741af8467670",
+  "candidate_profile_sha256": "dfe84cc03124784a0002b3c77180ec94c452e8ed3cf66c3a925675b61001df87",
+  "cli_exit": 0,
+  "stdout_matches_session_reply": true
+}

@@ -71,6 +71,11 @@ wall analysis planes directly when they already answer; label
 `wall_analysis` results **derived** and cite the returned sources. Do not use
 it for orders, sizes, probabilities, or recommendations.
 
+For interactive current-wall requests, use the `SOUL.md` wall-plane report:
+published wall tables, separately labelled derived band metrics, and a
+futures book check. `substrate.density` `output.book_walls` combines spot and
+futures; the fresh futures book is a separate observation, not a replacement.
+
 ### Other tools
 
 Web search and extraction, memory, and clarifying questions are available.
