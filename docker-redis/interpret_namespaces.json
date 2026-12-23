@@ -1,0 +1,230 @@
+{
+  "analysis.auction": {
+    "kind": "latest",
+    "template": "latest:analysis:auction:{symbol}"
+  },
+  "analysis.auction.events": {
+    "kind": "stream",
+    "template": "stream:analysis:auction:{symbol}"
+  },
+  "analysis.demand": {
+    "kind": "latest",
+    "template": "latest:analysis:demand:{symbol}"
+  },
+  "analysis.demand.events": {
+    "kind": "stream",
+    "template": "stream:analysis:demand:{symbol}"
+  },
+  "analysis.floor_ledger": {
+    "kind": "latest",
+    "template": "latest:analysis:floor_ledger:{symbol}"
+  },
+  "analysis.floor_ledger.events": {
+    "kind": "stream",
+    "template": "stream:analysis:floor_ledger:{symbol}"
+  },
+  "analysis.liquidation": {
+    "kind": "latest",
+    "template": "latest:analysis:liquidation:{symbol}"
+  },
+  "analysis.liquidation.events": {
+    "kind": "stream",
+    "template": "stream:analysis:liquidation:{symbol}"
+  },
+  "analysis.oi_analysis": {
+    "kind": "latest",
+    "template": "latest:analysis:oi_analysis:{symbol}"
+  },
+  "analysis.oi_analysis.events": {
+    "kind": "stream",
+    "template": "stream:analysis:oi_analysis:{symbol}"
+  },
+  "analysis.path_absorption": {
+    "kind": "latest",
+    "template": "latest:analysis:path_absorption:{symbol}"
+  },
+  "analysis.path_absorption.events": {
+    "kind": "stream",
+    "template": "stream:analysis:path_absorption:{symbol}"
+  },
+  "analysis.regime": {
+    "kind": "latest",
+    "template": "latest:analysis:regime:{symbol}"
+  },
+  "analysis.regime.events": {
+    "kind": "stream",
+    "template": "stream:analysis:regime:{symbol}"
+  },
+  "analysis.stage": {
+    "kind": "latest",
+    "template": "latest:analysis:stage:{symbol}"
+  },
+  "analysis.stage.events": {
+    "kind": "stream",
+    "template": "stream:analysis:stage:{symbol}"
+  },
+  "analysis.wall_migration": {
+    "kind": "latest",
+    "template": "latest:analysis:wall_migration:{symbol}"
+  },
+  "analysis.wall_migration.events": {
+    "kind": "stream",
+    "template": "stream:analysis:wall_migration:{symbol}"
+  },
+  "derivatives.latest": {
+    "kind": "latest",
+    "template": "latest:{symbol}:derivatives"
+  },
+  "derivatives.stream": {
+    "kind": "stream",
+    "template": "stream:domain:derivatives:{symbol}"
+  },
+  "micro.book": {
+    "kind": "latest",
+    "template": "latest:microstructure:{venue}:{symbol}:book"
+  },
+  "micro.events": {
+    "kind": "stream",
+    "template": "stream:microstructure:events:{venue}:{symbol}"
+  },
+  "micro.evidence": {
+    "kind": "latest",
+    "template": "latest:microstructure:{venue}:{symbol}:evidence"
+  },
+  "micro.ofi": {
+    "kind": "stream",
+    "template": "stream:microstructure:ofi:{venue}:{symbol}"
+  },
+  "micro.raw": {
+    "kind": "stream",
+    "template": "stream:microstructure:raw:{venue}:{symbol}"
+  },
+  "micro.status": {
+    "kind": "latest",
+    "template": "latest:microstructure:{venue}:{symbol}:status"
+  },
+  "micro.status.events": {
+    "kind": "stream",
+    "template": "stream:microstructure:status:{venue}:{symbol}"
+  },
+  "raw.latest": {
+    "kind": "latest",
+    "template": "latest:{symbol}:raw"
+  },
+  "raw.stream": {
+    "kind": "stream",
+    "template": "stream:raw:{symbol}"
+  },
+  "substrate.absorption": {
+    "kind": "latest",
+    "template": "latest:substrate:absorption:{symbol}"
+  },
+  "substrate.absorption.events": {
+    "kind": "stream",
+    "template": "stream:substrate:absorption:{symbol}"
+  },
+  "substrate.anchors": {
+    "kind": "latest",
+    "template": "latest:substrate:anchors:{symbol}"
+  },
+  "substrate.anchors.events": {
+    "kind": "stream",
+    "template": "stream:substrate:anchors:{symbol}"
+  },
+  "substrate.delta": {
+    "kind": "latest",
+    "template": "latest:substrate:delta:{symbol}"
+  },
+  "substrate.delta.events": {
+    "kind": "stream",
+    "template": "stream:substrate:delta:{symbol}"
+  },
+  "substrate.density": {
+    "kind": "latest",
+    "template": "latest:substrate:density:{symbol}"
+  },
+  "substrate.density.events": {
+    "kind": "stream",
+    "template": "stream:substrate:density:{symbol}"
+  },
+  "substrate.ladders": {
+    "kind": "latest",
+    "template": "latest:substrate:ladders:{symbol}"
+  },
+  "substrate.ladders.events": {
+    "kind": "stream",
+    "template": "stream:substrate:ladders:{symbol}"
+  },
+  "substrate.large_print": {
+    "kind": "latest",
+    "template": "latest:substrate:large_print:{symbol}"
+  },
+  "substrate.large_print.events": {
+    "kind": "stream",
+    "template": "stream:substrate:large_print:{symbol}"
+  },
+  "substrate.migration": {
+    "kind": "latest",
+    "template": "latest:substrate:migration:{symbol}"
+  },
+  "substrate.migration.events": {
+    "kind": "stream",
+    "template": "stream:substrate:migration:{symbol}"
+  },
+  "substrate.ofi_windows": {
+    "kind": "latest",
+    "template": "latest:substrate:ofi_windows:{symbol}"
+  },
+  "substrate.ofi_windows.events": {
+    "kind": "stream",
+    "template": "stream:substrate:ofi_windows:{symbol}"
+  },
+  "substrate.oi": {
+    "kind": "latest",
+    "template": "latest:substrate:oi:{symbol}"
+  },
+  "substrate.oi.events": {
+    "kind": "stream",
+    "template": "stream:substrate:oi:{symbol}"
+  },
+  "substrate.signals": {
+    "kind": "latest",
+    "template": "latest:substrate:signals:{symbol}"
+  },
+  "substrate.signals.events": {
+    "kind": "stream",
+    "template": "stream:substrate:signals:{symbol}"
+  },
+  "substrate.tape": {
+    "kind": "latest",
+    "template": "latest:substrate:tape:{symbol}"
+  },
+  "substrate.tape.events": {
+    "kind": "stream",
+    "template": "stream:substrate:tape:{symbol}"
+  },
+  "substrate.technicals": {
+    "kind": "latest",
+    "template": "latest:substrate:technicals:{symbol}"
+  },
+  "substrate.technicals.events": {
+    "kind": "stream",
+    "template": "stream:substrate:technicals:{symbol}"
+  },
+  "substrate.tiers": {
+    "kind": "latest",
+    "template": "latest:substrate:tiers:{symbol}"
+  },
+  "substrate.tiers.events": {
+    "kind": "stream",
+    "template": "stream:substrate:tiers:{symbol}"
+  },
+  "substrate.volume_profile": {
+    "kind": "latest",
+    "template": "latest:substrate:volume_profile:{symbol}"
+  },
+  "substrate.volume_profile.events": {
+    "kind": "stream",
+    "template": "stream:substrate:volume_profile:{symbol}"
+  }
+}

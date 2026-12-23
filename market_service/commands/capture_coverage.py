@@ -147,7 +147,7 @@ async def _capture_sample(scope: Scope, start_ms: int, read_at_ms: int) -> dict[
     url = (os.getenv("PROBE_REDIS_URL") or "").strip()
     if not url:
         raise ValueError("missing_reader_url")
-    store = RedisRuntimeStore(url, os.getenv("REDIS_KEY_PREFIX", "marketflow"))
+    store = RedisRuntimeStore(url, os.getenv("REDIS_KEY_PREFIX", "marketflow"), reader=True)
     ids = scope.to_state()
     quotes = store.key("micro.events", **ids)
     transition_key = store.key("micro.status.events", **ids)

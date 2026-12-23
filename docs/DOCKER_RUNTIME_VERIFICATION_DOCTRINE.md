@@ -221,21 +221,23 @@ before the final Redis publication.
 
 ### 6. Verify Redis exact-run storage and stream publication
 
-First verify the run-addressed immutable Redis record. This is the exact-run
-check and is not affected by later timer cycles:
+First verify the run-addressed immutable Redis record. This exact-run check
+is not affected by later timer cycles. From an authorized host CLI, enter
+the named writer credential at the prompt, not on the command line. See the
+[store-access runbook](HERMES_STAGE3_1_STORE_ACCESS.md) for credential setup.
 
 ```text
-docker compose exec -T redis redis-cli --raw GET \
+redis-cli -h 127.0.0.1 --user market_writer --askpass --raw GET \
   marketflow:run:<RUN_ID>
 ```
 
 Then verify the moving latest projection and collated stream:
 
 ```text
-docker compose exec -T redis redis-cli --raw GET \
+redis-cli -h 127.0.0.1 --user market_writer --askpass --raw GET \
   marketflow:latest:SOLUSDT:collated
 
-docker compose exec -T redis redis-cli --raw XREVRANGE \
+redis-cli -h 127.0.0.1 --user market_writer --askpass --raw XREVRANGE \
   marketflow:stream:collated:SOLUSDT + - COUNT 100
 ```
 

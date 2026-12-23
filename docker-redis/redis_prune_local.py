@@ -11,7 +11,7 @@ WHAT IT PRUNES (all by ENTRY AGE, keyed on the stream id's epoch-ms prefix
 — the vector that `publish_raw_evidence` stores as `ts`, and that every
 reader already keys on for its evidence window):
 
-  class="evidence"   stream:raw:*  +  stream:microstructure:*:raw/*
+  class="evidence"   stream:raw:*  +  stream:microstructure:*
       retention:  RAW_RETENTION_S   (default 4h)
       every entry older than RAW_RETENTION_S is deleted (oldest first), BUT
       the newest RAW_STREAM_ENTRIES (default 90) are always kept regardless
@@ -26,7 +26,7 @@ reader already keys on for its evidence window):
       Postgres, and the present snapshot must always remain readable.
 
 SAFETY RAILS (doctrine — mirror of telemetry hygiene):
-  - only XDEL on stream root entries / XTRIM MINID; NO FLUSHALL/FLUSHDB/DEBUG.
+  - only XDEL on stream root entries; NO FLUSHALL/FLUSHDB/DEBUG.
   - skips its cycle while aof_rewrite_in_progress or rdb_bgsave_in_progress
     (never interleaves with redis's own persistence writers).
   - consumer-group readers (XREADGROUP ">") are unaffected by XDEL of old
@@ -44,15 +44,18 @@ import signal
 import sys
 import time
 
-try:
-    import redis  # provided by redis PyPI package installed in the image
-except ImportError:
-    print("redis package missing", file=sys.stderr)
-    sys.exit(1)
+from redis_access import (
+    PRUNE_CALC_FAMILIES,
+    PRUNE_EVIDENCE_FAMILIES,
+    SOCKET_PATH,
+    key_prefix,
+    maintenance_client,
+)
 
 INTERVAL_S = int(os.environ.get("REDIS_PRUNE_INTERVAL_S", "300"))
-PRUNE_URL = os.environ.get("REDIS_PRUNE_URL", "unix:///tmp/redis.sock")
-PREFIX = (os.environ.get("REDIS_KEY_PREFIX") or "marketflow").strip(":")
+PREFIX = key_prefix()
+EVIDENCE_PREFIXES = tuple(f"{PREFIX}:{family}" for family in PRUNE_EVIDENCE_FAMILIES)
+CALC_PREFIXES = tuple(f"{PREFIX}:{family}" for family in PRUNE_CALC_FAMILIES)
 
 # Age retentions (seconds). The TIME vector is the decider.
 RAW_RETENTION_S = int(os.environ.get("REDIS_PRUNE_RAW_RETENTION_S", "14400"))   # 4h
@@ -84,7 +87,7 @@ def _sig(*_):
 signal.signal(signal.SIGTERM, _sig)
 signal.signal(signal.SIGINT, _sig)
 
-_client = redis.Redis.from_url(PRUNE_URL, decode_responses=True)
+_client = maintenance_client("redis_prune")
 
 
 def _id_ms(entry_id: str) -> int | None:
@@ -189,20 +192,15 @@ def cycle(now_s: int | None = None) -> dict:
         log.info("redis_prune.cycle_skip busy persistence")
         return report
 
-    # Enumerate keys once; classify by prefix.
+    # Redis SCAN is a keyless command. Request only project streams and
+    # classify them using the same families as the per-key ACL rules.
     evidence_keys: list[str] = []
     calc_keys: list[str] = []
     try:
-        for k in _client.scan_iter(count=500):
-            if k.startswith(f"{PREFIX}:stream:raw:"):
+        for k in _client.scan_iter(match=f"{PREFIX}:stream:*", count=500):
+            if k.startswith(EVIDENCE_PREFIXES):
                 evidence_keys.append(k)
-            elif k.startswith(f"{PREFIX}:stream:microstructure:"):
-                evidence_keys.append(k)
-            elif (
-                k.startswith(f"{PREFIX}:stream:substrate:")
-                or k.startswith(f"{PREFIX}:stream:domain:")
-                or k.startswith(f"{PREFIX}:stream:collated:")
-            ):
+            elif k.startswith(CALC_PREFIXES):
                 calc_keys.append(k)
     except Exception as e:  # noqa: BLE001
         report["errors"].append({"step": "scan", "error": str(e)})
@@ -228,9 +226,9 @@ def cycle(now_s: int | None = None) -> dict:
 
 def main() -> int:
     log.info(
-        "redis_prune.started interval_s=%d raw_h=%d calc_h=%d url=%s prefix=%s dry_run=%s",
+        "redis_prune.started interval_s=%d raw_h=%d calc_h=%d socket=%s prefix=%s dry_run=%s",
         INTERVAL_S, RAW_RETENTION_S // 3600, CALC_RETENTION_S // 3600,
-        PRUNE_URL, PREFIX, DRY_RUN,
+        SOCKET_PATH, PREFIX, DRY_RUN,
     )
     while not _stop:
         try:

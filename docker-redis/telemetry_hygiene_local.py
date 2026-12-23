@@ -34,16 +34,11 @@ import sys
 import time
 from pathlib import Path
 
-try:
-    import redis  # provided by redis PyPI package installed in the image
-except ImportError:
-    print("redis package missing", file=sys.stderr)
-    sys.exit(1)
+from redis_access import SOCKET_PATH, maintenance_client
 
 DATA = Path("/data")
 INTERVAL_S = int(os.environ.get("TELEMETRY_HYGIENE_INTERVAL_S", "86400"))
 MIN_AGE_S = int(os.environ.get("TELEMETRY_HYGIENE_MIN_AGE_S", "3600"))
-REDIS_URL = os.environ.get("REDIS_HYGIENE_URL", "unix:///tmp/redis.sock")
 DRY_RUN = os.environ.get("TELEMETRY_HYGIENE_DRY_RUN", "false").lower() == "true"
 
 log = logging.getLogger("telemetry_hygiene")
@@ -64,7 +59,7 @@ def _sig(*_):
 signal.signal(signal.SIGTERM, _sig)
 signal.signal(signal.SIGINT, _sig)
 
-_client = redis.Redis.from_url(REDIS_URL, decode_responses=True)
+_client = maintenance_client("redis_hygiene")
 
 
 def _candidates() -> list[Path]:
@@ -146,8 +141,8 @@ def cycle() -> dict:
 
 def main() -> int:
     log.info(
-        "telemetry_hygiene.started interval_s=%d min_age_s=%d url=%s dry_run=%s",
-        INTERVAL_S, MIN_AGE_S, REDIS_URL, DRY_RUN,
+        "telemetry_hygiene.started interval_s=%d min_age_s=%d socket=%s dry_run=%s",
+        INTERVAL_S, MIN_AGE_S, SOCKET_PATH, DRY_RUN,
     )
     while not _stop:
         try:

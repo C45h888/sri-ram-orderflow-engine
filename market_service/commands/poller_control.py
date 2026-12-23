@@ -100,7 +100,7 @@ async def _ws_capture() -> dict[str, Any]:
         # Match MicrostructureSettings' Redis target without validating the
         # unrelated REST Settings (SYMBOLS, POLL_SYMBOLS, etc.).
         store = RedisRuntimeStore(
-            os.getenv("REDIS_URL", "redis://redis:6379/0"),
+            os.getenv("REDIS_URL", "redis://market_writer@redis:6379/0"),
             os.getenv("REDIS_KEY_PREFIX", "marketflow"),
         )
         try:

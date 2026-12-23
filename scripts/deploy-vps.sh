@@ -4,8 +4,9 @@
 #   sh scripts/deploy-vps.sh            # clean tree required
 #   sh scripts/deploy-vps.sh --allow-dirty   # stamps dirty=true, still visible
 #
-# Steps: dirt check -> pull main -> build (sha/dirty/utc args) ->
-# up calculation+analysis -> smoke /health + /dispatch-ticket on both planes.
+# Steps: dirt check -> pull main -> verify authenticated Redis -> build
+# (sha/dirty/utc args) -> migrate schema -> up calculation+analysis without
+# recreating the stores -> smoke /health + /dispatch-ticket.
 set -eu
 
 ALLOW_DIRTY=0
@@ -32,15 +33,23 @@ if [ "$DIRTY" = "true" ] && [ "$ALLOW_DIRTY" -eq 0 ]; then
   exit 1
 fi
 
+git pull --ff-only origin main
+
 SHA="$(git rev-parse --short HEAD 2>/dev/null || echo unknown)"
 UTC="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 echo "deploy sha=$SHA dirty=$DIRTY built=$UTC"
 
-git pull --ff-only origin main
+# This script owns only the worker refresh. It must not implicitly recreate
+# Redis and strand the still-running poller or other clients at an auth cut.
+if ! docker compose exec -T redis python3 -B /usr/local/bin/redis_access.py healthcheck; then
+  echo "refusing: authenticate the store and migrate its clients first (docs/HERMES_STAGE3_1_STORE_ACCESS.md)." >&2
+  exit 1
+fi
 
 export GIT_SHA="$SHA" GIT_DIRTY="$DIRTY" BUILD_UTC="$UTC"
-docker compose --profile substrates --profile analysis build calculation analysis
-docker compose --profile substrates --profile analysis up -d calculation analysis
+docker compose --profile substrates --profile analysis build db-init calculation analysis
+docker compose run --rm --no-deps db-init
+docker compose --profile substrates --profile analysis up -d --no-deps calculation analysis
 sleep 8
 
 fail=0

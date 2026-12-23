@@ -202,7 +202,7 @@ class Settings:
                 "DATABASE_URL is required for the Postgres ledger. "
                 "Use Settings.from_redis_env() for Redis-only paths."
             )
-        redis_url = os.getenv("REDIS_URL", "redis://redis:6379/0")
+        redis_url = os.getenv("REDIS_URL", "redis://market_writer@redis:6379/0")
         # Default matches the instrument this runtime actually trades. The
         # old BTCUSDT,ETHUSDT,SOLUSDT default silently reactivated a symbol
         # nothing was capturing whenever .env was absent.

@@ -88,6 +88,7 @@ def open_store() -> RedisRuntimeStore:
         url,
         os.environ.get("REDIS_KEY_PREFIX", "marketflow"),
         int(os.environ.get("REDIS_STREAM_MAXLEN", "1200")),
+        reader=True,
     )
 
 

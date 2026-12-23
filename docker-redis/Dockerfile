@@ -15,13 +15,14 @@ RUN apk add --no-cache python3 py3-pip py3-redis 2>/dev/null \
 
 COPY telemetry_hygiene_local.py /usr/local/bin/telemetry_hygiene_local.py
 COPY redis_prune_local.py      /usr/local/bin/redis_prune_local.py
+COPY redis_access.py           /usr/local/bin/redis_access.py
+COPY interpret_namespaces.json /usr/local/bin/interpret_namespaces.json
 COPY redis-entrypoint.sh      /usr/local/bin/redis-entrypoint.sh
 RUN chmod +x /usr/local/bin/redis-entrypoint.sh
 
 # Sane defaults; compose env_file can override.
 ENV TELEMETRY_HYGIENE_INTERVAL_S=86400 \
     TELEMETRY_HYGIENE_MIN_AGE_S=3600 \
-    REDIS_HYGIENE_URL=unix:///tmp/redis.sock \
     TELEMETRY_HYGIENE_DRY_RUN=false \
     REDIS_PRUNE_INTERVAL_S=300 \
     REDIS_PRUNE_DRY_RUN=true \
@@ -29,8 +30,7 @@ ENV TELEMETRY_HYGIENE_INTERVAL_S=86400 \
     REDIS_PRUNE_CALC_RETENTION_S=86400 \
     REDIS_PRUNE_RAW_ENTRIES=90 \
     REDIS_PRUNE_RAW_MAX=4096 \
-    REDIS_PRUNE_POLL_CADENCE_S=5 \
-    REDIS_PRUNE_URL=unix:///tmp/redis.sock
+    REDIS_PRUNE_POLL_CADENCE_S=5
 
 EXPOSE 6379
 CMD ["/usr/local/bin/redis-entrypoint.sh"]

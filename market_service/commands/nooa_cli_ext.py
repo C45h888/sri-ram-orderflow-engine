@@ -255,14 +255,20 @@ def scope_cmd() -> None:
     poller, the wake guard, and the inference runner read, so a mismatch
     between the CLI and the runtime is impossible to hide.
     """
-    from market_service.runtime.scope import resolve_live_scope
+    from market_service.runtime.scope import resolve_live_scope, resolve_scope
 
     async def _op() -> dict:
         settings = _settings()
-        redis = RedisRuntimeStore(
-            settings.redis_url, settings.redis_key_prefix,
-            settings.redis_stream_maxlen,
-        )
+        try:
+            redis = RedisRuntimeStore(
+                settings.redis_url, settings.redis_key_prefix,
+                settings.redis_stream_maxlen,
+            )
+        except ValueError:
+            # This diagnostic can still show where its configured identity
+            # came from if Redis credentials are missing or invalid. It
+            # never retries with an anonymous client.
+            return resolve_scope(settings).to_dict()
         try:
             return (await resolve_live_scope(settings, redis)).to_dict()
         finally:

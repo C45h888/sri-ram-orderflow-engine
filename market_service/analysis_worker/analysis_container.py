@@ -31,7 +31,7 @@ DEFAULT_CONTROL_PORT = 8042
 
 def _settings() -> dict[str, Any]:
     return {
-        "redis_url": os.getenv("REDIS_URL") or "redis://localhost:6379/0",
+        "redis_url": os.getenv("REDIS_URL") or "redis://market_writer@localhost:6379/0",
         "prefix": os.getenv("REDIS_KEY_PREFIX") or "marketflow",
         "maxlen": int(os.getenv("REDIS_STREAM_MAXLEN") or 10_000),
     }

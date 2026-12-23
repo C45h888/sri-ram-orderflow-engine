@@ -1,0 +1,35 @@
+# Optional Phase 3-1 grant rehearsal. Merge with docker-compose.yml only
+# after the authenticated base stack is qualified. Does not add networking,
+# a service listener, or Hermes registration.
+services:
+  redis:
+    environment:
+      REDIS_SCENARIO_READER_PASSWORD_FILE: /run/secrets/redis_scenario_password
+      SCENARIO_CAPTURE_SYMBOL: ${MICROSTRUCTURE_SYMBOL:-SOLUSDT}
+      SCENARIO_CAPTURE_VENUE: ${MICROSTRUCTURE_VENUE:-futures}
+    secrets:
+      - redis_scenario_password
+
+  scenario-db-init:
+    build: .
+    profiles: [scenario-grants]
+    command: ["python", "-m", "market_service.commands.scenario_reader_role"]
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-marketflow}
+      PG_SCENARIO_READER_PASSWORD_FILE: /run/secrets/pg_scenario_password
+      SCENARIO_CAPTURE_SYMBOL: ${MICROSTRUCTURE_SYMBOL:-SOLUSDT}
+      SCENARIO_CAPTURE_VENUE: ${MICROSTRUCTURE_VENUE:-futures}
+    secrets:
+      - pg_scenario_password
+    volumes:
+      - ./db/scenario_reader_role.sql:/app/db/scenario_reader_role.sql:ro
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+    restart: "no"
+
+secrets:
+  redis_scenario_password:
+    file: ${RUNTIME_SECRET_DIR:-./.secrets}/redis-scenario-password
+  pg_scenario_password:
+    file: ${RUNTIME_SECRET_DIR:-./.secrets}/postgres-scenario-password

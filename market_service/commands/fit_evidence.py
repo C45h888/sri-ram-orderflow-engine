@@ -410,7 +410,7 @@ async def _open_postgres():
 async def _open_redis():
     from market_service.runtime.redis_store import RedisRuntimeStore
 
-    store = RedisRuntimeStore(os.getenv("REDIS_URL", "redis://redis:6379/0"),
+    store = RedisRuntimeStore(os.getenv("REDIS_URL", "redis://market_writer@redis:6379/0"),
                               os.getenv("REDIS_KEY_PREFIX", "marketflow"))
     try:
         yield store

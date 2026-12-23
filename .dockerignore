@@ -2,6 +2,9 @@
 __pycache__/
 *.py[cod]
 .env
+.secrets/
+.docker-config/
+artifacts/
 *.json
 .DS_Store
 legacy/

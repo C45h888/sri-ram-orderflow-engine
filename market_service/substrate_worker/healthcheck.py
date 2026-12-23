@@ -73,7 +73,7 @@ async def check_starvation(store: RedisRuntimeStore, workers: list) -> list[str]
 
 async def run_check() -> int:
     store = RedisRuntimeStore(
-        os.getenv("REDIS_URL") or "redis://localhost:6379/0",
+        os.getenv("REDIS_URL") or "redis://market_writer@localhost:6379/0",
         os.getenv("REDIS_KEY_PREFIX") or "marketflow",
         int(os.getenv("REDIS_STREAM_MAXLEN") or 10_000),
     )

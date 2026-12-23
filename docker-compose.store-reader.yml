@@ -1,0 +1,21 @@
+# Optional Phase 3-1 network rehearsal. Apply after auth and scoped grants
+# pass. Nothing in this overlay adds an application, ingress, or host port.
+services:
+  redis:
+    networks:
+      default: {}
+      store-reader:
+        aliases: [redis-scenario-store]
+
+  postgres:
+    networks:
+      default: {}
+      store-reader:
+        aliases: [postgres-scenario-store]
+
+networks:
+  store-reader:
+    driver: bridge
+    internal: true
+    driver_opts:
+      com.docker.network.bridge.gateway_mode_ipv4: isolated

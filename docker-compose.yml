@@ -3,6 +3,10 @@
 # network. Hermes uses the read probe on toolplane and an isolated Python
 # service on computeplane. The probe shares the calculation process, not its
 # control-plane listener.
+x-redis-writer: &redis-writer
+  REDIS_URL: redis://market_writer@redis:6379/0
+  REDIS_WRITER_PASSWORD_FILE: /run/secrets/redis_writer_password
+
 services:
   redis:
     build:
@@ -14,12 +18,14 @@ services:
       REDIS_MAXMEMORY: ${REDIS_MAXMEMORY:-1400mb}
       TELEMETRY_HYGIENE_INTERVAL_S: "86400"
       TELEMETRY_HYGIENE_MIN_AGE_S: "3600"
-      REDIS_HYGIENE_URL: "unix:///tmp/redis.sock"
       TELEMETRY_HYGIENE_DRY_RUN: "false"
       REDIS_KEY_PREFIX: ${REDIS_KEY_PREFIX:-marketflow}
-      # Seeds the read-only `interpret` ACL user at boot. Empty = no user,
-      # no probe; every existing service is unaffected either way.
-      REDIS_READER_PASSWORD: ${REDIS_READER_PASSWORD:-}
+      # Required ACLs are loaded before network or local clients can connect.
+      REDIS_WRITER_PASSWORD_FILE: /run/secrets/redis_writer_password
+      REDIS_READER_PASSWORD_FILE: /run/secrets/redis_probe_password
+      REDIS_HEALTH_PASSWORD_FILE: /run/secrets/redis_health_password
+      REDIS_HYGIENE_PASSWORD_FILE: /run/secrets/redis_hygiene_password
+      REDIS_PRUNE_PASSWORD_FILE: /run/secrets/redis_prune_password
       REDIS_PRUNE_INTERVAL_S: ${REDIS_PRUNE_INTERVAL_S:-300}
       REDIS_PRUNE_DRY_RUN: ${REDIS_PRUNE_DRY_RUN:-false}
       REDIS_PRUNE_RAW_RETENTION_S: ${REDIS_PRUNE_RAW_RETENTION_S:-14400}
@@ -27,17 +33,24 @@ services:
       REDIS_PRUNE_RAW_ENTRIES: ${REDIS_PRUNE_RAW_ENTRIES:-90}
       REDIS_PRUNE_RAW_MAX: ${REDIS_PRUNE_RAW_MAX:-4096}
       REDIS_PRUNE_POLL_CADENCE_S: ${REDIS_PRUNE_POLL_CADENCE_S:-5}
-      REDIS_PRUNE_URL: "unix:///tmp/redis.sock"
     ports:
       - "127.0.0.1:6379:6379"
     cpus: ${REDIS_CPUS:-0.5}
     mem_limit: ${REDIS_MEM_LIMIT:-1600m}
     volumes:
       - redis_data:/data
+    tmpfs:
+      - /tmp:mode=1777,noexec,nosuid,nodev
+    secrets:
+      - redis_writer_password
+      - redis_probe_password
+      - redis_health_password
+      - redis_hygiene_password
+      - redis_prune_password
     # Default network only. The probe door binds the reader ACL user from
     # inside the calculation container; no separate read network exists.
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD", "python3", "-B", "/usr/local/bin/redis_access.py", "healthcheck"]
       interval: 5s
       timeout: 3s
       retries: 12
@@ -108,8 +121,8 @@ services:
       - path: .env
         required: false
     environment:
+      <<: *redis-writer
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-marketflow}
-      REDIS_URL: redis://redis:6379/0
       REDIS_KEY_PREFIX: ${REDIS_KEY_PREFIX:-marketflow}
       REDIS_STREAM_MAXLEN: ${REDIS_STREAM_MAXLEN:-1200}
       SYMBOLS: ${SYMBOLS:-${MICROSTRUCTURE_SYMBOL:-SOLUSDT}}
@@ -137,6 +150,8 @@ services:
       MICROSTRUCTURE_DEPTH_SPEED_MS: ${MICROSTRUCTURE_DEPTH_SPEED_MS:-500}
       BINANCE_SPOT_WS_BASE: ${BINANCE_SPOT_WS_BASE:-wss://stream.binance.com:9443/ws}
       BINANCE_FUTURES_WS_BASE: ${BINANCE_FUTURES_WS_BASE:-wss://fstream.binance.com/ws}
+    secrets:
+      - redis_writer_password
     depends_on:
       redis:
         condition: service_healthy
@@ -170,15 +185,15 @@ services:
       - path: .env
         required: false
     environment:
+      <<: *redis-writer
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-marketflow}
-      REDIS_URL: redis://redis:6379/0
       REDIS_KEY_PREFIX: ${REDIS_KEY_PREFIX:-marketflow}
       REDIS_STREAM_MAXLEN: ${REDIS_STREAM_MAXLEN:-1200}
       SYMBOLS: ${SYMBOLS:-${MICROSTRUCTURE_SYMBOL:-SOLUSDT}}
       MICROSTRUCTURE_VENUE: ${MICROSTRUCTURE_VENUE:-futures}
       # Worker fire-ticks are requested from the calculation plane, never run
       # here. Requires `docker compose up -d calculation`.
-      CALC_CONTROL_URL: ${CALC_CONTROL_URL:-http://calculation:8041}
+      CALC_CONTROL_URL: ${CALC_CONTROL_URL:-http://calculation-control:${CALC_CONTROL_PORT:-8041}}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       NOOA_MODEL_PROVIDER: ${NOOA_MODEL_PROVIDER:-openai}
       NOOA_MODEL_NAME: ${NOOA_MODEL_NAME:-}
@@ -186,6 +201,8 @@ services:
       NOOA_MODEL_TEMPERATURE: ${NOOA_MODEL_TEMPERATURE:-0.2}
       NOOA_API_KEY: ${NOOA_API_KEY:-}
       NOOA_SESSION_ID: ${NOOA_SESSION_ID:-}
+    secrets:
+      - redis_writer_password
     depends_on:
       redis:
         condition: service_healthy
@@ -228,7 +245,7 @@ services:
       - path: .env
         required: false
     environment:
-      REDIS_URL: redis://redis:6379/0
+      <<: *redis-writer
       REDIS_KEY_PREFIX: ${REDIS_KEY_PREFIX:-marketflow}
       REDIS_STREAM_MAXLEN: ${REDIS_STREAM_MAXLEN:-1200}
       SUBSTRATE_WORKERS: ${SUBSTRATE_WORKERS:-all}
@@ -247,10 +264,14 @@ services:
       DEPTH_LEVELS: ${DEPTH_LEVELS:-500}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       # The probe does not fall back to the worker's REDIS_URL / DATABASE_URL.
-      PROBE_REDIS_URL: redis://interpret:${REDIS_READER_PASSWORD:?Set REDIS_READER_PASSWORD in .env}@redis:6379/0
+      PROBE_REDIS_URL: redis://interpret@redis:6379/0
+      REDIS_READER_PASSWORD_FILE: /run/secrets/redis_probe_password
       READER_DATABASE_URL: postgresql://interpret_ro:${PG_READER_PASSWORD:?Set PG_READER_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-marketflow}
       PROBE_PORT: ${PROBE_PORT:-8050}
       PROBE_BIND_HOST: calculation-probe
+    secrets:
+      - redis_writer_password
+      - redis_probe_password
     networks:
       default:
         aliases: [calculation-control]
@@ -294,7 +315,7 @@ services:
       - path: .env
         required: false
     environment:
-      REDIS_URL: redis://redis:6379/0
+      <<: *redis-writer
       REDIS_KEY_PREFIX: ${REDIS_KEY_PREFIX:-marketflow}
       REDIS_STREAM_MAXLEN: ${REDIS_STREAM_MAXLEN:-1200}
       ANALYSIS_WORKERS: ${ANALYSIS_WORKERS:-all}
@@ -306,6 +327,8 @@ services:
       SUBSTRATE_PG_STRICT: ${SUBSTRATE_PG_STRICT:-1}
       DEPTH_LEVELS: ${DEPTH_LEVELS:-500}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    secrets:
+      - redis_writer_password
     depends_on:
       redis:
         condition: service_healthy
@@ -430,3 +453,17 @@ volumes:
   postgres_data:
   redis_data:
   hermes_data:
+
+# Redis passwords are not shared via env_file. Only the named service and
+# Redis receive each file. Host-side deployment/rotation: Phase 3-1 runbook.
+secrets:
+  redis_writer_password:
+    file: ${RUNTIME_SECRET_DIR:-./.secrets}/redis-writer-password
+  redis_probe_password:
+    file: ${RUNTIME_SECRET_DIR:-./.secrets}/redis-probe-password
+  redis_health_password:
+    file: ${RUNTIME_SECRET_DIR:-./.secrets}/redis-health-password
+  redis_hygiene_password:
+    file: ${RUNTIME_SECRET_DIR:-./.secrets}/redis-hygiene-password
+  redis_prune_password:
+    file: ${RUNTIME_SECRET_DIR:-./.secrets}/redis-prune-password

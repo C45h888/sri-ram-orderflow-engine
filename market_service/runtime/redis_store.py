@@ -14,6 +14,7 @@ from typing import Any, Literal
 
 from redis.asyncio import Redis
 
+from .redis_credentials import redis_password_options
 from .scope import CANONICAL_VENUE, normalize_symbol, normalize_venue
 
 from .contracts import (
@@ -484,8 +485,10 @@ class RedisRuntimeStore:
     def __init__(self, url: str, prefix: str = "marketflow", stream_maxlen: int = 10_000,
                  postgres_store: Any | None = None,
                  raw_retention_ms: int = 43_200_000,
-                 raw_guardrail_maxlen: int = 20_000):
-        self.redis: Redis = Redis.from_url(url, decode_responses=True)
+                 raw_guardrail_maxlen: int = 20_000, *, reader: bool = False):
+        self.redis: Redis = Redis.from_url(
+            url, decode_responses=True, **redis_password_options(url, reader=reader),
+        )
         self.prefix = prefix.strip(":")
         self.stream_maxlen = stream_maxlen
         # Phase H1 — time-based retention for the raw evidence stream

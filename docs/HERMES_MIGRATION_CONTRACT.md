@@ -100,13 +100,14 @@ operator secrets or a Docker socket.
   or SQL calls. Keep [the Postgres reader-role checks](../db/reader_role.sql#L26-L53)
   and check any new reader there too. Closed `inference.*`, `agent.*`,
   `canonical_output`, `agent_memory`, governance and telemetry stay closed.
-- **Prerequisite to attaching Redis:** the [current `interpret` ACL](../docker-redis/redis-entrypoint.sh#L43-L70)
-  allows read commands over the app prefix and leaves the default user
-  unchanged. A reader credential alone is not a boundary if unauthenticated
+- **Prerequisite to attaching Redis:** the previous `interpret` ACL allowed
+  read commands over the app prefix and left the default user unchanged.
+  A reader credential alone is not a boundary if unauthenticated
   or privileged default access still works on that interface. Require auth
   and narrowly scope allowed keys/commands before adding the data-reader
-  attachment. Rehearse writer, healthcheck, local retention and migration
-  clients with the resulting authentication config. Do not enable the typed
+  attachment. Follow the [Phase 3-1 runbook](HERMES_STAGE3_1_STORE_ACCESS.md)
+  to rehearse writer, healthcheck, local retention and migration clients
+  with the resulting authentication config. Do not enable the typed
   route until unauthenticated access, reader writes and closed reads are
   denied in the deployed topology.
 - Bound replay CPU, worker count and memory in the service and bound its

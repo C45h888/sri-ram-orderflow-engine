@@ -154,7 +154,7 @@ def governance_from_env(store: RedisRuntimeStore, pg_store: Any | None = None) -
 
 async def run_forever() -> int:
     """Run all enabled workers until cancelled."""
-    settings_url = os.getenv("REDIS_URL") or "redis://localhost:6379/0"
+    settings_url = os.getenv("REDIS_URL") or "redis://market_writer@localhost:6379/0"
     store = RedisRuntimeStore(
         settings_url,
         os.getenv("REDIS_KEY_PREFIX") or "marketflow",
@@ -199,7 +199,7 @@ async def run_forever() -> int:
 
 async def run_once() -> int:
     """One bounded tick per worker (smoke test / cold-start bootstrap)."""
-    settings_url = os.getenv("REDIS_URL") or "redis://localhost:6379/0"
+    settings_url = os.getenv("REDIS_URL") or "redis://market_writer@localhost:6379/0"
     store = RedisRuntimeStore(
         settings_url,
         os.getenv("REDIS_KEY_PREFIX") or "marketflow",
