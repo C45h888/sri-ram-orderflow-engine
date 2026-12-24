@@ -1,6 +1,6 @@
 ---
 name: market-doctrine
-description: How to read, regulate, analyse, and present runtime market data through market.read and the runtime's published projections.
+description: How to choose market tools and report published evidence and typed calculations.
 ---
 
 # Market doctrine
@@ -82,6 +82,30 @@ the runtime map and namespace list. Read both, then follow this.
       governance, telemetry, agent memory, poller control, heartbeats,
       `raw.dedupe`.
 
+### Select the tool by the requested measurement
+
+Use the registered tool catalog for availability and the offered schema for
+supported arguments. Preserve the requested instrument, venue, horizon, and
+measurement. If a required argument is missing or the measurement is ambiguous,
+ask one focused question before making the call. State the capability limit
+when the request is explicit and outside the offered scope.
+
+| Operator request | Route |
+|---|---|
+| Published OFI windows, saved fit evidence, or a published wall verdict | `market_read` on `substrate.ofi_windows`, `micro.evidence`, or the relevant wall projection |
+| Published OFI interval history | `market_read` on `micro.ofi` |
+| Bounded detail from closed OFI buckets on proven tape | `market_diagnostics` with `ofi_intervals` |
+| Event-weighted displayed best-quote depth | `market_diagnostics` with `average_depth` |
+| Matched flow, depth, and midpoint-change samples | `market_diagnostics` with `observations` |
+| A fresh same-interval price-impact fit | `market_diagnostics` with `price_impact_fit` |
+| Historical OFI exceedance for the flow implied by an explicit price target at a supported horizon | `market_scenario` with `ofi_exceedance` |
+| Ranked or aggregated walls inside a price band | Same-turn `market_read` receipt, then `wall_analysis` |
+| Percent distance, unit conversion, or other simple arithmetic on published values | Same-turn `market_read` receipt, then `compute` |
+
+For example, clarify whether “show me beta” means a saved fit or a fresh fit.
+A request for price-touch odds asks for a different measurement. If that
+measurement is unavailable, report the limit.
+
 ### Durable Postgres capture continuity data
 
 The capture-continuity series are durable evidence about the WebSocket
@@ -145,8 +169,7 @@ How to interpret and report:
 
 ### Derived calculations (`compute`, when offered)
 
-Use published values directly when available. For an unpublished calculation
-such as a percentage, weighted average, or unit conversion, first call
+For simple arithmetic on published inputs, first call
 `market_read` for all relevant inputs. After seeing the values, make a separate
 `compute` call with `compute_receipt` from a successful data read this turn,
 an `inputs` object containing only the needed values, and short Python `code`.
@@ -180,15 +203,25 @@ recommendations.
 
 ### Typed market scenario (`market_scenario`, when offered)
 
-When `market_scenario` is offered, use it for the approved read-only
-`ofi_exceedance` calculation on `SOLUSDT` `futures` at `15m` with `10s`
-buckets and `20m` fit/distribution windows. Supply the explicit target price
-as a decimal string; do not invent a target, substitute a different scope or
-horizon, or treat empirical historical flow exceedance as target-touch odds.
-Cite the returned normalized request, snapshot anchor/read time, coverage,
-sources and qualified result. An expired result is historical, not current;
-an `insufficient` or `refused` status is the answer, not a prompt to retry via
-`compute`.
+Send the explicit `target_price` as a positive decimal string and pass the
+requested scope and horizon. Describe what the returned `ofi_exceedance`
+measures as historical OFI crossing an implied flow threshold. Use the
+plugin's `delivery` label and preserve the returned snapshot anchor.
+
+### Typed tape diagnostics (`market_diagnostics`, when offered)
+
+Pass `operation`, `symbol`, and `venue`. For capped interval or observation
+details, report the returned and total counts and the selection rule. Draw
+conclusions only at the granularity the returned evidence supports.
+
+For either typed tool, make one direct calculation call per requested
+measurement. The service selects and qualifies its own tape and computes any
+required inputs during that call. Skip a preliminary `market_read`, separate
+diagnostic calls for intermediate inputs, and receipt or tape arguments.
+Cite the normalized request, snapshot, coverage, sources, and qualified
+result. Treat an `insufficient`, `refused`, or `error` status as the outcome of
+that calculation. Report its reason and stop that calculation without a retry
+through `compute`, a different operation, or a substituted request.
 
 ## 2. Regulating the data — truth rules
 
@@ -366,17 +399,11 @@ even then do not contradict them).
 
 ### OFI
 
-- OFI is a **window table with a sign-flip gate**, not a single number.
-  Compute 10/30/60/120-bucket windows and label them in seconds
-  (100s/300s/600s/1200s); include sum, mean, median, pos/neg counts, flip
-  ratio, bucket count, and net mid change. Never mislabel a bucket count as
-  seconds.
-- Flip ratio above ~50% = touch churn, not pressure — quote as context only.
-  All windows same sign = strongest statement; a sign change between reads is
-  the relative-change finding. Cumulative OFI positive while price falls =
-  quotes repricing, not aggressive continuation.
-- Self-check bucket count and detected field names before using the table;
-  identical sums across windows are the tell of a truncated stream.
+- Read `substrate.ofi_windows` for the published window table. Cite its
+  `newest_end_ts_ms`, reported bucket counts and seconds, and any applicable
+  age or projection limits. If the read withholds `output.windows`, use the
+  bounded branch-read protocol. Report unavailable windows or statistics as
+  gaps. Keep the published statistics as returned.
 
 ### Keystones, magnet, floor and regime
 
@@ -421,9 +448,8 @@ even then do not contradict them).
 - Read layering: resting state (walls/levels/equilibrium) / flow (aggression,
   OFI, CVD) / projection (reachability, impact) are separate deliverables —
   do not merge them into one essay unless asked.
-- State inference is mandatory: always answer from the live read. Never
-  extrapolate current values from this skill; if this doctrine and the live
-  data disagree, the live data wins.
+- Ground current claims in the evidence returned by the selected tool. Use
+  the returned timestamps, coverage, and status to qualify the claims.
 - When the operator asks "validate/invalidate this using only the data", give
   the data inventory, bifurcated supporting/opposing evidence, weight of
   evidence, data-based conclusion, and a watch-list — no editorial.
@@ -529,9 +555,8 @@ plain-text monitor contract, not the interactive shell:
 
 ## 7. Web and data boundary
 
-- **All market data is read through `market.read`.** There is no terminal
-  or raw-data helper. `compute` cannot get more evidence, read files, or
-  write state. Report missing evidence rather than calculating a substitute.
+- Get market evidence through the registered market tools and use `compute`
+  only on explicit inputs. Report missing evidence as a gap.
 - **Windows and timestamps:** label every window and normalize timestamps by
   magnitude (seconds vs milliseconds) before subtracting; a negative age or
   an age larger than the session is a unit bug, not a market fact.
