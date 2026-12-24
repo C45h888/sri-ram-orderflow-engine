@@ -1,6 +1,8 @@
 # Consolidation Debt Map — crypto-ai-anal
 
-Status: audit output (read-only; nothing deleted).
+Status: historical audit output. Pass 1 execution is in
+`PASS_1_EXECUTION.md`; remaining safe consolidation is recorded in
+`PASS_2_EXECUTION.md`.
 Companion data: `docs/consolidation/00_ground_truth_reachability.md` (static reachability + duplication measurements).
 Method: AST import graph (379 `.py` files, relative imports + package `__init__` execution), difflib line-overlap,
 symbol-level reference counts, registry/manifest enumeration, compose/script entrypoint extraction.
