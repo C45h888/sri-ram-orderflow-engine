@@ -81,7 +81,6 @@ market_service/runtime/contracts.py
 market_service/runtime/postgres_store.py
 market_service/runtime/read_paths.py
 market_service/runtime/redis_store.py
-market_service/runtime/telemetry_hygiene.py
 tests/test_analysis_folds.py
 tests/test_analysis_m3.py
 tests/test_analysis_regime.py

@@ -1,7 +1,7 @@
 # Telemetry Hygiene — Spec (Option C, single redis container)
 
 **Status:** approved, applying
-**Owns:** market_service/runtime/telemetry_hygiene.py + custom redis image entrypoint
+**Owns:** docker-redis/telemetry_hygiene_local.py + custom redis image entrypoint
 **Replaces:** ad-hoc AOF/RDB rewrite dead weight buildup
 
 ## Architectural choice — Option C
@@ -10,7 +10,7 @@ Inside the redis container, a tiny shell entrypoint starts two
 processes in parallel:
 
   PID 1 — redis-server (the real redis)
-  PID 2 — python -m market_service.runtime.telemetry_hygiene
+  PID 2 — python3 -B /usr/local/bin/telemetry_hygiene_local.py
             (the cleanup loop, sharing /data and the network namespace)
 
 This avoids:
@@ -267,30 +267,11 @@ if __name__ == "__main__":
     main()
 ```
 
-### 5. market_service/runtime/telemetry_hygiene.py — small re-export shim
+### 5. Removed Python package shim
 
-So the canonical package still has a discoverable entrypoint and
-`run_all --json` (the static gate) sees the module:
-
-```python
-"""Telemetry hygiene: redis dead-weight cleanup.
-
-The runtime cleanup loop lives inside the redis container
-(docker-redis/telemetry_hygiene_local.py) so it shares /data and
-needs no socket. This shim exists so the canonical package has a
-discoverable import for run_all --json and any future health-check
-exposed by the redis service.
-"""
-
-def main() -> int:
-    raise SystemExit(
-        "telemetry_hygiene runs inside the redis container. "
-        "See docker-redis/telemetry_hygiene_local.py."
-    )
-
-if __name__ == "__main__":
-    main()
-```
+`market_service/runtime/telemetry_hygiene.py` was a discoverability-only
+shim that never ran in production. It was removed in consolidation; the
+Redis container entrypoint owns the cleanup process directly.
 
 ### 6. market_service/runtime/redis_store.py — `collated_stream_maxlen`
 
@@ -340,7 +321,7 @@ it lives in the same container.
 ```
 docker compose down
 git checkout docker-compose.yml market_service/runtime/redis_store.py
-rm -rf docker-redis market_service/runtime/telemetry_hygiene.py
+rm -rf docker-redis
 docker compose up -d
 ```
 
