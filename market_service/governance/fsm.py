@@ -69,6 +69,14 @@ class PlaneGovernanceFSM:
     PLANE: GovernancePlane
     #: Plane-specific rule ids contributed by ``_plane_rules`` (subclasses).
     PLANE_RULE_IDS: tuple[str, ...] = ()
+    #: Dispatch priority tables owned by the concrete plane FSM. Substrates in
+    #: the light table rank 0, heavy rank 1, and any unlisted substrate uses
+    #: ``DISPATCH_DEFAULT_RANK`` (calculation uses 2, analysis uses 1).
+    DISPATCH_LIGHT: tuple[str, ...] = ()
+    DISPATCH_HEAVY: tuple[str, ...] = ()
+    DISPATCH_DEFAULT_RANK: int = 1
+    DISPATCH_INTRA_PARALLEL: int = 4
+    COMPUTE_CONCURRENCY: int = 2
 
     def __init__(
         self,
@@ -335,12 +343,17 @@ class PlaneGovernanceFSM:
     # ------------------------------------------------------------------
 
     def dispatch_group_rank(self, substrate: str) -> int:
-        """Batch order rank for one substrate (plane override hook)."""
-        return 1
+        """Batch order rank for one substrate, derived from the plane tables."""
+        name = str(substrate).lower()
+        if name in self.DISPATCH_LIGHT:
+            return 0
+        if name in self.DISPATCH_HEAVY:
+            return 1
+        return self.DISPATCH_DEFAULT_RANK
 
     def dispatch_intra_parallel(self) -> int:
-        """Intra-plane parallelism for this plane (plane override hook)."""
-        return 4
+        """Intra-plane parallelism for this plane (declared by the plane)."""
+        return self.DISPATCH_INTRA_PARALLEL
 
     def compute_concurrency(self) -> int:
         """Max concurrent compute slots for this plane (RAM/CPU bound).
@@ -348,9 +361,9 @@ class PlaneGovernanceFSM:
         The governor enforces this as a FIFO fair semaphore shared by every
         worker of the plane in the process: cold-start backfills and fire
         computes queue in batches of this size instead of all firing at
-        once. Plane override hook — the FSM owns the number.
+        once. Declared by the plane FSM — the FSM owns the number.
         """
-        return 2
+        return self.COMPUTE_CONCURRENCY
 
     @staticmethod
     def quarantine_from_denials(

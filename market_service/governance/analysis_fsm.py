@@ -34,26 +34,21 @@ class AnalysisGovernanceFSM(PlaneGovernanceFSM):
     PLANE_RULE_IDS = ("analysis-no-substrate-root",)
 
     #: Analysis reductions batch smaller (over substrate state, not raw).
-    ANALYSIS_LIGHT: tuple[str, ...] = ("stage", "regime", "demand", "auction")
-    ANALYSIS_HEAVY: tuple[str, ...] = (
+    DISPATCH_LIGHT: tuple[str, ...] = ("stage", "regime", "demand", "auction")
+    DISPATCH_HEAVY: tuple[str, ...] = (
         "path_absorption", "wall_migration", "macro", "liquidations", "oi", "market",
     )
-    ANALYSIS_INTRA_PARALLEL = 2
+    DISPATCH_DEFAULT_RANK = 1
+    DISPATCH_INTRA_PARALLEL = 2
     #: Analysis reductions run over substrate state (not raw windows), so
     #: the plane allows one more concurrent slot than calculation.
-    ANALYSIS_COMPUTE_CONCURRENCY = 3
+    COMPUTE_CONCURRENCY = 3
 
-    def dispatch_group_rank(self, substrate: str) -> int:
-        name = str(substrate).lower()
-        if name in self.ANALYSIS_LIGHT:
-            return 0
-        return 1
-
-    def dispatch_intra_parallel(self) -> int:
-        return self.ANALYSIS_INTRA_PARALLEL
-
-    def compute_concurrency(self) -> int:
-        return self.ANALYSIS_COMPUTE_CONCURRENCY
+    # Retained aliases for callers/tests that inspect the old names.
+    ANALYSIS_LIGHT = DISPATCH_LIGHT
+    ANALYSIS_HEAVY = DISPATCH_HEAVY
+    ANALYSIS_INTRA_PARALLEL = DISPATCH_INTRA_PARALLEL
+    ANALYSIS_COMPUTE_CONCURRENCY = COMPUTE_CONCURRENCY
 
     def _plane_rules(
         self,

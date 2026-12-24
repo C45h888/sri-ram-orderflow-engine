@@ -32,30 +32,23 @@ class CalculationGovernanceFSM(PlaneGovernanceFSM):
     PLANE_RULE_IDS = ("section-out-of-graph",)
 
     #: Light calc substrates: point-in-time books/probes, cheap windows.
-    CALC_LIGHT: tuple[str, ...] = ("anchors", "ladders", "large_print", "tape", "tiers")
+    DISPATCH_LIGHT: tuple[str, ...] = ("anchors", "ladders", "large_print", "tape", "tiers")
     #: Heavy-horizon calc substrates: multi-window / horizon rebuilds.
-    CALC_HEAVY: tuple[str, ...] = (
+    DISPATCH_HEAVY: tuple[str, ...] = (
         "density", "delta", "migration", "oi", "signals", "technicals", "volume_profile",
     )
-    CALC_INTRA_PARALLEL = 4
+    DISPATCH_DEFAULT_RANK = 2
+    DISPATCH_INTRA_PARALLEL = 4
     #: Max concurrent compute slots: 12 calculation workers share one loop
     #: and one PG pool; full substrate math plus widened horizon builds run
     #: at most 2-at-a-time (cold-start queue batches in twos).
-    CALC_COMPUTE_CONCURRENCY = 2
+    COMPUTE_CONCURRENCY = 2
 
-    def dispatch_group_rank(self, substrate: str) -> int:
-        name = str(substrate).lower()
-        if name in self.CALC_LIGHT:
-            return 0
-        if name in self.CALC_HEAVY:
-            return 1
-        return 2
-
-    def dispatch_intra_parallel(self) -> int:
-        return self.CALC_INTRA_PARALLEL
-
-    def compute_concurrency(self) -> int:
-        return self.CALC_COMPUTE_CONCURRENCY
+    # Retained aliases for callers/tests that inspect the old names.
+    CALC_LIGHT = DISPATCH_LIGHT
+    CALC_HEAVY = DISPATCH_HEAVY
+    CALC_INTRA_PARALLEL = DISPATCH_INTRA_PARALLEL
+    CALC_COMPUTE_CONCURRENCY = COMPUTE_CONCURRENCY
 
     def _plane_rules(
         self,
