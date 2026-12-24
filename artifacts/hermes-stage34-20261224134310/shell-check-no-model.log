@@ -1,0 +1,22 @@
+== 1. base image ==
+  base: nousresearch/hermes-agent@sha256:9e2becbb852d515be0261ae813bffbfc5bd0389446e90e7518f93b4d58be90a0
+  PASS  base image is pinned by digest
+  PASS  base image present (nousresearch/hermes-agent@sha256:81b1123af7bce0526ba87f668898f69c7f65d45b1883e1075bc66b3a495808ee)
+== 2. build ==
+  PASS  hermes image builds
+  PASS  built Hermes artifact records the pinned base: nousresearch/hermes-agent@sha256:9e2becbb852d515be0261ae813bffbfc5bd0389446e90e7518f93b4d58be90a0
+== 3. boots through the dispatcher ==
+  PASS  boots: Hermes Agent v1.0.8 (2026.9.24) · upstream a6a70598
+== 4. profile rendered ==
+  PASS  config.yaml rendered with the openrouter provider
+  PASS  config.yaml model default is z-ai/glm-5.3-flash
+  PASS  coding_context is off
+  PASS  no unresolved placeholders
+  PASS  CLI toolset includes market_compute
+  PASS  SOUL.md installed at the identity slot
+== 5. toolset selection ==
+  SKIP  toolset model listing (--no-model)
+== 6. model path ==
+  SKIP  model call (--no-model)
+
+PHASE 0: PASS

@@ -1,0 +1,58 @@
+{
+  "all_boolean_checks_true": true,
+  "checks": {
+    "historical_labeling_unit_evidence": {
+      "note": "Live ok is current_at_delivery; expired labeling is pinned by the Hermes scenario unit test.",
+      "test": "tests/test_hermes_scenario.py::ScenarioPluginTests::test_expired_result_is_marked_historical_without_moving_anchor"
+    },
+    "no_compute_fallback": {
+      "no_compute_reference": true,
+      "scanned_fixture_envelopes": 12
+    },
+    "ok_hermes_handler": {
+      "delivery_current_at_delivery": true,
+      "delivery_expired_false": true,
+      "historical_false_at_delivery": true,
+      "reason_null": true,
+      "registered_market_read": true,
+      "registered_market_scenario": true,
+      "request_identity_preserved": true,
+      "status_ok": true,
+      "target_normalized": true,
+      "tool_name": true
+    },
+    "ok_service": {
+      "complete_result_keys": true,
+      "coverage_continuity_policy": true,
+      "coverage_continuity_proven": true,
+      "coverage_live_eligible": true,
+      "expires_at_ms_matches_as_of_plus_15m": true,
+      "http_200": true,
+      "method_version": true,
+      "operation": true,
+      "policy_version": true,
+      "reason_null": true,
+      "request_identity_preserved": true,
+      "result_present": true,
+      "schema_version_1": true,
+      "snapshot_anchor_present": true,
+      "snapshot_id_present": true,
+      "snapshot_read_at_present": true,
+      "sources_nonempty": true,
+      "status_ok": true,
+      "target_price_echo": true
+    },
+    "refusal_handler_early": {
+      "reason_live_continuity_unproved": true,
+      "registered_market_scenario": true,
+      "result_null": true,
+      "status_refused": true
+    }
+  },
+  "manifest_all_expected": true,
+  "manifest_no_ambiguous_substitution": true,
+  "package": "34-1",
+  "phase": "3-4",
+  "release": "hermes-stage34-20261224134310",
+  "validated_at_utc": "2026-12-24T14:12:06.682635+00:00"
+}

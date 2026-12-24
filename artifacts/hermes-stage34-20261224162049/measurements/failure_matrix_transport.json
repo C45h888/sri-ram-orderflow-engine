@@ -1,0 +1,99 @@
+{
+  "base_url": "http://market-scenarios-toolplane:8070",
+  "passed": 9,
+  "total": 9,
+  "all_passed": true,
+  "utc": "2026-12-24T16:22:26Z",
+  "results": [
+    {
+      "case": "wrong_pair",
+      "ok": true,
+      "want_status": 200,
+      "got_status": 200,
+      "want_code": "symbol_not_captured",
+      "got_code": "symbol_not_captured",
+      "transport_error": null,
+      "latency_ms": 18.0
+    },
+    {
+      "case": "wrong_venue",
+      "ok": true,
+      "want_status": 200,
+      "got_status": 200,
+      "want_code": "symbol_not_captured",
+      "got_code": "symbol_not_captured",
+      "transport_error": null,
+      "latency_ms": 3.2
+    },
+    {
+      "case": "wrong_horizon",
+      "ok": true,
+      "want_status": 200,
+      "got_status": 200,
+      "want_code": "unsupported_horizon",
+      "got_code": "unsupported_horizon",
+      "transport_error": null,
+      "latency_ms": 0.8
+    },
+    {
+      "case": "unknown_operation",
+      "ok": true,
+      "want_status": 400,
+      "got_status": 400,
+      "want_code": "unknown_operation",
+      "got_code": "unknown_operation",
+      "transport_error": null,
+      "latency_ms": 0.5
+    },
+    {
+      "case": "bad_price_format",
+      "ok": true,
+      "want_status": 400,
+      "got_status": 400,
+      "want_code": "invalid_price",
+      "got_code": "invalid_price",
+      "transport_error": null,
+      "latency_ms": 0.5
+    },
+    {
+      "case": "malformed_json",
+      "ok": true,
+      "want_status": 400,
+      "got_status": 400,
+      "want_code": "invalid_json",
+      "got_code": "invalid_json",
+      "transport_error": null,
+      "latency_ms": 0.5
+    },
+    {
+      "case": "empty_body",
+      "ok": true,
+      "want_status": 400,
+      "got_status": 400,
+      "want_code": "invalid_json",
+      "got_code": "invalid_json",
+      "transport_error": null,
+      "latency_ms": 0.4
+    },
+    {
+      "case": "missing_content_type",
+      "ok": true,
+      "want_status": 400,
+      "got_status": 400,
+      "want_code": "invalid_content_type",
+      "got_code": "invalid_content_type",
+      "transport_error": null,
+      "latency_ms": 0.4
+    },
+    {
+      "case": "oversized_request",
+      "ok": true,
+      "want_status": 413,
+      "got_status": 413,
+      "want_code": "invalid_request_size",
+      "got_code": "invalid_request_size",
+      "transport_error": null,
+      "latency_ms": 0.8
+    }
+  ]
+}

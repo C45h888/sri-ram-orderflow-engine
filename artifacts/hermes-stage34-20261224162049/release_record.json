@@ -1,0 +1,55 @@
+{
+  "phase": "3-4",
+  "release": "hermes-stage34-20261224162049",
+  "recorded_at_utc": "2026-12-24T16:50:20.784189+00:00",
+  "candidate": {
+    "git_sha": "570c2b500f18d9ec4ff7b606491634a6bc7cccb0",
+    "git_dirty": true,
+    "note": "Current working tree includes consolidation + recovered workflow additions + concurrent session changes; no commit was made."
+  },
+  "packages": {
+    "34-0": {
+      "status": "closed_by_user_directed_signoff",
+      "evidence": "matrix/scope.json, matrix/SCOPE.md"
+    },
+    "34-1": {
+      "status": "fixtures_captured_and_code_validated; model_path_live_ok_credential_open",
+      "evidence": "matrix/fixtures/manifest.json, matrix/fixtures/validation.json, matrix/code_validation.json",
+      "fixtures_captured_on": "artifacts/hermes-stage34-20261224134310/ (copied under matrix/)"
+    },
+    "34-2": {
+      "status": "measurements_captured; findings recorded for follow-up",
+      "evidence": "measurements/summary.json, measurements/limit_table.json, measurements/probe_p95_baseline.json, measurements/probe_p95_during_load.json, measurements/scenario_latency_ok.json, measurements/scenario_latency_refused.json, measurements/wall_accept_live.json, measurements/wall_legacy_live.json, measurements/deadline_cancellation_live.json, measurements/saturation_burst.json, measurements/outage/, measurements/freshness_all_baseline.json, measurements/freshness_all_under_load.json, measurements/freshness_watermark_baseline.json, measurements/store_load_baseline.json, measurements/store_load_under_load.json, measurements/resource_stats_during_load.txt, measurements/scenario_latency_ok_after_status_fix.json, measurements/probe_p95_during_load_after_fix.json"
+    },
+    "34-3": {
+      "status": "live_and_seeded_matrix_executed; unit/integration invariants recorded",
+      "evidence": "measurements/failure_matrix_summary.json, measurements/failure_matrix_transport.json (9/9), measurements/wall_boundary_matrix.json (4/4), measurements/domain_and_closed_cases.json, measurements/seeded/*.json, measurements/response_integrity_tests.log (11 passed), measurements/compute_receipt_tests.log (21 passed, 29 subtests), measurements/capped_and_budget_tests.log (37 passed, 24 subtests), measurements/saturation_burst.json, measurements/outage/"
+    },
+    "34-4": {
+      "status": "same-volume flag/config rollback, legacy/operator auth binding, rotation fixture evidence captured",
+      "evidence": "measurements/rollback/flag_rollback.json, measurements/rollback/rotation_fixture.log, measurements/rollback/ooagent_operator_binding.log, measurements/rollback/images_and_volumes.json"
+    },
+    "34-5": {
+      "status": "consolidated_record_written; user-directed sign-off recorded; production not authorized",
+      "evidence": "README.md, approvals.json, measurements/manifest.sha256, matrix/, measurements/"
+    }
+  },
+  "open_items": [
+    "Actual model-path CLI + authorized Telegram live ok proof requires a staging-only model credential (and separate staging Telegram token/operator ID); no production .env credential was used.",
+    "8-way saturation burst: 40 calls -> 1 ok, 4 refused capture_status_invalid, 35 deadline_exceeded (fail-closed); service remained healthy.",
+    "Probe p95 was 26.4ms baseline, 45.1ms during scenario load, 71.8ms during scenario outage; p99/max spikes reflect host/containers scheduling and should be reviewed against the agreed Stage 0 baseline before production.",
+    "Working tree is uncommitted/dirty; a clean commit/freeze is required before production/Stage 4 release.",
+    "Production external Redis caller/VPS confirmation and target-DB PUBLIC/pg_hba.conf checks remain separate operator gates."
+  ],
+  "authorization": "Staging qualification evidence and scope/fixture closure only; production deployment, Stage 4 cutover and Stage 5 OOAgent retirement are not authorized.",
+  "resolved_after_measurement": [
+    "Live Redis status timestamp vs Postgres read-cutoff race was fixed in scenario_inputs.py and retested: post-fix 40/40 loaded scenario calls returned ok with no capture_status_invalid/deadline_exceeded."
+  ],
+  "measurements_updated_at_utc": "2026-12-24T16:55:03.914337+00:00",
+  "final_validation": {
+    "recorded_at_utc": "2026-12-24T16:56:51.415799+00:00",
+    "full_suite": "2225 passed, 3 skipped, 345 subtests passed (Python 3.12 container)",
+    "schema_drift_check": "passed",
+    "post_status_fix_load": "40/40 HTTP 200 ok, p50 1904.96ms, p95 2998.747ms, p99 4292.376ms"
+  }
+}

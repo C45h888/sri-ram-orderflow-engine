@@ -1,0 +1,148 @@
+{
+  "recorded_at_utc": "2026-12-24T16:49:38.051030+00:00",
+  "candidate_project": "hermes-stage34-20261224162049",
+  "candidate_images": [
+    {
+      "image": "crypto-ai-anal-stage33-redis:hermes-stage34-20261224162049",
+      "image_id": "sha256:d64f7c3cebce30b89d3054716f9b1d1235a30a0443cb9c77f3aa6f8366930322",
+      "os": "linux",
+      "architecture": "amd64"
+    },
+    {
+      "image": "crypto-ai-anal-stage33-db-init:hermes-stage34-20261224162049",
+      "image_id": "sha256:7eced656e1c7e43d6eeb47370dc18064cb3f718de9df0e1805c8b53fd1b0af9e",
+      "os": "linux",
+      "architecture": "arm64"
+    },
+    {
+      "image": "crypto-ai-anal-stage33-scenario-db-init:hermes-stage34-20261224162049",
+      "image_id": "sha256:7d3cb82c77136b188f2d1cfe5565545dc689e722e4ccd0c3e6ff658bb8f60953",
+      "os": "linux",
+      "architecture": "arm64"
+    },
+    {
+      "image": "crypto-ai-anal-stage33-poller:hermes-stage34-20261224162049",
+      "image_id": "sha256:aedd2a49bec43caf1efd4173842db77b4d50b4cc74028296eb2af4af3d0c64b5",
+      "os": "linux",
+      "architecture": "arm64"
+    },
+    {
+      "image": "crypto-ai-anal-stage33-calculation:hermes-stage34-20261224162049",
+      "image_id": "sha256:cbe9b914f5c9ff060970bb3614792dfbaede5d024a71433fe2ce721c5b17ce44",
+      "os": "linux",
+      "architecture": "arm64"
+    },
+    {
+      "image": "crypto-ai-anal-stage33-analysis:hermes-stage34-20261224162049",
+      "image_id": "sha256:7292320cd62183ef0ff678c18c3e54b9f40384f415d890d24d38727d6094784e",
+      "os": "linux",
+      "architecture": "arm64"
+    },
+    {
+      "image": "crypto-ai-anal-stage33-ooagent:hermes-stage34-20261224162049",
+      "image_id": "sha256:d9a492cc457c29de722cc1e15ea476c6a7ca0c3eb9605d0de68ec5c36efc4ec2",
+      "os": "linux",
+      "architecture": "arm64"
+    },
+    {
+      "image": "crypto-ai-anal-stage33-market-scenarios:hermes-stage34-20261224162049",
+      "image_id": "sha256:0e29680cf26f77dd8d244c415b77c938a01a49fce8fe95788da411f2f040c1c3",
+      "os": "linux",
+      "architecture": "arm64"
+    },
+    {
+      "image": "crypto-ai-anal-stage33-hermes:hermes-stage34-20261224162049",
+      "image_id": "sha256:5f6614d33c71b1156d97aa672694d8800ffe4506a106532785a31944d8aebd41",
+      "os": "linux",
+      "architecture": "arm64"
+    },
+    {
+      "image": "crypto-ai-anal-stage33-hermes-compute:hermes-stage34-20261224162049",
+      "image_id": "sha256:0217345e75cf93af6dc986769a2ff6574c50dcf024652881df2ddc50d08202b2",
+      "os": "linux",
+      "architecture": "arm64"
+    }
+  ],
+  "rollback_images": [
+    {
+      "image": "crypto-ai-anal-stage33-hermes:hermes-stage34-20261224134310",
+      "image_id": "sha256:c1a8cf1f5e90fdbb1f2a6ca326b123fe7a332cca25665f1256e5d973b6e595ba",
+      "os": "linux",
+      "architecture": "arm64"
+    },
+    {
+      "image": "crypto-ai-anal-stage33-market-scenarios:hermes-stage34-20261224134310",
+      "image_id": "sha256:2e33c87eada009233095116a69d608019662dd4d1229f2451417cff64c6734f9",
+      "os": "linux",
+      "architecture": "arm64"
+    },
+    {
+      "image": "crypto-ai-anal-stage33-ooagent:hermes-stage34-20261224134310",
+      "image_id": "sha256:4f396f6e09474d02efc6e7201d4d1b3afcea9d83b3b2e164126ce58e5881ec21",
+      "os": "linux",
+      "architecture": "arm64"
+    },
+    {
+      "image": "crypto-ai-anal-stage33-poller:hermes-stage34-20261224134310",
+      "image_id": "sha256:3a0df8af280e9d07f0b48edf73ca3972e36639473002994e2f60d174b39e1595",
+      "os": "linux",
+      "architecture": "arm64"
+    },
+    {
+      "image": "crypto-ai-anal-stage33-scenario-db-init:hermes-stage34-20261224134310",
+      "image_id": "sha256:b658046add14f7125a76f780d887c62201b2bd59d66240b1af7da25cec24a97b",
+      "os": "linux",
+      "architecture": "arm64"
+    },
+    {
+      "image": "crypto-ai-anal-stage33-calculation:hermes-stage34-20261224134310",
+      "image_id": "sha256:a28ab37bfaa6ae6ae1d306ea28b0f13c9c56bb5a2b72722097f645760b9ce3df",
+      "os": "linux",
+      "architecture": "arm64"
+    },
+    {
+      "image": "crypto-ai-anal-stage33-analysis:hermes-stage34-20261224134310",
+      "image_id": "sha256:136896550523df53808f52c8db8b36ca2175e58cb01832c6f82299e5f92b4da8",
+      "os": "linux",
+      "architecture": "arm64"
+    },
+    {
+      "image": "crypto-ai-anal-stage33-db-init:hermes-stage34-20261224134310",
+      "image_id": "sha256:e699132a72fa0d4d002c9fd286538a13649f0dcb5c24a428e8262d549bc90288",
+      "os": "linux",
+      "architecture": "arm64"
+    },
+    {
+      "image": "crypto-ai-anal-stage33-hermes-compute:hermes-stage34-20261224134310",
+      "image_id": "sha256:f7683d278d1576124e6e9b6563d80edc768ff52616f3105f6d46b5fcd361bcf5",
+      "os": "linux",
+      "architecture": "arm64"
+    },
+    {
+      "image": "crypto-ai-anal-stage33-redis:hermes-stage34-20261224134310",
+      "image_id": "sha256:d4659609564825a67e15340f1c78c2db4d261d80ad56c0b17d5cefb8f1a571fe",
+      "os": "linux",
+      "architecture": "amd64"
+    }
+  ],
+  "staging_volumes": [
+    "8fb1e9f4ab4ed8c839256952a4605c9f288683f9a88d48245ec1bb054c46e218",
+    "5889e4c1b8b578b31a2a90b9d9d4c4f463b01ac1ad423c76ef63c1026f7929f9",
+    "cc8a2d6e5665bd6ef828af65492b1a62423a22b7b9617f8525aedccd6ca00e73",
+    "d4d41dff77c02a38bb1d30bb772d9b99206550bc92fe5366fa1568a259bd2965",
+    "harness-crypto-analysis_hermes_data",
+    "harness-crypto-analysis_postgres_data",
+    "harness-crypto-analysis_redis_data",
+    "hermes-stage34-20261224162049_hermes_data",
+    "hermes-stage34-20261224162049_postgres_data",
+    "hermes-stage34-20261224162049_redis_data",
+    "hermes-stage34-seeded-20261224162826_postgres_data",
+    "hermes-stage34-seeded-20261224162826_redis_data"
+  ],
+  "rollback_evidence": [
+    "rollback/flag_rollback.json",
+    "rollback/rotation_fixture.log",
+    "rollback/ooagent_operator_binding.log"
+  ],
+  "note": "Same-volume Hermes flag/config rollback and retained OOAgent/operator auth binding were exercised on this staging project; credential rotation/recreate was exercised by tests/scenario_rotation_fixture.py."
+}

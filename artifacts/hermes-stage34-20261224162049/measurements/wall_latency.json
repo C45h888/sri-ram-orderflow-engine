@@ -1,0 +1,31 @@
+{
+  "label": "scenario-latency",
+  "url": "http://market-scenarios-toolplane:8070/v1/market/wall",
+  "recorded_at_utc": "2026-12-24T16:24:06Z",
+  "results": [
+    {
+      "label": "wall_accept_request",
+      "samples": 20,
+      "http_statuses": {
+        "200": 20
+      },
+      "envelope_statuses": {
+        "ok": 20
+      },
+      "reason_codes": [],
+      "transport_errors": 0,
+      "latency_ms": {
+        "min": 0.569,
+        "p50": 0.658,
+        "p95": 0.877,
+        "p99": 1.715,
+        "max": 1.715,
+        "mean": 0.712
+      },
+      "response_bytes": {
+        "min": 369,
+        "max": 369
+      }
+    }
+  ]
+}

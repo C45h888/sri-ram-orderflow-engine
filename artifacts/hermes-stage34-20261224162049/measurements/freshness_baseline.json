@@ -1,0 +1,114 @@
+{
+  "url": "http://calculation-probe:8050",
+  "namespaces": [
+    "raw.latest",
+    "derivatives.latest",
+    "micro.status",
+    "substrate.oi",
+    "substrate.tape"
+  ],
+  "samples_per_namespace": 20,
+  "utc": "2026-12-24T16:25:10Z",
+  "summary": {
+    "raw.latest": {
+      "samples": 20,
+      "statuses": {
+        "ok": 20
+      },
+      "age_ms": {
+        "min": 320,
+        "median": 926.5,
+        "max": 5213,
+        "n": 20
+      },
+      "last_computed_at_ms": null,
+      "watermark": {
+        "committed_update_id": null,
+        "committed_exchange_ts_ms": null,
+        "last_quote_seq": null,
+        "last_raw_seq": null,
+        "updated_at_ms": null
+      }
+    },
+    "derivatives.latest": {
+      "samples": 20,
+      "statuses": {
+        "ok": 20
+      },
+      "age_ms": {
+        "min": 9332,
+        "median": 29845.5,
+        "max": 60006,
+        "n": 20
+      },
+      "last_computed_at_ms": null,
+      "watermark": {
+        "committed_update_id": null,
+        "committed_exchange_ts_ms": null,
+        "last_quote_seq": null,
+        "last_raw_seq": null,
+        "updated_at_ms": null
+      }
+    },
+    "micro.status": {
+      "samples": 20,
+      "statuses": {
+        "ok": 20
+      },
+      "age_ms": {
+        "min": 283,
+        "median": 2288.5,
+        "max": 4183,
+        "n": 20
+      },
+      "last_computed_at_ms": null,
+      "watermark": {
+        "committed_update_id": null,
+        "committed_exchange_ts_ms": null,
+        "last_quote_seq": null,
+        "last_raw_seq": null,
+        "updated_at_ms": 1798129497806
+      }
+    },
+    "substrate.oi": {
+      "samples": 20,
+      "statuses": {
+        "ok": 20
+      },
+      "age_ms": {
+        "min": 10110,
+        "median": 60179.5,
+        "max": 120153,
+        "n": 20
+      },
+      "last_computed_at_ms": 1798129409686,
+      "watermark": {
+        "committed_update_id": null,
+        "committed_exchange_ts_ms": null,
+        "last_quote_seq": null,
+        "last_raw_seq": null,
+        "updated_at_ms": null
+      }
+    },
+    "substrate.tape": {
+      "samples": 20,
+      "statuses": {
+        "ok": 20
+      },
+      "age_ms": {
+        "min": 3857,
+        "median": 29221.5,
+        "max": 109443,
+        "n": 20
+      },
+      "last_computed_at_ms": 1798129466415,
+      "watermark": {
+        "committed_update_id": null,
+        "committed_exchange_ts_ms": null,
+        "last_quote_seq": null,
+        "last_raw_seq": null,
+        "updated_at_ms": null
+      }
+    }
+  }
+}

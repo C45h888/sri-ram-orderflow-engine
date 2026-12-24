@@ -1,0 +1,9 @@
+{
+  "utc": "2026-12-24T16:49:14.809980+00:00",
+  "/health": {
+    "http_status": 200
+  },
+  "/v1/market/calculate": {
+    "http_status": 200
+  }
+}

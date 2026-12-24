@@ -1,0 +1,26 @@
+{
+  "captured_at_utc": "2026-12-24T16:33:25.417560+00:00",
+  "mode": "same-volume Hermes flag/config rollback (MARKET_SCENARIO_ENABLED false -> true)",
+  "profile_volume": "hermes-stage34-20261224162049_hermes_data",
+  "hermes_container_id_before": "8b889ad2aa545a8ad68dd042fce0c402fbce4f6c9fd4ff642e473183aba48162",
+  "hermes_container_id_after": "9e8aa6986f05ebf1573da2635704f409a6c05f732551e29fd68fee62fd6701f9",
+  "profile_marker_after_disable": "stage34-rollback-marker",
+  "profile_marker_after_restore": "stage34-rollback-marker",
+  "flag_false_registration": {
+    "tools": [
+      "market_read"
+    ],
+    "scenario_flag": "false",
+    "diagnostics_flag": "false"
+  },
+  "flag_true_registration": {
+    "tools": [
+      "market_read",
+      "market_scenario"
+    ],
+    "scenario_flag": "true",
+    "diagnostics_flag": "false"
+  },
+  "postgres_tape_rows_before": 1353,
+  "postgres_tape_rows_after": 1416
+}

@@ -1,0 +1,24 @@
+{
+  "label": "during-scenario-load",
+  "url": "http://calculation-probe:8050",
+  "namespace": "raw.latest",
+  "mode": "view",
+  "samples": 400,
+  "http_statuses": {
+    "200": 400
+  },
+  "envelope_statuses": {
+    "ok": 400
+  },
+  "latency_ms": {
+    "min": 3.244,
+    "mean": 21.119,
+    "p50": 6.065,
+    "p95": 45.144,
+    "p99": 377.704,
+    "max": 939.948
+  },
+  "connection_errors": 0,
+  "first_error": null,
+  "measured_utc": "2026-12-24T16:44:28Z"
+}

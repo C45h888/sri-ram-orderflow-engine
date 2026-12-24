@@ -1,6 +1,6 @@
 # Hermes Phase 3-4 — release matrix, load proof and Stage 3 sign-off
 
-**Status:** OPEN / not started as a release qualification. Phase 3-3 completed
+**Status:** OPEN / release qualification in progress. Phase 3-3 completed
 on disposable staging on 2026-12-23; see the
 [Phase 3-3 runbook and evidence](HERMES_STAGE3_3_STAGING.md) and
 `artifacts/hermes-stage33-20261223164227/`. Phase 3-4 closes the remaining
@@ -8,6 +8,22 @@ Stage 3 evidence package for the single approved `ofi_exceedance` pilot.
 It does not authorize production deployment, Stage 4 cutover, Stage 5
 OOAgent retirement, additional scenario operations/horizons or
 `market_diagnostics`.
+
+**34-0 / 34-1 record (2026-12-24):** technical scope frozen with
+user-authorized role sign-off recorded; fixture matrix captured on
+disposable staging and code-validated in
+`artifacts/hermes-stage34-20261224134310/` (`SCOPE.md`, `scope.json`,
+`fixtures/manifest.json`, `fixtures/validation.json`,
+`code_validation.json`). An actual model-path (CLI + authorized Telegram)
+live `ok` proof with a staging-only credential remains open; 34-2
+measurements and failure/rollback evidence were captured on a fresh
+current-tree staging candidate in `artifacts/hermes-stage34-20261224162049/`
+(`README.md`, `release_record.json`, `measurements/summary.json`,
+`measurements/failure_matrix_summary.json`, `measurements/rollback/`).
+Residual findings are recorded there; the live `capture_status_invalid`
+status-clock race under concurrent load was subsequently fixed and retested
+(40/40 post-fix loaded calls returned `ok`). The model-path credential gate
+remains open.
 
 ## Inputs and ownership
 
@@ -24,12 +40,12 @@ OOAgent retirement, additional scenario operations/horizons or
 
 | Package | Objective | Dependencies | Exit evidence | Status |
 |---|---|---|---|---|
-| **34-0 Scope and ownership** | Freeze the approved pilot matrix and record disabled operations/horizons | Release owner and method owner named | Signed scope table and explicit not-enabled list | **Open** |
-| **34-1 Release matrix and fixtures** | Prove one accepted `ok` case and the qualified-null/refusal cases for the pilot | 34-0; captured tape; staging project from 3-3 tooling | Versioned request/result fixtures, snapshots, method/policy versions and dispositions | **Open** |
-| **34-2 Load, latency and budgets** | Measure representative latency, resource use, store load, probe p95, worker health and wall limits; verify cancellation/overload | 34-1 staging stack and baseline | Measurements, chosen per-tool/configurable bounds and overload/deadline results | **Open** |
-| **34-3 Failure and refusal matrix** | Exercise every listed failure/refusal path and verify isolation invariants | 34-1 staging stack | Stable typed reason codes, no-fallback/no-write/no-closed-data/no-secret evidence | **Open** |
-| **34-4 Rollback and credential lifecycle** | Prove same-volume rollback, secret rotation/recreate and compatible retained OOAgent/operator binding | Candidate and rollback images; staging store volumes | Image/config rollback record, rotation evidence and auth-compatible legacy binding | **Open** |
-| **34-5 Evidence and Stage 3 sign-off** | Consolidate evidence and obtain operator plus market-method-owner sign-off; hand off Stage 4 rehearsal | 34-1 through 34-4 | Frozen release record and Stage 4 handoff package | **Open** |
+| **34-0 Scope and ownership** | Freeze the approved pilot matrix and record disabled operations/horizons | Release owner and method owner named | Signed scope table and explicit not-enabled list | **Closed (user-authorized sign-off recorded)** |
+| **34-1 Release matrix and fixtures** | Prove one accepted `ok` case and the qualified-null/refusal cases for the pilot | 34-0; captured tape; staging project from 3-3 tooling | Versioned request/result fixtures, snapshots, method/policy versions and dispositions | **Fixtures captured and code-validated; model-path live OK credential open** |
+| **34-2 Load, latency and budgets** | Measure representative latency, resource use, store load, probe p95, worker health and wall limits; verify cancellation/overload | 34-1 staging stack and baseline | Measurements, chosen per-tool/configurable bounds and overload/deadline results | **Measurements captured on fresh staging candidate; residual findings recorded** |
+| **34-3 Failure and refusal matrix** | Exercise every listed failure/refusal path and verify isolation invariants | 34-1 staging stack | Stable typed reason codes, no-fallback/no-write/no-closed-data/no-secret evidence | **Live + seeded matrix executed; evidence recorded** |
+| **34-4 Rollback and credential lifecycle** | Prove same-volume rollback, secret rotation/recreate and compatible retained OOAgent/operator binding | Candidate and rollback images; staging store volumes | Image/config rollback record, rotation evidence and auth-compatible legacy binding | **Same-volume rollback, rotation fixture and legacy/operator binding recorded** |
+| **34-5 Evidence and Stage 3 sign-off** | Consolidate evidence and obtain operator plus market-method-owner sign-off; hand off Stage 4 rehearsal | 34-1 through 34-4 | Frozen release record and Stage 4 handoff package | **Consolidated staging record + user-directed sign-off recorded; production/Stage 4/5 not authorized** |
 
 ## 34-1 — Release matrix
 

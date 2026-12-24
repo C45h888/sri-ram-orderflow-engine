@@ -1,0 +1,109 @@
+{
+  "phase": "3-4",
+  "package": "34-0",
+  "release": "hermes-stage34-20261224134310",
+  "generated_at_utc": "2026-12-24T13:49:54.227966+00:00",
+  "git_sha": "570c2b500f18d9ec4ff7b606491634a6bc7cccb0",
+  "git_dirty": true,
+  "scope_status": "scope_frozen_closed_by_user_direction",
+  "production_authorization": false,
+  "approved_pilot": {
+    "operation": "ofi_exceedance",
+    "symbol": "SOLUSDT",
+    "venue": "futures",
+    "horizon": "15m",
+    "interval_seconds": 10,
+    "fit_window_minutes": 20,
+    "distribution_lookback_minutes": 20,
+    "surfaces": [
+      "hermes_cli",
+      "authorized_telegram"
+    ],
+    "method_version": "ofi-exceedance-v2",
+    "policy_version": "offline-fixture-v2",
+    "continuity_policy": "capture-continuity-v2",
+    "version_source": "live ok response fixture (fixtures/ok_live.json)"
+  },
+  "enabled_operations": [
+    "ofi_exceedance"
+  ],
+  "not_enabled_operations": [
+    "ofi_intervals",
+    "average_depth",
+    "observations",
+    "fit_evidence",
+    "price_impact_fit",
+    "depth_scaling_fit",
+    "impact_diagnostic",
+    "forward_features",
+    "forward_pairs",
+    "forward_fit",
+    "forward_distribution",
+    "forward_forecast",
+    "terminal_threshold",
+    "midpoint_target",
+    "absorption_events",
+    "wall_events",
+    "flow_response_comparison",
+    "hypothesis_test",
+    "skill_decay",
+    "discipline_audit"
+  ],
+  "not_enabled_horizons": [
+    "1h",
+    "4h"
+  ],
+  "not_enabled_intervals_seconds": [
+    15,
+    30
+  ],
+  "not_enabled_windows": "any fit/distribution window other than 20m/20m",
+  "not_enabled_capabilities": [
+    "terminal_threshold",
+    "midpoint_target",
+    "market_diagnostics",
+    "route_b",
+    "4h_midpoint",
+    "compute_fallback",
+    "new_scenario_operations",
+    "production_deployment",
+    "stage_4_cutover",
+    "stage_5_ooagent_retirement"
+  ],
+  "release_owner": {
+    "name": "C45h888 (repo operator)",
+    "status": "authorized_by_direct_user_instruction",
+    "approval_window_utc": "2026-12-24"
+  },
+  "market_method_owner": {
+    "name": "C45h888 (user-authorized)",
+    "status": "authorized_by_direct_user_instruction"
+  },
+  "signoffs": {
+    "operator": {
+      "name": "C45h888 (repo operator)",
+      "signed_at_utc": "2026-12-24T16:08:46.863123+00:00",
+      "status": "authorized_by_user_directive"
+    },
+    "market_method_owner": {
+      "name": "C45h888 (user-authorized)",
+      "signed_at_utc": "2026-12-24T16:08:46.863123+00:00",
+      "status": "authorized_by_user_directive"
+    }
+  },
+  "owner_note": "User directly instructed the agent to close Phase 3.4 packages 34-0 and 34-1 on 2026-12-24; role sign-off is recorded from that directive, not an independent external signature. This does not authorize production deployment or Stage 4/5.",
+  "source_documents": [
+    "docs/HERMES_MIGRATION_CONTRACT.md",
+    "docs/HERMES_MIGRATION_PLAN.md",
+    "docs/HERMES_STAGE3_4_RELEASE.md",
+    "docs/HERMES_STAGE3_4_RELEASE_MATRIX.md"
+  ],
+  "version_frozen_at_utc": "2026-12-24T14:11:53.703449+00:00",
+  "closed_at_utc": "2026-12-24T16:08:46.863123+00:00",
+  "code_validation": {
+    "full_suite": "2223 passed, 3 skipped, 345 subtests passed (Python 3.12 container)",
+    "schema_drift_check": "passed",
+    "fixture_validation_test": "tests/test_stage34_fixtures.py passed",
+    "diagnostics_and_server_deadline_tests": "passed"
+  }
+}

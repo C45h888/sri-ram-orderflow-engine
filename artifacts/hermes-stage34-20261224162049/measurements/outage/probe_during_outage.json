@@ -1,0 +1,24 @@
+{
+  "label": "during-scenario-outage",
+  "url": "http://calculation-probe:8050",
+  "namespace": "raw.latest",
+  "mode": "view",
+  "samples": 120,
+  "http_statuses": {
+    "200": 120
+  },
+  "envelope_statuses": {
+    "ok": 120
+  },
+  "latency_ms": {
+    "min": 3.066,
+    "mean": 20.324,
+    "p50": 3.969,
+    "p95": 71.76,
+    "p99": 292.441,
+    "max": 758.297
+  },
+  "connection_errors": 0,
+  "first_error": null,
+  "measured_utc": "2026-12-24T16:49:09Z"
+}

@@ -1,0 +1,30 @@
+{
+  "url": "http://calculation-probe:8050",
+  "namespaces": [
+    "capture_segments"
+  ],
+  "samples_per_namespace": 20,
+  "utc": "2026-12-24T16:29:47Z",
+  "summary": {
+    "capture_segments": {
+      "samples": 20,
+      "statuses": {
+        "ok": 20
+      },
+      "age_ms": {
+        "min": null,
+        "median": null,
+        "max": null,
+        "n": 0
+      },
+      "last_computed_at_ms": null,
+      "watermark": {
+        "committed_update_id": 12537544691951,
+        "committed_exchange_ts_ms": 1798129777675,
+        "last_quote_seq": 966,
+        "last_raw_seq": 966,
+        "updated_at_ms": null
+      }
+    }
+  }
+}

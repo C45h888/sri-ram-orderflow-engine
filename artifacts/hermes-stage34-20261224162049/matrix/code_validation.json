@@ -1,0 +1,19 @@
+{
+  "release": "hermes-stage34-20261224134310",
+  "validated_at_utc": "2026-12-24T16:08:46.863123+00:00",
+  "candidate_git_sha": "570c2b500f18d9ec4ff7b606491634a6bc7cccb0",
+  "candidate_git_dirty": true,
+  "checks": {
+    "full_test_suite": "2223 passed, 3 skipped, 345 subtests passed",
+    "schema_drift_guard": "python -B -m market_service.market_calculation.hermes_schema --check passed",
+    "fixture_bundle_tests": "tests/test_stage34_fixtures.py passed",
+    "diagnostics_client_and_server_tests": "passed",
+    "server_deadline_cancellation_tests": "passed",
+    "staging_preflight_and_topology_tests": "passed"
+  },
+  "notes": [
+    "34-1 fixture bundle was captured on disposable staging in this release directory and revalidated against current typed contracts.",
+    "Recovered partial workflow additions were completed: coverage boundary anchoring, four opt-in tape diagnostics, Hermes registration/schema regeneration, and server-side deadline cancellation.",
+    "Actual model-path CLI/Telegram live OK proof still requires a staging-only model credential; no production .env credential was used."
+  ]
+}

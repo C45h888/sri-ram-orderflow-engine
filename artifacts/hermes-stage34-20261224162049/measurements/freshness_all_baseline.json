@@ -1,0 +1,597 @@
+{
+  "url": "http://calculation-probe:8050",
+  "namespaces": [
+    "analysis.auction",
+    "analysis.demand",
+    "analysis.floor_ledger",
+    "analysis.liquidation",
+    "analysis.oi_analysis",
+    "analysis.path_absorption",
+    "analysis.regime",
+    "analysis.stage",
+    "analysis.wall_migration",
+    "derivatives.latest",
+    "micro.book",
+    "micro.evidence",
+    "micro.status",
+    "raw.latest",
+    "substrate.absorption",
+    "substrate.anchors",
+    "substrate.delta",
+    "substrate.density",
+    "substrate.ladders",
+    "substrate.large_print",
+    "substrate.migration",
+    "substrate.ofi_windows",
+    "substrate.oi",
+    "substrate.signals",
+    "substrate.tape",
+    "substrate.technicals",
+    "substrate.tiers",
+    "substrate.volume_profile"
+  ],
+  "samples_per_namespace": 8,
+  "utc": "2026-12-24T16:28:32Z",
+  "summary": {
+    "analysis.auction": {
+      "samples": 8,
+      "statuses": {
+        "empty": 8
+      },
+      "age_ms": {
+        "min": null,
+        "median": null,
+        "max": null,
+        "n": 0
+      },
+      "last_computed_at_ms": null,
+      "watermark": {
+        "committed_update_id": null,
+        "committed_exchange_ts_ms": null,
+        "last_quote_seq": null,
+        "last_raw_seq": null,
+        "updated_at_ms": null
+      }
+    },
+    "analysis.demand": {
+      "samples": 8,
+      "statuses": {
+        "empty": 8
+      },
+      "age_ms": {
+        "min": null,
+        "median": null,
+        "max": null,
+        "n": 0
+      },
+      "last_computed_at_ms": null,
+      "watermark": {
+        "committed_update_id": null,
+        "committed_exchange_ts_ms": null,
+        "last_quote_seq": null,
+        "last_raw_seq": null,
+        "updated_at_ms": null
+      }
+    },
+    "analysis.floor_ledger": {
+      "samples": 8,
+      "statuses": {
+        "empty": 8
+      },
+      "age_ms": {
+        "min": null,
+        "median": null,
+        "max": null,
+        "n": 0
+      },
+      "last_computed_at_ms": null,
+      "watermark": {
+        "committed_update_id": null,
+        "committed_exchange_ts_ms": null,
+        "last_quote_seq": null,
+        "last_raw_seq": null,
+        "updated_at_ms": null
+      }
+    },
+    "analysis.liquidation": {
+      "samples": 8,
+      "statuses": {
+        "empty": 8
+      },
+      "age_ms": {
+        "min": null,
+        "median": null,
+        "max": null,
+        "n": 0
+      },
+      "last_computed_at_ms": null,
+      "watermark": {
+        "committed_update_id": null,
+        "committed_exchange_ts_ms": null,
+        "last_quote_seq": null,
+        "last_raw_seq": null,
+        "updated_at_ms": null
+      }
+    },
+    "analysis.oi_analysis": {
+      "samples": 8,
+      "statuses": {
+        "empty": 8
+      },
+      "age_ms": {
+        "min": null,
+        "median": null,
+        "max": null,
+        "n": 0
+      },
+      "last_computed_at_ms": null,
+      "watermark": {
+        "committed_update_id": null,
+        "committed_exchange_ts_ms": null,
+        "last_quote_seq": null,
+        "last_raw_seq": null,
+        "updated_at_ms": null
+      }
+    },
+    "analysis.path_absorption": {
+      "samples": 8,
+      "statuses": {
+        "empty": 8
+      },
+      "age_ms": {
+        "min": null,
+        "median": null,
+        "max": null,
+        "n": 0
+      },
+      "last_computed_at_ms": null,
+      "watermark": {
+        "committed_update_id": null,
+        "committed_exchange_ts_ms": null,
+        "last_quote_seq": null,
+        "last_raw_seq": null,
+        "updated_at_ms": null
+      }
+    },
+    "analysis.regime": {
+      "samples": 8,
+      "statuses": {
+        "empty": 8
+      },
+      "age_ms": {
+        "min": null,
+        "median": null,
+        "max": null,
+        "n": 0
+      },
+      "last_computed_at_ms": null,
+      "watermark": {
+        "committed_update_id": null,
+        "committed_exchange_ts_ms": null,
+        "last_quote_seq": null,
+        "last_raw_seq": null,
+        "updated_at_ms": null
+      }
+    },
+    "analysis.stage": {
+      "samples": 8,
+      "statuses": {
+        "empty": 8
+      },
+      "age_ms": {
+        "min": null,
+        "median": null,
+        "max": null,
+        "n": 0
+      },
+      "last_computed_at_ms": null,
+      "watermark": {
+        "committed_update_id": null,
+        "committed_exchange_ts_ms": null,
+        "last_quote_seq": null,
+        "last_raw_seq": null,
+        "updated_at_ms": null
+      }
+    },
+    "analysis.wall_migration": {
+      "samples": 8,
+      "statuses": {
+        "empty": 8
+      },
+      "age_ms": {
+        "min": null,
+        "median": null,
+        "max": null,
+        "n": 0
+      },
+      "last_computed_at_ms": null,
+      "watermark": {
+        "committed_update_id": null,
+        "committed_exchange_ts_ms": null,
+        "last_quote_seq": null,
+        "last_raw_seq": null,
+        "updated_at_ms": null
+      }
+    },
+    "derivatives.latest": {
+      "samples": 8,
+      "statuses": {
+        "ok": 8
+      },
+      "age_ms": {
+        "min": 1555,
+        "median": 24162.0,
+        "max": 46769,
+        "n": 8
+      },
+      "last_computed_at_ms": null,
+      "watermark": {
+        "committed_update_id": null,
+        "committed_exchange_ts_ms": null,
+        "last_quote_seq": null,
+        "last_raw_seq": null,
+        "updated_at_ms": null
+      }
+    },
+    "micro.book": {
+      "samples": 8,
+      "statuses": {
+        "ok": 8
+      },
+      "age_ms": {
+        "min": 36,
+        "median": 219.5,
+        "max": 411,
+        "n": 8
+      },
+      "last_computed_at_ms": null,
+      "watermark": {
+        "committed_update_id": null,
+        "committed_exchange_ts_ms": null,
+        "last_quote_seq": null,
+        "last_raw_seq": null,
+        "updated_at_ms": null
+      }
+    },
+    "micro.evidence": {
+      "samples": 8,
+      "statuses": {
+        "empty": 8
+      },
+      "age_ms": {
+        "min": null,
+        "median": null,
+        "max": null,
+        "n": 0
+      },
+      "last_computed_at_ms": null,
+      "watermark": {
+        "committed_update_id": null,
+        "committed_exchange_ts_ms": null,
+        "last_quote_seq": null,
+        "last_raw_seq": null,
+        "updated_at_ms": null
+      }
+    },
+    "micro.status": {
+      "samples": 8,
+      "statuses": {
+        "ok": 8
+      },
+      "age_ms": {
+        "min": 277,
+        "median": 1990.5,
+        "max": 3643,
+        "n": 8
+      },
+      "last_computed_at_ms": null,
+      "watermark": {
+        "committed_update_id": null,
+        "committed_exchange_ts_ms": null,
+        "last_quote_seq": null,
+        "last_raw_seq": null,
+        "updated_at_ms": 1798129694199
+      }
+    },
+    "raw.latest": {
+      "samples": 8,
+      "statuses": {
+        "ok": 8
+      },
+      "age_ms": {
+        "min": 2899,
+        "median": 3106.0,
+        "max": 3267,
+        "n": 8
+      },
+      "last_computed_at_ms": null,
+      "watermark": {
+        "committed_update_id": null,
+        "committed_exchange_ts_ms": null,
+        "last_quote_seq": null,
+        "last_raw_seq": null,
+        "updated_at_ms": null
+      }
+    },
+    "substrate.absorption": {
+      "samples": 8,
+      "statuses": {
+        "ok": 8
+      },
+      "age_ms": {
+        "min": 12672,
+        "median": 20334.0,
+        "max": 27967,
+        "n": 8
+      },
+      "last_computed_at_ms": 1798129669885,
+      "watermark": {
+        "committed_update_id": null,
+        "committed_exchange_ts_ms": null,
+        "last_quote_seq": null,
+        "last_raw_seq": null,
+        "updated_at_ms": null
+      }
+    },
+    "substrate.anchors": {
+      "samples": 8,
+      "statuses": {
+        "ok": 8
+      },
+      "age_ms": {
+        "min": 12673,
+        "median": 20335.5,
+        "max": 27969,
+        "n": 8
+      },
+      "last_computed_at_ms": 1798129669884,
+      "watermark": {
+        "committed_update_id": null,
+        "committed_exchange_ts_ms": null,
+        "last_quote_seq": null,
+        "last_raw_seq": null,
+        "updated_at_ms": null
+      }
+    },
+    "substrate.delta": {
+      "samples": 8,
+      "statuses": {
+        "ok": 8
+      },
+      "age_ms": {
+        "min": 4904,
+        "median": 17645.5,
+        "max": 29595,
+        "n": 8
+      },
+      "last_computed_at_ms": 1798129692951,
+      "watermark": {
+        "committed_update_id": null,
+        "committed_exchange_ts_ms": null,
+        "last_quote_seq": null,
+        "last_raw_seq": null,
+        "updated_at_ms": null
+      }
+    },
+    "substrate.density": {
+      "samples": 8,
+      "statuses": {
+        "ok": 8
+      },
+      "age_ms": {
+        "min": 2870,
+        "median": 55369.0,
+        "max": 107909,
+        "n": 8
+      },
+      "last_computed_at_ms": 1798129649804,
+      "watermark": {
+        "committed_update_id": null,
+        "committed_exchange_ts_ms": null,
+        "last_quote_seq": null,
+        "last_raw_seq": null,
+        "updated_at_ms": null
+      }
+    },
+    "substrate.ladders": {
+      "samples": 8,
+      "statuses": {
+        "ok": 8
+      },
+      "age_ms": {
+        "min": 12677,
+        "median": 20340.5,
+        "max": 27973,
+        "n": 8
+      },
+      "last_computed_at_ms": 1798129669885,
+      "watermark": {
+        "committed_update_id": null,
+        "committed_exchange_ts_ms": null,
+        "last_quote_seq": null,
+        "last_raw_seq": null,
+        "updated_at_ms": null
+      }
+    },
+    "substrate.large_print": {
+      "samples": 8,
+      "statuses": {
+        "ok": 8
+      },
+      "age_ms": {
+        "min": 8514,
+        "median": 16411.0,
+        "max": 26084,
+        "n": 8
+      },
+      "last_computed_at_ms": 1798129689304,
+      "watermark": {
+        "committed_update_id": null,
+        "committed_exchange_ts_ms": null,
+        "last_quote_seq": null,
+        "last_raw_seq": null,
+        "updated_at_ms": null
+      }
+    },
+    "substrate.migration": {
+      "samples": 8,
+      "statuses": {
+        "ok": 8
+      },
+      "age_ms": {
+        "min": 2874,
+        "median": 55374.5,
+        "max": 107917,
+        "n": 8
+      },
+      "last_computed_at_ms": 1798129649804,
+      "watermark": {
+        "committed_update_id": null,
+        "committed_exchange_ts_ms": null,
+        "last_quote_seq": null,
+        "last_raw_seq": null,
+        "updated_at_ms": null
+      }
+    },
+    "substrate.ofi_windows": {
+      "samples": 8,
+      "statuses": {
+        "ok": 8
+      },
+      "age_ms": {
+        "min": 12672,
+        "median": 20339.0,
+        "max": 27973,
+        "n": 8
+      },
+      "last_computed_at_ms": 1798129669888,
+      "watermark": {
+        "committed_update_id": null,
+        "committed_exchange_ts_ms": null,
+        "last_quote_seq": null,
+        "last_raw_seq": null,
+        "updated_at_ms": null
+      }
+    },
+    "substrate.oi": {
+      "samples": 8,
+      "statuses": {
+        "ok": 8
+      },
+      "age_ms": {
+        "min": 2876,
+        "median": 55375.5,
+        "max": 107917,
+        "n": 8
+      },
+      "last_computed_at_ms": 1798129649804,
+      "watermark": {
+        "committed_update_id": null,
+        "committed_exchange_ts_ms": null,
+        "last_quote_seq": null,
+        "last_raw_seq": null,
+        "updated_at_ms": null
+      }
+    },
+    "substrate.signals": {
+      "samples": 8,
+      "statuses": {
+        "ok": 8
+      },
+      "age_ms": {
+        "min": 2877,
+        "median": 55375.0,
+        "max": 107915,
+        "n": 8
+      },
+      "last_computed_at_ms": 1798129649804,
+      "watermark": {
+        "committed_update_id": null,
+        "committed_exchange_ts_ms": null,
+        "last_quote_seq": null,
+        "last_raw_seq": null,
+        "updated_at_ms": null
+      }
+    },
+    "substrate.tape": {
+      "samples": 8,
+      "statuses": {
+        "ok": 8
+      },
+      "age_ms": {
+        "min": 9108,
+        "median": 46775.0,
+        "max": 99484,
+        "n": 8
+      },
+      "last_computed_at_ms": 1798129598380,
+      "watermark": {
+        "committed_update_id": null,
+        "committed_exchange_ts_ms": null,
+        "last_quote_seq": null,
+        "last_raw_seq": null,
+        "updated_at_ms": null
+      }
+    },
+    "substrate.technicals": {
+      "samples": 8,
+      "statuses": {
+        "ok": 8
+      },
+      "age_ms": {
+        "min": 12804,
+        "median": 65515.0,
+        "max": 117762,
+        "n": 8
+      },
+      "last_computed_at_ms": 1798129624825,
+      "watermark": {
+        "committed_update_id": null,
+        "committed_exchange_ts_ms": null,
+        "last_quote_seq": null,
+        "last_raw_seq": null,
+        "updated_at_ms": null
+      }
+    },
+    "substrate.tiers": {
+      "samples": 8,
+      "statuses": {
+        "ok": 8
+      },
+      "age_ms": {
+        "min": 2880,
+        "median": 55380.5,
+        "max": 107923,
+        "n": 8
+      },
+      "last_computed_at_ms": 1798129649804,
+      "watermark": {
+        "committed_update_id": null,
+        "committed_exchange_ts_ms": null,
+        "last_quote_seq": null,
+        "last_raw_seq": null,
+        "updated_at_ms": null
+      }
+    },
+    "substrate.volume_profile": {
+      "samples": 8,
+      "statuses": {
+        "ok": 8
+      },
+      "age_ms": {
+        "min": 7688,
+        "median": 32855.5,
+        "max": 57989,
+        "n": 8
+      },
+      "last_computed_at_ms": 1798129639879,
+      "watermark": {
+        "committed_update_id": null,
+        "committed_exchange_ts_ms": null,
+        "last_quote_seq": null,
+        "last_raw_seq": null,
+        "updated_at_ms": null
+      }
+    }
+  }
+}

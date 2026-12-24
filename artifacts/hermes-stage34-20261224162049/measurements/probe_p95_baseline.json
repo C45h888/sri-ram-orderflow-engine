@@ -1,0 +1,24 @@
+{
+  "label": "baseline-quiet-staging",
+  "url": "http://calculation-probe:8050",
+  "namespace": "raw.latest",
+  "mode": "view",
+  "samples": 120,
+  "http_statuses": {
+    "200": 120
+  },
+  "envelope_statuses": {
+    "ok": 120
+  },
+  "latency_ms": {
+    "min": 4.278,
+    "mean": 9.562,
+    "p50": 6.132,
+    "p95": 26.426,
+    "p99": 61.217,
+    "max": 65.299
+  },
+  "connection_errors": 0,
+  "first_error": null,
+  "measured_utc": "2026-12-24T16:21:48Z"
+}

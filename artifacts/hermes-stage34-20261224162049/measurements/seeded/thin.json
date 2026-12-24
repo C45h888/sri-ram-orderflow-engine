@@ -1,0 +1,150 @@
+{
+  "case": "thin",
+  "http_status": 200,
+  "request": {
+    "distribution_lookback_minutes": 20,
+    "fit_window_minutes": 20,
+    "horizon": "15m",
+    "interval_seconds": 10,
+    "operation": "ofi_exceedance",
+    "schema_version": 1,
+    "symbol": "SOLUSDT",
+    "target_price": "101.0",
+    "venue": "futures"
+  },
+  "response": {
+    "coverage": {
+      "continuity": "proven",
+      "continuity_policy": "capture-continuity-v2",
+      "distribution": {
+        "closed_end_ms": 1798129830000,
+        "closed_start_ms": 1798128630000,
+        "degraded_intervals": 20,
+        "degraded_windows": 31,
+        "exact_intervals": 100,
+        "horizon_intervals": 90,
+        "intervals_in_window": 120,
+        "requested_end_ms": 1798129830000,
+        "requested_start_ms": 1798128630000,
+        "usable_windows": 0
+      },
+      "duplicates": 0,
+      "event_count": 101,
+      "event_end_ms": 1798129830000,
+      "event_span_ms": 1200000,
+      "event_start_ms": 1798128630000,
+      "excluded_source_rows": 0,
+      "exclusions": 0,
+      "exclusions_by_reason": {
+        "counts": {},
+        "remaining_exclusions": 0,
+        "total_reasons": 0
+      },
+      "fit": {
+        "closed_end_ms": 1798129830000,
+        "closed_start_ms": 1798128630000,
+        "degraded_intervals": 20,
+        "exact_intervals": 100,
+        "excluded_observations": 20,
+        "fit_status": "validated",
+        "intervals_in_window": 120,
+        "observations": 100,
+        "requested_end_ms": 1798129830000,
+        "requested_start_ms": 1798128630000
+      },
+      "fit_distribution_overlap_intervals": 120,
+      "frame_start_ms": 1798128570000,
+      "live_eligible": true,
+      "live_read_at_ms": 1798129830610,
+      "offline_fixture": false,
+      "postgres_window": {
+        "proven_from_ms": 1798128630000,
+        "proven_through_ms": 1798129830000,
+        "rows": 101
+      },
+      "proven_from_ms": 1798128630000,
+      "proven_through_ms": 1798129830000,
+      "read_at_ms": 1798129830610,
+      "redis_capture": {
+        "capture_status_age_ms": 540,
+        "capture_transitions": {
+          "capped": false,
+          "latest_state": null,
+          "sampled": 0
+        },
+        "events_key": "marketflow:stream:microstructure:events:futures:SOLUSDT"
+      },
+      "requested_distribution_lookback_ms": 1200000,
+      "requested_fit_window_ms": 1200000,
+      "returned_source_rows": 101,
+      "source_capped": false
+    },
+    "method_version": "ofi-exceedance-v2",
+    "operation": "ofi_exceedance",
+    "policy_version": "offline-fixture-v2",
+    "reason": {
+      "code": "insufficient_windows",
+      "details": {
+        "degraded": 31,
+        "horizon_intervals": 90,
+        "required": 30,
+        "usable": 0
+      }
+    },
+    "request": {
+      "distribution_lookback_minutes": 20,
+      "fit_window_minutes": 20,
+      "horizon": "15m",
+      "interval_seconds": 10,
+      "operation": "ofi_exceedance",
+      "schema_version": 1,
+      "symbol": "SOLUSDT",
+      "target_price": "101",
+      "venue": "futures"
+    },
+    "result": null,
+    "schema_version": 1,
+    "snapshot": {
+      "anchor_update_id": 101,
+      "as_of_ms": 1798129830000,
+      "fit_history_id": null,
+      "frame_version": "best-quote-frame-v1",
+      "id": "snapshot-f1145875287907715f800558d16750e3a56d35a35c1bc93171c7c5a0da8b070c",
+      "price_unit": "USDT",
+      "read_at_ms": 1798129830610,
+      "tape_snapshot_id": "snapshot-f1145875287907715f800558d16750e3a56d35a35c1bc93171c7c5a0da8b070c",
+      "tick_observed_at_ms": 1797863517136,
+      "tick_size": "0.01",
+      "tick_source": "https://fapi.binance.com/fapi/v1/exchangeInfo",
+      "tick_version": "ticks-v2"
+    },
+    "sources": [
+      {
+        "capped": false,
+        "cutoff_ms": 1798129830610,
+        "eligible_rows": 101,
+        "kind": "postgres",
+        "returned_rows": 101,
+        "rows_digest": "9e2ad46db2559d8f32b8a07ec12eb037fb1e4502321a169c90eea8f912e6d36a",
+        "series": "best_quote_tape",
+        "watermark": "read_at_ms=1798129830610;rows=101"
+      },
+      {
+        "capped": false,
+        "cutoff_ms": 1798129830610,
+        "eligible_rows": 0,
+        "kind": "redis",
+        "returned_rows": 0,
+        "rows_digest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "series": "best_quote_tape",
+        "watermark": "read_at_ms=1798129830610;rows=0"
+      }
+    ],
+    "status": "insufficient"
+  },
+  "seed": {
+    "last_quote_seq": 101,
+    "origin_ms": 1798129830000,
+    "seeded": "thin"
+  }
+}

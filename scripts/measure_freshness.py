@@ -40,8 +40,12 @@ def find_keys(node, wanted: set[str], found: dict, depth: int = 0) -> None:
             find_keys(item, wanted, found, depth + 1)
 
 
-def read_once(url: str, namespace: str, timeout: float) -> dict:
-    body = json.dumps({"namespace": namespace, "mode": "view"}).encode()
+def read_once(url: str, namespace: str, timeout: float, *, mode: str = "view",
+              count: int | None = None) -> dict:
+    payload: dict = {"namespace": namespace, "mode": mode}
+    if count is not None:
+        payload["count"] = count
+    body = json.dumps(payload).encode()
     request = urllib.request.Request(
         f"{url.rstrip('/')}/tool/ns.read", data=body,
         headers={"Content-Type": "application/json"}, method="POST")
@@ -50,7 +54,13 @@ def read_once(url: str, namespace: str, timeout: float) -> dict:
             payload = json.loads(resp.read().decode("utf-8"))
             status = payload.get("status", "<missing>")
             found: dict = {}
-            find_keys(payload.get("data", {}), {"age_ms", "computed_at_ms", "observed_at_ms"}, found)
+            find_keys(
+                payload.get("data", {}),
+                {"age_ms", "computed_at_ms", "observed_at_ms",
+                 "committed_update_id", "committed_exchange_ts_ms",
+                 "last_quote_seq", "last_raw_seq", "updated_at_ms"},
+                found,
+            )
             return {"status": status, **found}
     except urllib.error.HTTPError as exc:
         return {"status": f"http_{exc.code}"}
@@ -65,6 +75,8 @@ def main() -> None:
     parser.add_argument("--samples", type=int, default=20)
     parser.add_argument("--interval", type=float, default=2.0)
     parser.add_argument("--timeout", type=float, default=5.0)
+    parser.add_argument("--mode", default="view")
+    parser.add_argument("--count", type=int, default=None)
     parser.add_argument("--out")
     args = parser.parse_args()
 
@@ -72,7 +84,8 @@ def main() -> None:
     series: dict[str, list[dict]] = {name: [] for name in namespaces}
     for _ in range(args.samples):
         for name in namespaces:
-            series[name].append(read_once(args.url, name, args.timeout))
+            series[name].append(read_once(
+                args.url, name, args.timeout, mode=args.mode, count=args.count))
         if args.interval:
             time.sleep(args.interval)
 
@@ -93,6 +106,11 @@ def main() -> None:
             },
             "last_computed_at_ms": next(
                 (s["computed_at_ms"] for s in reversed(samples) if "computed_at_ms" in s), None),
+            "watermark": {
+                key: next((s[key] for s in reversed(samples) if key in s), None)
+                for key in ("committed_update_id", "committed_exchange_ts_ms",
+                            "last_quote_seq", "last_raw_seq", "updated_at_ms")
+            },
         }
 
     payload = {

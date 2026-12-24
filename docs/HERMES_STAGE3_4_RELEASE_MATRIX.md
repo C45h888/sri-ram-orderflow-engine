@@ -123,6 +123,21 @@ midpoint remain closed.
 
 ## Status
 
+- [x] 34-1 fixture matrix captured on disposable staging and code-validated
+  `hermes-stage34-20261224134310` (2026-12-24): live `ok` fixture from
+  22m20s+ captured SOLUSDT/futures tape, live early/stale/not-running
+  refusals, seeded `insufficient_windows`, historical 2026-12-23
+  `capture_segment_missing` record, pinned Hermes handler proofs, and
+  invariant validation plus automated fixture contract tests
+  (`tests/test_stage34_fixtures.py`) — see
+  `artifacts/hermes-stage34-20261224134310/` (`scope.json`,
+  `fixtures/manifest.json`, `fixtures/validation.json`,
+  `code_validation.json`). Server-side request deadline/cancellation is
+  implemented in `market_service/commands/scenario_server.py` with tests;
+  the measurement campaign remains open.
+- [ ] Actual model-path (CLI + authorized Telegram) live `ok` proof needs a
+  staging-only model credential (and separate staging Telegram token/operator
+  id); no production `.env` credential was used.
 - [x] Work-package definition (this document)
 - [x] Failure/refusal driver (`scripts/run_failure_matrix.py`): 9/9
   transport/identity/size cases against the pinned staging service;
@@ -132,6 +147,16 @@ midpoint remain closed.
   still needs live book data
 - [x] Freshness sampler (`scripts/measure_freshness.py`); loaded-host
   baseline archived
+- [x] Fresh current-tree staging 34-2/34-3/34-4 evidence captured in
+  `artifacts/hermes-stage34-20261224162049/`: probe baseline/load/outage,
+  scenario ok/refusal/wall latency, 120s load + freshness/store/resource
+  sampling, saturation burst, live deadline cancellation, seeded continuity
+  cases, transport/domain/closed/integrity/compute/capped checks, same-volume
+  flag rollback, rotation fixture and retained OOAgent/operator binding.
+- [x] Scenario latency sampler (`scripts/measure_scenario_latency.py`) added;
+  freshness sampler accepts bounded mode/count + capture-watermark fields;
+  store sampler records peak/eviction/expiry/command counters. The staging
+  measurement run/judgment remains open (34-2).
 - [ ] Baseline re-measure of probe p95 / freshness / store load on the pinned
   staging stack
 - [ ] Scenario latency + wall limit measurement runs

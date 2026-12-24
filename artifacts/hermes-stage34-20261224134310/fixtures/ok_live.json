@@ -1,0 +1,214 @@
+{
+  "captured_at_utc": "2026-12-24T14:11:15.983793+00:00",
+  "fixture": "ok_live",
+  "http_status": 200,
+  "request": {
+    "distribution_lookback_minutes": 20,
+    "fit_window_minutes": 20,
+    "horizon": "15m",
+    "interval_seconds": 10,
+    "operation": "ofi_exceedance",
+    "schema_version": 1,
+    "symbol": "SOLUSDT",
+    "target_price": "61.11",
+    "venue": "futures"
+  },
+  "response": {
+    "coverage": {
+      "continuity": "proven",
+      "continuity_policy": "capture-continuity-v2",
+      "distribution": {
+        "closed_end_ms": 1798121470000,
+        "closed_start_ms": 1798120280000,
+        "degraded_intervals": 0,
+        "degraded_windows": 0,
+        "exact_intervals": 119,
+        "horizon_intervals": 90,
+        "intervals_in_window": 119,
+        "requested_end_ms": 1798121472893,
+        "requested_start_ms": 1798120272893,
+        "usable_windows": 30
+      },
+      "duplicates": 2487,
+      "event_count": 2487,
+      "event_end_ms": 1798121472893,
+      "event_span_ms": 1259984,
+      "event_start_ms": 1798120212909,
+      "excluded_source_rows": 0,
+      "exclusions": 0,
+      "exclusions_by_reason": {
+        "counts": {},
+        "remaining_exclusions": 0,
+        "total_reasons": 0
+      },
+      "fit": {
+        "closed_end_ms": 1798121470000,
+        "closed_start_ms": 1798120280000,
+        "degraded_intervals": 0,
+        "exact_intervals": 119,
+        "excluded_observations": 0,
+        "fit_status": "provisional",
+        "intervals_in_window": 119,
+        "observations": 119,
+        "requested_end_ms": 1798121472893,
+        "requested_start_ms": 1798120272893
+      },
+      "fit_distribution_overlap_intervals": 119,
+      "fit_history": {
+        "current_fit_start_ms": 1798120280000,
+        "distinct_depths": 0,
+        "exclusions": {},
+        "prior_fit_depth_max": null,
+        "prior_fit_depth_min": null,
+        "required_blocks": 3,
+        "required_distinct_depths": 2,
+        "returned_rows": null,
+        "selection": "earliest_finishing_disjoint_blocks",
+        "source_capped": null,
+        "usable_blocks": 0
+      },
+      "frame_start_ms": 1798120212893,
+      "live_eligible": true,
+      "live_read_at_ms": 1798121473244,
+      "offline_fixture": false,
+      "postgres_window": {
+        "proven_from_ms": 1798120272893,
+        "proven_through_ms": 1798121472893,
+        "rows": 2487
+      },
+      "proven_from_ms": 1798120272893,
+      "proven_through_ms": 1798121472893,
+      "read_at_ms": 1798121473244,
+      "redis_capture": {
+        "capture_status_age_ms": 1307,
+        "capture_transitions": {
+          "capped": false,
+          "latest_state": "running",
+          "latest_updated_at_ms": 1798120098343,
+          "sampled": 3
+        },
+        "events_key": "marketflow:stream:microstructure:events:futures:SOLUSDT"
+      },
+      "requested_distribution_lookback_ms": 1200000,
+      "requested_fit_window_ms": 1200000,
+      "returned_source_rows": 4974,
+      "source_capped": false
+    },
+    "method_version": "ofi-exceedance-v2",
+    "operation": "ofi_exceedance",
+    "policy_version": "offline-fixture-v2",
+    "reason": null,
+    "request": {
+      "distribution_lookback_minutes": 20,
+      "fit_window_minutes": 20,
+      "horizon": "15m",
+      "interval_seconds": 10,
+      "operation": "ofi_exceedance",
+      "schema_version": 1,
+      "symbol": "SOLUSDT",
+      "target_price": "61.11",
+      "venue": "futures"
+    },
+    "result": {
+      "arithmetic_precision": 50,
+      "assumptions": [
+        "linear_impact_scaling",
+        "rolling_windows_overlap",
+        "scale_invariance_unproved",
+        "native_forward_target_not_used"
+      ],
+      "band_reason": null,
+      "band_semantics": "beta_standard_error_sensitivity_not_price_confidence",
+      "degraded_windows": 0,
+      "delta_ticks": "53.5",
+      "direction": "up",
+      "drift_ticks": "6.6886935722709714081318536248181496152938214786633",
+      "exceedance": "0",
+      "exceedance_range": [
+        "0",
+        "0"
+      ],
+      "expires_at_ms": 1798122372893,
+      "fit_alpha": "0.074318817469677460090353929164646106836598016429592",
+      "fit_beta": "0.00021448843164241816180341226505419833925877909301883",
+      "fit_distribution_overlap_intervals": 119,
+      "fit_excluded_observations": 0,
+      "fit_heteroskedasticity_flag": true,
+      "fit_id": "beta-f82392e6e7a7d589",
+      "fit_input_hash": "f82392e6e7a7d58977e550a199d99b7b6f2090cfd006c11fd9574300aab94ef1",
+      "fit_model_version": "ofi-depth-v1",
+      "fit_observations": 119,
+      "fit_price_unit": "ticks",
+      "fit_r2": "0.78426687283654891532415087275218685863272496746315",
+      "fit_residual_std": "0.77919542105004237455155187783781293588576061166909",
+      "fit_status": "provisional",
+      "fit_stderr_beta": "0.00001503253671437614880183034027077652749718017218695",
+      "forecast_type": "scenario_extrapolation",
+      "hits": 0,
+      "horizon": "15m",
+      "horizon_intervals": 90,
+      "horizon_regime": "long",
+      "interval_seconds": 10,
+      "ofi_unit": "base_quantity",
+      "price_unit": "USDT",
+      "probability_note": "Historical flow exceedance is not a target-touch probability.",
+      "reference_mid": "60.575",
+      "required_ofi": "218246.2992026066069630211894341542733095131489636",
+      "required_ofi_range": [
+        "191887.20469189072723329368393127020550138104470913",
+        "253000.36496822744760308301445922517118107630682808"
+      ],
+      "rounding": "none",
+      "route_b": {
+        "reason": "insufficient_prior_blocks",
+        "result": null,
+        "status": "unavailable"
+      },
+      "scale_assumption": "\u03b2 fitted per base interval applied linearly over the horizon (\u0394_req = n\u00b7\u03b1 + \u03b2\u00b7OFI_total); impact scale-invariance assumed, not proven",
+      "semantics": "empirical_ofi_exceedance",
+      "target_price": "61.11",
+      "tick_size": "0.01",
+      "usable_windows": 30,
+      "window_independence": "overlapping_rolling_windows"
+    },
+    "schema_version": 1,
+    "snapshot": {
+      "anchor_update_id": 12536210711686,
+      "as_of_ms": 1798121472893,
+      "fit_history_id": null,
+      "frame_version": "best-quote-frame-v1",
+      "id": "snapshot-92b7bcd655421802c3f924aa3f2ac92d31051404b433ade29bb3b68648e6daef",
+      "price_unit": "USDT",
+      "read_at_ms": 1798121473244,
+      "tape_snapshot_id": "snapshot-92b7bcd655421802c3f924aa3f2ac92d31051404b433ade29bb3b68648e6daef",
+      "tick_observed_at_ms": 1797863517136,
+      "tick_size": "0.01",
+      "tick_source": "https://fapi.binance.com/fapi/v1/exchangeInfo",
+      "tick_version": "ticks-v2"
+    },
+    "sources": [
+      {
+        "capped": false,
+        "cutoff_ms": 1798121473244,
+        "eligible_rows": 2487,
+        "kind": "postgres",
+        "returned_rows": 2487,
+        "rows_digest": "defc646a6a8ddc1ba27fce11b22b76aabc8704f59d9443357d2dbf122bc1b645",
+        "series": "best_quote_tape",
+        "watermark": "read_at_ms=1798121473244;rows=2487"
+      },
+      {
+        "capped": false,
+        "cutoff_ms": 1798121473244,
+        "eligible_rows": 2487,
+        "kind": "redis",
+        "returned_rows": 2487,
+        "rows_digest": "5a548c52815ed2a213691f862752c43168d4c319c34a3ef38673f8e38f33ecd3",
+        "series": "best_quote_tape",
+        "watermark": "read_at_ms=1798121473244;rows=2487"
+      }
+    ],
+    "status": "ok"
+  },
+  "source": "live disposable staging SOLUSDT/futures captured tape (22m20s+ open segment)"
+}

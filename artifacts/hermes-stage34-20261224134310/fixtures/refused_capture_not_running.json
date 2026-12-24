@@ -1,0 +1,54 @@
+{
+  "captured_at_utc": "2026-12-24T14:11:44.383975+00:00",
+  "fixture": "refused_capture_not_running",
+  "http_status": 200,
+  "mutation": "not_running",
+  "request": {
+    "distribution_lookback_minutes": 20,
+    "fit_window_minutes": 20,
+    "horizon": "15m",
+    "interval_seconds": 10,
+    "operation": "ofi_exceedance",
+    "schema_version": 1,
+    "symbol": "SOLUSDT",
+    "target_price": "61.11",
+    "venue": "futures"
+  },
+  "response": {
+    "coverage": {
+      "continuity": "not_attested",
+      "live_eligible": false
+    },
+    "method_version": "ofi-exceedance-v2",
+    "operation": "ofi_exceedance",
+    "policy_version": "offline-fixture-v2",
+    "reason": {
+      "code": "capture_not_running",
+      "details": {
+        "source": "redis"
+      }
+    },
+    "request": {
+      "distribution_lookback_minutes": 20,
+      "fit_window_minutes": 20,
+      "horizon": "15m",
+      "interval_seconds": 10,
+      "operation": "ofi_exceedance",
+      "schema_version": 1,
+      "symbol": "SOLUSDT",
+      "target_price": "61.11",
+      "venue": "futures"
+    },
+    "result": null,
+    "schema_version": 1,
+    "snapshot": {
+      "anchor_update_id": null,
+      "as_of_ms": null,
+      "id": null,
+      "read_at_ms": null
+    },
+    "sources": [],
+    "status": "refused"
+  },
+  "source": "live disposable staging (temporary staging-only Redis status mutation; original restored)"
+}

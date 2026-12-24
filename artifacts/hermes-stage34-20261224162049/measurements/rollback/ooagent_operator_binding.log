@@ -1,0 +1,63 @@
+== market scope ==
+2026-12-24 16:36:51,195 INFO ooagent: provenance plane=ooagent sha=unknown dirty=unknown built=unknown
+{
+  "symbol": "SOLUSDT",
+  "venue": "futures",
+  "sources": {
+    "symbol": "settings.symbols[0]",
+    "venue": "settings.venue"
+  }
+}
+== market read live snapshot (Redis authenticated) ==
+        "status": "healthy",
+        "trigger_source": "probe",
+        "age_ms": 8254,
+        "computed_at_ms": 1798130219126
+      },
+      "oi": {
+        "available": true,
+        "status": "healthy",
+        "trigger_source": "staleness",
+        "age_ms": 76033,
+        "computed_at_ms": 1798130151347
+      },
+      "signals": {
+        "available": true,
+        "status": "healthy",
+        "trigger_source": "staleness",
+        "age_ms": 75172,
+        "computed_at_ms": 1798130152208
+      },
+      "tape": {
+        "available": true,
+        "status": "healthy",
+        "trigger_source": "staleness",
+        "age_ms": 12067,
+        "computed_at_ms": 1798130215313
+      },
+      "technicals": {
+        "available": true,
+        "status": "healthy",
+        "trigger_source": "rollover",
+        "age_ms": 123557,
+        "computed_at_ms": 1798130103824
+      },
+      "tiers": {
+        "available": true,
+        "status": "healthy",
+        "trigger_source": "staleness",
+        "age_ms": 75182,
+        "computed_at_ms": 1798130152199
+      },
+      "volume_profile": {
+        "available": true,
+        "status": "healthy",
+        "trigger_source": "probe",
+        "age_ms": 75989,
+        "computed_at_ms": 1798130151392
+      }
+    }
+  }
+}
+== PostgreSQL authenticated read through ooagent environment ==
+1863

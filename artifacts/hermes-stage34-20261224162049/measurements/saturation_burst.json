@@ -1,0 +1,266 @@
+{
+  "captured_at_utc": "2026-12-24T16:48:19.324903+00:00",
+  "concurrency": 8,
+  "calls": 40,
+  "http_statuses": {
+    "200": 5,
+    "503": 35
+  },
+  "envelope_statuses": {
+    "error": 35,
+    "ok": 1,
+    "refused": 4
+  },
+  "reason_codes": [
+    "capture_status_invalid",
+    "deadline_exceeded"
+  ],
+  "latency_ms": {
+    "min": 4114.7,
+    "p50": 5375.1,
+    "p95": 6008.8,
+    "max": 6077.8
+  },
+  "samples": [
+    {
+      "http_status": 503,
+      "status": "error",
+      "reason_code": "deadline_exceeded",
+      "latency_ms": 5096.0
+    },
+    {
+      "http_status": 200,
+      "status": "ok",
+      "reason_code": null,
+      "latency_ms": 4114.7
+    },
+    {
+      "http_status": 503,
+      "status": "error",
+      "reason_code": "deadline_exceeded",
+      "latency_ms": 5375.1
+    },
+    {
+      "http_status": 503,
+      "status": "error",
+      "reason_code": "deadline_exceeded",
+      "latency_ms": 5095.2
+    },
+    {
+      "http_status": 503,
+      "status": "error",
+      "reason_code": "deadline_exceeded",
+      "latency_ms": 5380.5
+    },
+    {
+      "http_status": 503,
+      "status": "error",
+      "reason_code": "deadline_exceeded",
+      "latency_ms": 5378.9
+    },
+    {
+      "http_status": 503,
+      "status": "error",
+      "reason_code": "deadline_exceeded",
+      "latency_ms": 5375.3
+    },
+    {
+      "http_status": 503,
+      "status": "error",
+      "reason_code": "deadline_exceeded",
+      "latency_ms": 5092.5
+    },
+    {
+      "http_status": 503,
+      "status": "error",
+      "reason_code": "deadline_exceeded",
+      "latency_ms": 5799.3
+    },
+    {
+      "http_status": 503,
+      "status": "error",
+      "reason_code": "deadline_exceeded",
+      "latency_ms": 5190.4
+    },
+    {
+      "http_status": 503,
+      "status": "error",
+      "reason_code": "deadline_exceeded",
+      "latency_ms": 5225.6
+    },
+    {
+      "http_status": 503,
+      "status": "error",
+      "reason_code": "deadline_exceeded",
+      "latency_ms": 5012.1
+    },
+    {
+      "http_status": 503,
+      "status": "error",
+      "reason_code": "deadline_exceeded",
+      "latency_ms": 5213.7
+    },
+    {
+      "http_status": 503,
+      "status": "error",
+      "reason_code": "deadline_exceeded",
+      "latency_ms": 5209.9
+    },
+    {
+      "http_status": 503,
+      "status": "error",
+      "reason_code": "deadline_exceeded",
+      "latency_ms": 5208.3
+    },
+    {
+      "http_status": 503,
+      "status": "error",
+      "reason_code": "deadline_exceeded",
+      "latency_ms": 5202.6
+    },
+    {
+      "http_status": 200,
+      "status": "refused",
+      "reason_code": "capture_status_invalid",
+      "latency_ms": 4688.9
+    },
+    {
+      "http_status": 200,
+      "status": "refused",
+      "reason_code": "capture_status_invalid",
+      "latency_ms": 5108.6
+    },
+    {
+      "http_status": 200,
+      "status": "refused",
+      "reason_code": "capture_status_invalid",
+      "latency_ms": 4438.7
+    },
+    {
+      "http_status": 200,
+      "status": "refused",
+      "reason_code": "capture_status_invalid",
+      "latency_ms": 4590.6
+    },
+    {
+      "http_status": 503,
+      "status": "error",
+      "reason_code": "deadline_exceeded",
+      "latency_ms": 5510.0
+    },
+    {
+      "http_status": 503,
+      "status": "error",
+      "reason_code": "deadline_exceeded",
+      "latency_ms": 5513.8
+    },
+    {
+      "http_status": 503,
+      "status": "error",
+      "reason_code": "deadline_exceeded",
+      "latency_ms": 5510.7
+    },
+    {
+      "http_status": 503,
+      "status": "error",
+      "reason_code": "deadline_exceeded",
+      "latency_ms": 5510.6
+    },
+    {
+      "http_status": 503,
+      "status": "error",
+      "reason_code": "deadline_exceeded",
+      "latency_ms": 5406.0
+    },
+    {
+      "http_status": 503,
+      "status": "error",
+      "reason_code": "deadline_exceeded",
+      "latency_ms": 5498.6
+    },
+    {
+      "http_status": 503,
+      "status": "error",
+      "reason_code": "deadline_exceeded",
+      "latency_ms": 5390.3
+    },
+    {
+      "http_status": 503,
+      "status": "error",
+      "reason_code": "deadline_exceeded",
+      "latency_ms": 5200.2
+    },
+    {
+      "http_status": 503,
+      "status": "error",
+      "reason_code": "deadline_exceeded",
+      "latency_ms": 5795.4
+    },
+    {
+      "http_status": 503,
+      "status": "error",
+      "reason_code": "deadline_exceeded",
+      "latency_ms": 5791.2
+    },
+    {
+      "http_status": 503,
+      "status": "error",
+      "reason_code": "deadline_exceeded",
+      "latency_ms": 5788.3
+    },
+    {
+      "http_status": 503,
+      "status": "error",
+      "reason_code": "deadline_exceeded",
+      "latency_ms": 5596.8
+    },
+    {
+      "http_status": 503,
+      "status": "error",
+      "reason_code": "deadline_exceeded",
+      "latency_ms": 5219.6
+    },
+    {
+      "http_status": 503,
+      "status": "error",
+      "reason_code": "deadline_exceeded",
+      "latency_ms": 6019.5
+    },
+    {
+      "http_status": 503,
+      "status": "error",
+      "reason_code": "deadline_exceeded",
+      "latency_ms": 6008.8
+    },
+    {
+      "http_status": 503,
+      "status": "error",
+      "reason_code": "deadline_exceeded",
+      "latency_ms": 6077.8
+    },
+    {
+      "http_status": 503,
+      "status": "error",
+      "reason_code": "deadline_exceeded",
+      "latency_ms": 5385.1
+    },
+    {
+      "http_status": 503,
+      "status": "error",
+      "reason_code": "deadline_exceeded",
+      "latency_ms": 5194.1
+    },
+    {
+      "http_status": 503,
+      "status": "error",
+      "reason_code": "deadline_exceeded",
+      "latency_ms": 5191.9
+    },
+    {
+      "http_status": 503,
+      "status": "error",
+      "reason_code": "deadline_exceeded",
+      "latency_ms": 5191.0
+    }
+  ]
+}

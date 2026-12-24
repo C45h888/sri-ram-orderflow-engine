@@ -1,0 +1,13 @@
+{
+  "request": {
+    "schema_version": 1,
+    "operation": "ofi_exceedance",
+    "symbol": "SOLUSDT",
+    "venue": "futures",
+    "target_price": "62.54",
+    "horizon": "1h",
+    "interval_seconds": 10,
+    "fit_window_minutes": 20,
+    "distribution_lookback_minutes": 20
+  }
+}

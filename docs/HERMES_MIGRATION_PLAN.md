@@ -156,8 +156,14 @@ remains explicitly open; the legacy six-hour replay cap cannot support that
 call. Phase 3-1 store access and Phase 3-2 calculator/tool wiring are
 implemented in source and isolated-qualified. Phase 3-3 pinned staging and
 real Hermes CLI/Telegram proof completed on disposable staging on 2026-12-23;
-Phase 3-4 release matrix/sign-off, production deployment and live admission
-remain open.
+Phase 3-4 34-0 technical scope and 34-1 fixture matrix were captured on
+disposable staging on 2026-12-24 (`artifacts/hermes-stage34-20261224134310/`);
+34-0 user-authorized role sign-off and 34-1 fixture-contract validation are
+recorded there; 34-2/34-3/34-4 staging measurements and rollback/failure
+evidence were captured on a fresh current-tree candidate in
+`artifacts/hermes-stage34-20261224162049/`. The model-path live `ok`
+credential, recorded residual findings (notably the live status-clock race),
+production deployment and live admission remain open.
 
 ## Stages 3–5 — Pilot, cut over, then retire
 

@@ -61,7 +61,9 @@ authed = command("AUTH", "redis_hygiene", password) if password else "anonymous 
 info = command("INFO", "memory")
 keyspace = command("INFO", "keyspace")
 persistence = command("INFO", "persistence")
-result = {"auth": authed, "info_memory": info, "info_keyspace": keyspace, "info_persistence": persistence}
+stats = command("INFO", "stats")
+result = {"auth": authed, "info_memory": info, "info_keyspace": keyspace,
+          "info_persistence": persistence, "info_stats": stats}
 print(json.dumps(result))
 sock.close()
 """
@@ -103,6 +105,7 @@ def redis_sample(container: str) -> dict:
     memory = _parse_info(payload["info_memory"])
     keyspace = _parse_info(payload["info_keyspace"])
     persistence = _parse_info(payload["info_persistence"])
+    stats = _parse_info(payload.get("info_stats", ""))
     return {
         "auth": payload["auth"],
         "used_memory_human": memory.get("used_memory_human"),
@@ -114,6 +117,10 @@ def redis_sample(container: str) -> dict:
         "aof_enabled": persistence.get("aof_enabled"),
         "aof_last_write_status": persistence.get("aof_last_write_status"),
         "rdb_last_bgsave_status": persistence.get("rdb_last_bgsave_status"),
+        "used_memory_peak_human": memory.get("used_memory_peak_human"),
+        "evicted_keys": stats.get("evicted_keys"),
+        "expired_keys": stats.get("expired_keys"),
+        "total_commands_processed": stats.get("total_commands_processed"),
     }
 
 

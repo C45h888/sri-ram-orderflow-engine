@@ -1,0 +1,27 @@
+{
+  "utc": "2026-12-24T16:49:10.622187+00:00",
+  "raw.latest": {
+    "status": "ok",
+    "age_ms": 1524,
+    "updated_at_ms": null,
+    "computed_at_ms": null
+  },
+  "derivatives.latest": {
+    "status": "ok",
+    "age_ms": 32613,
+    "updated_at_ms": null,
+    "computed_at_ms": null
+  },
+  "micro.status": {
+    "status": "ok",
+    "age_ms": 3062,
+    "updated_at_ms": 1798130947768,
+    "computed_at_ms": null
+  },
+  "substrate.tape": {
+    "status": "ok",
+    "age_ms": 73667,
+    "updated_at_ms": null,
+    "computed_at_ms": 1798130877166
+  }
+}

@@ -1,0 +1,85 @@
+{
+  "phase": "3-4",
+  "package": "34-2",
+  "recorded_at_utc": "2026-12-24T16:50:20.784189+00:00",
+  "policy": "No new global queue/concurrency gate or blanket per-tool cap; existing operation bounds and configurable limits are documented from code/measurements.",
+  "limits": [
+    {
+      "surface": "market_scenarios",
+      "setting": "SCENARIO_REQUEST_DEADLINE_S",
+      "value_s": 5.0,
+      "configurable": true,
+      "evidence": "deadline_cancellation_live.json; scenario_latency_ok.json p95=4907.954ms under 120s single-client load; 8-way saturation p50=5375.1ms"
+    },
+    {
+      "surface": "hermes_client",
+      "setting": "MARKET_SCENARIO_TIMEOUT_S",
+      "value_s": 20.0,
+      "configurable": true,
+      "evidence": "market plugin outer HTTP timeout; server deadline is the inner bound"
+    },
+    {
+      "surface": "typed_calculation",
+      "setting": "MAX_REQUEST_BYTES",
+      "value_bytes": 8192,
+      "configurable": false,
+      "evidence": "contracts.py; boundary tests"
+    },
+    {
+      "surface": "typed_calculation",
+      "setting": "MAX_RESULT_BYTES",
+      "value_bytes": 16384,
+      "configurable": false,
+      "evidence": "contracts.py; result budget tests"
+    },
+    {
+      "surface": "typed_calculation",
+      "setting": "MAX_ROWS",
+      "value_rows": 50000,
+      "configurable": false,
+      "evidence": "frame.py; capped-source tests"
+    },
+    {
+      "surface": "scenario_postgres_reader",
+      "setting": "statement_timeout / lock_timeout / idle_in_transaction_session_timeout / connection_limit",
+      "value": "2s / 250ms / 3s / 4",
+      "configurable": false,
+      "evidence": "db/scenario_reader_role.sql; reader ACL evidence"
+    },
+    {
+      "surface": "wall_service",
+      "setting": "SCENARIO_WALL_MAX_REQUEST_BYTES / SCENARIO_WALL_MAX_RESPONSE_BYTES",
+      "value_bytes": "16384 / 8192",
+      "configurable": true,
+      "evidence": "wall_boundary_matrix.json 4/4; wall_accept_live.json"
+    },
+    {
+      "surface": "hermes_wall_plugin",
+      "setting": "HERMES_WALL_REQUEST_BYTES / HERMES_WALL_RESPONSE_BYTES",
+      "value_bytes": "16384 / 8192",
+      "configurable": true,
+      "evidence": "compute plugin defaults; wall_legacy_live.json parity"
+    },
+    {
+      "surface": "market_scenarios",
+      "setting": "SCENARIO_CPUS / SCENARIO_MEM_LIMIT",
+      "value": "0.5 / 512m",
+      "configurable": true,
+      "evidence": "resource_stats_during_load.txt"
+    },
+    {
+      "surface": "hermes",
+      "setting": "HERMES_CPUS / HERMES_MEM_LIMIT",
+      "value": "1.0 / 1536m",
+      "configurable": true,
+      "evidence": "compose defaults; resource_stats_during_load.txt"
+    },
+    {
+      "surface": "hermes_compute",
+      "setting": "cpus / mem_limit",
+      "value": "0.5 / 160m",
+      "configurable": false,
+      "evidence": "compose; resource_stats_during_load.txt"
+    }
+  ]
+}

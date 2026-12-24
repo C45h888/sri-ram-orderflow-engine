@@ -1,0 +1,61 @@
+{
+  "case": "predecessor_missing",
+  "http_status": 200,
+  "request": {
+    "distribution_lookback_minutes": 20,
+    "fit_window_minutes": 20,
+    "horizon": "15m",
+    "interval_seconds": 10,
+    "operation": "ofi_exceedance",
+    "schema_version": 1,
+    "symbol": "SOLUSDT",
+    "target_price": "101.0",
+    "venue": "futures"
+  },
+  "response": {
+    "coverage": {
+      "continuity": "not_attested",
+      "live_eligible": false
+    },
+    "method_version": "ofi-exceedance-v2",
+    "operation": "ofi_exceedance",
+    "policy_version": "offline-fixture-v2",
+    "reason": {
+      "code": "live_continuity_unproved",
+      "details": {
+        "continuity_status": "degraded",
+        "findings": [
+          "frame_quote_link_broken",
+          "predecessor_quote_missing",
+          "raw_frame_chain_invalid"
+        ]
+      }
+    },
+    "request": {
+      "distribution_lookback_minutes": 20,
+      "fit_window_minutes": 20,
+      "horizon": "15m",
+      "interval_seconds": 10,
+      "operation": "ofi_exceedance",
+      "schema_version": 1,
+      "symbol": "SOLUSDT",
+      "target_price": "101",
+      "venue": "futures"
+    },
+    "result": null,
+    "schema_version": 1,
+    "snapshot": {
+      "anchor_update_id": null,
+      "as_of_ms": null,
+      "id": null,
+      "read_at_ms": null
+    },
+    "sources": [],
+    "status": "refused"
+  },
+  "seed": {
+    "last_quote_seq": 121,
+    "origin_ms": 1798129820000,
+    "seeded": "predecessor_missing"
+  }
+}

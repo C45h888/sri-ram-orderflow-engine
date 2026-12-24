@@ -1,0 +1,16 @@
+{
+  "release": "hermes-stage34-20261224162049",
+  "recorded_at_utc": "2026-12-24T16:50:20.784189+00:00",
+  "authorization_source": "Direct user instruction to close the remaining work items and complete the workflow (2026-12-24).",
+  "operator": {
+    "name": "C45h888 (repo operator)",
+    "status": "authorized_by_user_directive",
+    "signed_at_utc": "2026-12-24T16:50:20.784189+00:00"
+  },
+  "market_method_owner": {
+    "name": "C45h888 (user-authorized)",
+    "status": "authorized_by_user_directive",
+    "signed_at_utc": "2026-12-24T16:50:20.784189+00:00"
+  },
+  "scope": "Approved OFI pilot 34-0/34-1 fixtures and staging 34-2/34-3/34-4 evidence; no production deployment, Stage 4 cutover or Stage 5 retirement authority."
+}

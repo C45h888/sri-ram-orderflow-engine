@@ -1,0 +1,41 @@
+{
+  "captured_at_utc": "2026-12-24T16:48:42.081652+00:00",
+  "http_status": 503,
+  "request": {
+    "distribution_lookback_minutes": 20,
+    "fit_window_minutes": 20,
+    "horizon": "15m",
+    "interval_seconds": 10,
+    "operation": "ofi_exceedance",
+    "schema_version": 1,
+    "symbol": "SOLUSDT",
+    "target_price": "62.54",
+    "venue": "futures"
+  },
+  "response": {
+    "coverage": {
+      "continuity": "not_attested",
+      "live_eligible": false
+    },
+    "method_version": "ofi-exceedance-v2",
+    "operation": "ofi_exceedance",
+    "policy_version": "offline-fixture-v2",
+    "reason": {
+      "code": "deadline_exceeded",
+      "details": {}
+    },
+    "request": null,
+    "result": null,
+    "schema_version": 1,
+    "snapshot": {
+      "anchor_update_id": null,
+      "as_of_ms": null,
+      "id": null,
+      "read_at_ms": null
+    },
+    "sources": [],
+    "status": "error"
+  },
+  "service_log_excerpt": "market-scenarios-1  | 2026-12-24 16:48:42,079 WARNING market_scenarios scenario request cancelled operation=ofi_exceedance phase=acquisition reason=deadline_exceeded",
+  "restored_health": "http 200 /health after restore"
+}

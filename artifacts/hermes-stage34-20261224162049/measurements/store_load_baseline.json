@@ -1,0 +1,1071 @@
+{
+  "samples": [
+    {
+      "utc": "2026-12-24T16:22:10Z",
+      "redis": {
+        "auth": "OK",
+        "used_memory_human": null,
+        "used_memory_dataset_pct": null,
+        "maxmemory_human": null,
+        "maxmemory_policy": null,
+        "fragmentation_ratio": null,
+        "keys_by_db": {},
+        "aof_enabled": "1",
+        "aof_last_write_status": "ok",
+        "rdb_last_bgsave_status": "ok",
+        "used_memory_peak_human": null,
+        "evicted_keys": null,
+        "expired_keys": null,
+        "total_commands_processed": null
+      },
+      "redis_engine": {
+        "mem_used": "110.8MiB / 1.562GiB",
+        "cpu": "18.72%",
+        "mem_pct": "6.92%"
+      },
+      "postgres": {
+        "db_size_pretty": "9055 kB",
+        "tables": {
+          "microstructure_capture_frame": {
+            "live_rows": 83,
+            "dead_rows": 0
+          },
+          "microstructure_event_tape": {
+            "live_rows": 83,
+            "dead_rows": 0
+          },
+          "runtime_telemetry_event": {
+            "live_rows": 26,
+            "dead_rows": 0
+          },
+          "governance_ledger": {
+            "live_rows": 18,
+            "dead_rows": 0
+          },
+          "substrate_calculation": {
+            "live_rows": 4,
+            "dead_rows": 0
+          },
+          "microstructure_capture_transition": {
+            "live_rows": 3,
+            "dead_rows": 0
+          },
+          "microstructure_capture_segment": {
+            "live_rows": 1,
+            "dead_rows": 16
+          },
+          "alembic_version": {
+            "live_rows": 1,
+            "dead_rows": 20
+          },
+          "microstructure_evidence": {
+            "live_rows": 0,
+            "dead_rows": 0
+          },
+          "agent_memory": {
+            "live_rows": 0,
+            "dead_rows": 0
+          },
+          "analyst_briefing": {
+            "live_rows": 0,
+            "dead_rows": 0
+          },
+          "canonical_output": {
+            "live_rows": 0,
+            "dead_rows": 0
+          }
+        }
+      },
+      "postgres_engine": {
+        "mem_used": "112.1MiB / 768MiB",
+        "cpu": "0.25%",
+        "mem_pct": "14.60%"
+      }
+    },
+    {
+      "utc": "2026-12-24T16:22:29Z",
+      "redis": {
+        "auth": "OK",
+        "used_memory_human": null,
+        "used_memory_dataset_pct": null,
+        "maxmemory_human": null,
+        "maxmemory_policy": null,
+        "fragmentation_ratio": null,
+        "keys_by_db": {},
+        "aof_enabled": "1",
+        "aof_last_write_status": "ok",
+        "rdb_last_bgsave_status": "ok",
+        "used_memory_peak_human": null,
+        "evicted_keys": null,
+        "expired_keys": null,
+        "total_commands_processed": null
+      },
+      "redis_engine": {
+        "mem_used": "115.7MiB / 1.562GiB",
+        "cpu": "3.07%",
+        "mem_pct": "7.23%"
+      },
+      "postgres": {
+        "db_size_pretty": "9175 kB",
+        "tables": {
+          "microstructure_capture_frame": {
+            "live_rows": 121,
+            "dead_rows": 0
+          },
+          "microstructure_event_tape": {
+            "live_rows": 121,
+            "dead_rows": 0
+          },
+          "runtime_telemetry_event": {
+            "live_rows": 30,
+            "dead_rows": 0
+          },
+          "governance_ledger": {
+            "live_rows": 20,
+            "dead_rows": 0
+          },
+          "substrate_calculation": {
+            "live_rows": 4,
+            "dead_rows": 0
+          },
+          "microstructure_capture_transition": {
+            "live_rows": 3,
+            "dead_rows": 0
+          },
+          "microstructure_capture_segment": {
+            "live_rows": 1,
+            "dead_rows": 3
+          },
+          "alembic_version": {
+            "live_rows": 1,
+            "dead_rows": 20
+          },
+          "microstructure_evidence": {
+            "live_rows": 0,
+            "dead_rows": 0
+          },
+          "agent_memory": {
+            "live_rows": 0,
+            "dead_rows": 0
+          },
+          "analyst_briefing": {
+            "live_rows": 0,
+            "dead_rows": 0
+          },
+          "canonical_output": {
+            "live_rows": 0,
+            "dead_rows": 0
+          }
+        }
+      },
+      "postgres_engine": {
+        "mem_used": "111.4MiB / 768MiB",
+        "cpu": "1.06%",
+        "mem_pct": "14.51%"
+      }
+    },
+    {
+      "utc": "2026-12-24T16:22:48Z",
+      "redis": {
+        "auth": "OK",
+        "used_memory_human": null,
+        "used_memory_dataset_pct": null,
+        "maxmemory_human": null,
+        "maxmemory_policy": null,
+        "fragmentation_ratio": null,
+        "keys_by_db": {},
+        "aof_enabled": "1",
+        "aof_last_write_status": "ok",
+        "rdb_last_bgsave_status": "ok",
+        "used_memory_peak_human": null,
+        "evicted_keys": null,
+        "expired_keys": null,
+        "total_commands_processed": null
+      },
+      "redis_engine": {
+        "mem_used": "120.8MiB / 1.562GiB",
+        "cpu": "8.59%",
+        "mem_pct": "7.55%"
+      },
+      "postgres": {
+        "db_size_pretty": "9279 kB",
+        "tables": {
+          "microstructure_capture_frame": {
+            "live_rows": 159,
+            "dead_rows": 0
+          },
+          "microstructure_event_tape": {
+            "live_rows": 159,
+            "dead_rows": 0
+          },
+          "runtime_telemetry_event": {
+            "live_rows": 38,
+            "dead_rows": 0
+          },
+          "governance_ledger": {
+            "live_rows": 27,
+            "dead_rows": 0
+          },
+          "substrate_calculation": {
+            "live_rows": 4,
+            "dead_rows": 0
+          },
+          "microstructure_capture_transition": {
+            "live_rows": 3,
+            "dead_rows": 0
+          },
+          "microstructure_capture_segment": {
+            "live_rows": 1,
+            "dead_rows": 6
+          },
+          "alembic_version": {
+            "live_rows": 1,
+            "dead_rows": 20
+          },
+          "microstructure_evidence": {
+            "live_rows": 0,
+            "dead_rows": 0
+          },
+          "agent_memory": {
+            "live_rows": 0,
+            "dead_rows": 0
+          },
+          "analyst_briefing": {
+            "live_rows": 0,
+            "dead_rows": 0
+          },
+          "canonical_output": {
+            "live_rows": 0,
+            "dead_rows": 0
+          }
+        }
+      },
+      "postgres_engine": {
+        "mem_used": "112.4MiB / 768MiB",
+        "cpu": "0.37%",
+        "mem_pct": "14.63%"
+      }
+    },
+    {
+      "utc": "2026-12-24T16:23:06Z",
+      "redis": {
+        "auth": "OK",
+        "used_memory_human": null,
+        "used_memory_dataset_pct": null,
+        "maxmemory_human": null,
+        "maxmemory_policy": null,
+        "fragmentation_ratio": null,
+        "keys_by_db": {},
+        "aof_enabled": "1",
+        "aof_last_write_status": "ok",
+        "rdb_last_bgsave_status": "ok",
+        "used_memory_peak_human": null,
+        "evicted_keys": null,
+        "expired_keys": null,
+        "total_commands_processed": null
+      },
+      "redis_engine": {
+        "mem_used": "118.5MiB / 1.562GiB",
+        "cpu": "6.62%",
+        "mem_pct": "7.40%"
+      },
+      "postgres": {
+        "db_size_pretty": "9351 kB",
+        "tables": {
+          "microstructure_capture_frame": {
+            "live_rows": 196,
+            "dead_rows": 0
+          },
+          "microstructure_event_tape": {
+            "live_rows": 196,
+            "dead_rows": 0
+          },
+          "runtime_telemetry_event": {
+            "live_rows": 38,
+            "dead_rows": 0
+          },
+          "governance_ledger": {
+            "live_rows": 28,
+            "dead_rows": 0
+          },
+          "substrate_calculation": {
+            "live_rows": 4,
+            "dead_rows": 0
+          },
+          "microstructure_capture_transition": {
+            "live_rows": 3,
+            "dead_rows": 0
+          },
+          "microstructure_capture_segment": {
+            "live_rows": 1,
+            "dead_rows": 9
+          },
+          "alembic_version": {
+            "live_rows": 1,
+            "dead_rows": 20
+          },
+          "microstructure_evidence": {
+            "live_rows": 0,
+            "dead_rows": 0
+          },
+          "agent_memory": {
+            "live_rows": 0,
+            "dead_rows": 0
+          },
+          "analyst_briefing": {
+            "live_rows": 0,
+            "dead_rows": 0
+          },
+          "canonical_output": {
+            "live_rows": 0,
+            "dead_rows": 0
+          }
+        }
+      },
+      "postgres_engine": {
+        "mem_used": "112.4MiB / 768MiB",
+        "cpu": "0.67%",
+        "mem_pct": "14.64%"
+      }
+    },
+    {
+      "utc": "2026-12-24T16:23:25Z",
+      "redis": {
+        "auth": "OK",
+        "used_memory_human": null,
+        "used_memory_dataset_pct": null,
+        "maxmemory_human": null,
+        "maxmemory_policy": null,
+        "fragmentation_ratio": null,
+        "keys_by_db": {},
+        "aof_enabled": "1",
+        "aof_last_write_status": "ok",
+        "rdb_last_bgsave_status": "ok",
+        "used_memory_peak_human": null,
+        "evicted_keys": null,
+        "expired_keys": null,
+        "total_commands_processed": null
+      },
+      "redis_engine": {
+        "mem_used": "121.4MiB / 1.562GiB",
+        "cpu": "1.07%",
+        "mem_pct": "7.59%"
+      },
+      "postgres": {
+        "db_size_pretty": "9471 kB",
+        "tables": {
+          "microstructure_capture_frame": {
+            "live_rows": 232,
+            "dead_rows": 0
+          },
+          "microstructure_event_tape": {
+            "live_rows": 232,
+            "dead_rows": 0
+          },
+          "runtime_telemetry_event": {
+            "live_rows": 44,
+            "dead_rows": 0
+          },
+          "governance_ledger": {
+            "live_rows": 34,
+            "dead_rows": 0
+          },
+          "substrate_calculation": {
+            "live_rows": 4,
+            "dead_rows": 0
+          },
+          "microstructure_capture_transition": {
+            "live_rows": 3,
+            "dead_rows": 0
+          },
+          "microstructure_capture_segment": {
+            "live_rows": 1,
+            "dead_rows": 11
+          },
+          "alembic_version": {
+            "live_rows": 1,
+            "dead_rows": 20
+          },
+          "microstructure_evidence": {
+            "live_rows": 0,
+            "dead_rows": 0
+          },
+          "agent_memory": {
+            "live_rows": 0,
+            "dead_rows": 0
+          },
+          "analyst_briefing": {
+            "live_rows": 0,
+            "dead_rows": 0
+          },
+          "canonical_output": {
+            "live_rows": 0,
+            "dead_rows": 0
+          }
+        }
+      },
+      "postgres_engine": {
+        "mem_used": "112.7MiB / 768MiB",
+        "cpu": "0.44%",
+        "mem_pct": "14.68%"
+      }
+    },
+    {
+      "utc": "2026-12-24T16:23:43Z",
+      "redis": {
+        "auth": "OK",
+        "used_memory_human": null,
+        "used_memory_dataset_pct": null,
+        "maxmemory_human": null,
+        "maxmemory_policy": null,
+        "fragmentation_ratio": null,
+        "keys_by_db": {},
+        "aof_enabled": "1",
+        "aof_last_write_status": "ok",
+        "rdb_last_bgsave_status": "ok",
+        "used_memory_peak_human": null,
+        "evicted_keys": null,
+        "expired_keys": null,
+        "total_commands_processed": null
+      },
+      "redis_engine": {
+        "mem_used": "124.6MiB / 1.562GiB",
+        "cpu": "25.04%",
+        "mem_pct": "7.79%"
+      },
+      "postgres": {
+        "db_size_pretty": "9599 kB",
+        "tables": {
+          "microstructure_capture_frame": {
+            "live_rows": 269,
+            "dead_rows": 0
+          },
+          "microstructure_event_tape": {
+            "live_rows": 269,
+            "dead_rows": 0
+          },
+          "runtime_telemetry_event": {
+            "live_rows": 60,
+            "dead_rows": 0
+          },
+          "governance_ledger": {
+            "live_rows": 45,
+            "dead_rows": 0
+          },
+          "substrate_calculation": {
+            "live_rows": 8,
+            "dead_rows": 0
+          },
+          "microstructure_capture_transition": {
+            "live_rows": 3,
+            "dead_rows": 0
+          },
+          "microstructure_capture_segment": {
+            "live_rows": 1,
+            "dead_rows": 14
+          },
+          "alembic_version": {
+            "live_rows": 1,
+            "dead_rows": 20
+          },
+          "microstructure_evidence": {
+            "live_rows": 0,
+            "dead_rows": 0
+          },
+          "agent_memory": {
+            "live_rows": 0,
+            "dead_rows": 0
+          },
+          "analyst_briefing": {
+            "live_rows": 0,
+            "dead_rows": 0
+          },
+          "canonical_output": {
+            "live_rows": 0,
+            "dead_rows": 0
+          }
+        }
+      },
+      "postgres_engine": {
+        "mem_used": "113.6MiB / 768MiB",
+        "cpu": "9.21%",
+        "mem_pct": "14.79%"
+      }
+    },
+    {
+      "utc": "2026-12-24T16:24:02Z",
+      "redis": {
+        "auth": "OK",
+        "used_memory_human": null,
+        "used_memory_dataset_pct": null,
+        "maxmemory_human": null,
+        "maxmemory_policy": null,
+        "fragmentation_ratio": null,
+        "keys_by_db": {},
+        "aof_enabled": "1",
+        "aof_last_write_status": "ok",
+        "rdb_last_bgsave_status": "ok",
+        "used_memory_peak_human": null,
+        "evicted_keys": null,
+        "expired_keys": null,
+        "total_commands_processed": null
+      },
+      "redis_engine": {
+        "mem_used": "123.4MiB / 1.562GiB",
+        "cpu": "2.51%",
+        "mem_pct": "7.71%"
+      },
+      "postgres": {
+        "db_size_pretty": "9695 kB",
+        "tables": {
+          "microstructure_capture_frame": {
+            "live_rows": 305,
+            "dead_rows": 0
+          },
+          "microstructure_event_tape": {
+            "live_rows": 305,
+            "dead_rows": 0
+          },
+          "runtime_telemetry_event": {
+            "live_rows": 70,
+            "dead_rows": 0
+          },
+          "governance_ledger": {
+            "live_rows": 48,
+            "dead_rows": 0
+          },
+          "substrate_calculation": {
+            "live_rows": 9,
+            "dead_rows": 0
+          },
+          "microstructure_capture_transition": {
+            "live_rows": 3,
+            "dead_rows": 0
+          },
+          "microstructure_capture_segment": {
+            "live_rows": 1,
+            "dead_rows": 16
+          },
+          "alembic_version": {
+            "live_rows": 1,
+            "dead_rows": 20
+          },
+          "microstructure_evidence": {
+            "live_rows": 0,
+            "dead_rows": 0
+          },
+          "agent_memory": {
+            "live_rows": 0,
+            "dead_rows": 0
+          },
+          "analyst_briefing": {
+            "live_rows": 0,
+            "dead_rows": 0
+          },
+          "canonical_output": {
+            "live_rows": 0,
+            "dead_rows": 0
+          }
+        }
+      },
+      "postgres_engine": {
+        "mem_used": "112.4MiB / 768MiB",
+        "cpu": "0.51%",
+        "mem_pct": "14.64%"
+      }
+    },
+    {
+      "utc": "2026-12-24T16:24:20Z",
+      "redis": {
+        "auth": "OK",
+        "used_memory_human": null,
+        "used_memory_dataset_pct": null,
+        "maxmemory_human": null,
+        "maxmemory_policy": null,
+        "fragmentation_ratio": null,
+        "keys_by_db": {},
+        "aof_enabled": "1",
+        "aof_last_write_status": "ok",
+        "rdb_last_bgsave_status": "ok",
+        "used_memory_peak_human": null,
+        "evicted_keys": null,
+        "expired_keys": null,
+        "total_commands_processed": null
+      },
+      "redis_engine": {
+        "mem_used": "120.3MiB / 1.562GiB",
+        "cpu": "2.35%",
+        "mem_pct": "7.52%"
+      },
+      "postgres": {
+        "db_size_pretty": "9807 kB",
+        "tables": {
+          "microstructure_capture_frame": {
+            "live_rows": 340,
+            "dead_rows": 0
+          },
+          "microstructure_event_tape": {
+            "live_rows": 340,
+            "dead_rows": 0
+          },
+          "runtime_telemetry_event": {
+            "live_rows": 72,
+            "dead_rows": 0
+          },
+          "governance_ledger": {
+            "live_rows": 53,
+            "dead_rows": 0
+          },
+          "substrate_calculation": {
+            "live_rows": 9,
+            "dead_rows": 0
+          },
+          "microstructure_capture_transition": {
+            "live_rows": 3,
+            "dead_rows": 0
+          },
+          "microstructure_capture_segment": {
+            "live_rows": 1,
+            "dead_rows": 17
+          },
+          "alembic_version": {
+            "live_rows": 1,
+            "dead_rows": 20
+          },
+          "microstructure_evidence": {
+            "live_rows": 0,
+            "dead_rows": 0
+          },
+          "agent_memory": {
+            "live_rows": 0,
+            "dead_rows": 0
+          },
+          "analyst_briefing": {
+            "live_rows": 0,
+            "dead_rows": 0
+          },
+          "canonical_output": {
+            "live_rows": 0,
+            "dead_rows": 0
+          }
+        }
+      },
+      "postgres_engine": {
+        "mem_used": "112.8MiB / 768MiB",
+        "cpu": "4.72%",
+        "mem_pct": "14.69%"
+      }
+    },
+    {
+      "utc": "2026-12-24T16:24:39Z",
+      "redis": {
+        "auth": "OK",
+        "used_memory_human": null,
+        "used_memory_dataset_pct": null,
+        "maxmemory_human": null,
+        "maxmemory_policy": null,
+        "fragmentation_ratio": null,
+        "keys_by_db": {},
+        "aof_enabled": "1",
+        "aof_last_write_status": "ok",
+        "rdb_last_bgsave_status": "ok",
+        "used_memory_peak_human": null,
+        "evicted_keys": null,
+        "expired_keys": null,
+        "total_commands_processed": null
+      },
+      "redis_engine": {
+        "mem_used": "139.3MiB / 1.562GiB",
+        "cpu": "3.84%",
+        "mem_pct": "8.71%"
+      },
+      "postgres": {
+        "db_size_pretty": "9887 kB",
+        "tables": {
+          "microstructure_capture_frame": {
+            "live_rows": 377,
+            "dead_rows": 0
+          },
+          "microstructure_event_tape": {
+            "live_rows": 377,
+            "dead_rows": 0
+          },
+          "runtime_telemetry_event": {
+            "live_rows": 78,
+            "dead_rows": 0
+          },
+          "governance_ledger": {
+            "live_rows": 56,
+            "dead_rows": 0
+          },
+          "substrate_calculation": {
+            "live_rows": 10,
+            "dead_rows": 0
+          },
+          "microstructure_capture_transition": {
+            "live_rows": 3,
+            "dead_rows": 0
+          },
+          "microstructure_capture_segment": {
+            "live_rows": 1,
+            "dead_rows": 3
+          },
+          "alembic_version": {
+            "live_rows": 1,
+            "dead_rows": 20
+          },
+          "microstructure_evidence": {
+            "live_rows": 0,
+            "dead_rows": 0
+          },
+          "agent_memory": {
+            "live_rows": 0,
+            "dead_rows": 0
+          },
+          "analyst_briefing": {
+            "live_rows": 0,
+            "dead_rows": 0
+          },
+          "canonical_output": {
+            "live_rows": 0,
+            "dead_rows": 0
+          }
+        }
+      },
+      "postgres_engine": {
+        "mem_used": "113.7MiB / 768MiB",
+        "cpu": "0.57%",
+        "mem_pct": "14.80%"
+      }
+    },
+    {
+      "utc": "2026-12-24T16:24:57Z",
+      "redis": {
+        "auth": "OK",
+        "used_memory_human": null,
+        "used_memory_dataset_pct": null,
+        "maxmemory_human": null,
+        "maxmemory_policy": null,
+        "fragmentation_ratio": null,
+        "keys_by_db": {},
+        "aof_enabled": "1",
+        "aof_last_write_status": "ok",
+        "rdb_last_bgsave_status": "ok",
+        "used_memory_peak_human": null,
+        "evicted_keys": null,
+        "expired_keys": null,
+        "total_commands_processed": null
+      },
+      "redis_engine": {
+        "mem_used": "131.3MiB / 1.562GiB",
+        "cpu": "4.34%",
+        "mem_pct": "8.21%"
+      },
+      "postgres": {
+        "db_size_pretty": "10007 kB",
+        "tables": {
+          "microstructure_capture_frame": {
+            "live_rows": 414,
+            "dead_rows": 0
+          },
+          "microstructure_event_tape": {
+            "live_rows": 414,
+            "dead_rows": 0
+          },
+          "runtime_telemetry_event": {
+            "live_rows": 79,
+            "dead_rows": 0
+          },
+          "governance_ledger": {
+            "live_rows": 58,
+            "dead_rows": 0
+          },
+          "substrate_calculation": {
+            "live_rows": 10,
+            "dead_rows": 0
+          },
+          "microstructure_capture_transition": {
+            "live_rows": 3,
+            "dead_rows": 0
+          },
+          "microstructure_capture_segment": {
+            "live_rows": 1,
+            "dead_rows": 6
+          },
+          "alembic_version": {
+            "live_rows": 1,
+            "dead_rows": 20
+          },
+          "microstructure_evidence": {
+            "live_rows": 0,
+            "dead_rows": 0
+          },
+          "agent_memory": {
+            "live_rows": 0,
+            "dead_rows": 0
+          },
+          "analyst_briefing": {
+            "live_rows": 0,
+            "dead_rows": 0
+          },
+          "canonical_output": {
+            "live_rows": 0,
+            "dead_rows": 0
+          }
+        }
+      },
+      "postgres_engine": {
+        "mem_used": "113.5MiB / 768MiB",
+        "cpu": "0.27%",
+        "mem_pct": "14.78%"
+      }
+    },
+    {
+      "utc": "2026-12-24T16:25:16Z",
+      "redis": {
+        "auth": "OK",
+        "used_memory_human": null,
+        "used_memory_dataset_pct": null,
+        "maxmemory_human": null,
+        "maxmemory_policy": null,
+        "fragmentation_ratio": null,
+        "keys_by_db": {},
+        "aof_enabled": "1",
+        "aof_last_write_status": "ok",
+        "rdb_last_bgsave_status": "ok",
+        "used_memory_peak_human": null,
+        "evicted_keys": null,
+        "expired_keys": null,
+        "total_commands_processed": null
+      },
+      "redis_engine": {
+        "mem_used": "132.4MiB / 1.562GiB",
+        "cpu": "28.02%",
+        "mem_pct": "8.28%"
+      },
+      "postgres": {
+        "db_size_pretty": "10103 kB",
+        "tables": {
+          "microstructure_capture_frame": {
+            "live_rows": 452,
+            "dead_rows": 0
+          },
+          "microstructure_event_tape": {
+            "live_rows": 452,
+            "dead_rows": 0
+          },
+          "runtime_telemetry_event": {
+            "live_rows": 87,
+            "dead_rows": 0
+          },
+          "governance_ledger": {
+            "live_rows": 63,
+            "dead_rows": 0
+          },
+          "substrate_calculation": {
+            "live_rows": 11,
+            "dead_rows": 0
+          },
+          "microstructure_capture_transition": {
+            "live_rows": 3,
+            "dead_rows": 0
+          },
+          "microstructure_capture_segment": {
+            "live_rows": 1,
+            "dead_rows": 10
+          },
+          "alembic_version": {
+            "live_rows": 1,
+            "dead_rows": 20
+          },
+          "microstructure_evidence": {
+            "live_rows": 0,
+            "dead_rows": 0
+          },
+          "agent_memory": {
+            "live_rows": 0,
+            "dead_rows": 0
+          },
+          "analyst_briefing": {
+            "live_rows": 0,
+            "dead_rows": 0
+          },
+          "canonical_output": {
+            "live_rows": 0,
+            "dead_rows": 0
+          }
+        }
+      },
+      "postgres_engine": {
+        "mem_used": "113.3MiB / 768MiB",
+        "cpu": "4.85%",
+        "mem_pct": "14.75%"
+      }
+    },
+    {
+      "utc": "2026-12-24T16:25:35Z",
+      "redis": {
+        "auth": "OK",
+        "used_memory_human": null,
+        "used_memory_dataset_pct": null,
+        "maxmemory_human": null,
+        "maxmemory_policy": null,
+        "fragmentation_ratio": null,
+        "keys_by_db": {},
+        "aof_enabled": "1",
+        "aof_last_write_status": "ok",
+        "rdb_last_bgsave_status": "ok",
+        "used_memory_peak_human": null,
+        "evicted_keys": null,
+        "expired_keys": null,
+        "total_commands_processed": null
+      },
+      "redis_engine": {
+        "mem_used": "136.2MiB / 1.562GiB",
+        "cpu": "3.93%",
+        "mem_pct": "8.51%"
+      },
+      "postgres": {
+        "db_size_pretty": "10199 kB",
+        "tables": {
+          "microstructure_capture_frame": {
+            "live_rows": 488,
+            "dead_rows": 0
+          },
+          "microstructure_event_tape": {
+            "live_rows": 488,
+            "dead_rows": 0
+          },
+          "runtime_telemetry_event": {
+            "live_rows": 97,
+            "dead_rows": 0
+          },
+          "governance_ledger": {
+            "live_rows": 72,
+            "dead_rows": 0
+          },
+          "substrate_calculation": {
+            "live_rows": 12,
+            "dead_rows": 0
+          },
+          "microstructure_capture_transition": {
+            "live_rows": 3,
+            "dead_rows": 0
+          },
+          "microstructure_capture_segment": {
+            "live_rows": 1,
+            "dead_rows": 12
+          },
+          "alembic_version": {
+            "live_rows": 1,
+            "dead_rows": 20
+          },
+          "microstructure_evidence": {
+            "live_rows": 0,
+            "dead_rows": 0
+          },
+          "agent_memory": {
+            "live_rows": 0,
+            "dead_rows": 0
+          },
+          "analyst_briefing": {
+            "live_rows": 0,
+            "dead_rows": 0
+          },
+          "canonical_output": {
+            "live_rows": 0,
+            "dead_rows": 0
+          }
+        }
+      },
+      "postgres_engine": {
+        "mem_used": "113.5MiB / 768MiB",
+        "cpu": "0.30%",
+        "mem_pct": "14.78%"
+      }
+    },
+    {
+      "utc": "2026-12-24T16:25:53Z",
+      "redis": {
+        "auth": "OK",
+        "used_memory_human": null,
+        "used_memory_dataset_pct": null,
+        "maxmemory_human": null,
+        "maxmemory_policy": null,
+        "fragmentation_ratio": null,
+        "keys_by_db": {},
+        "aof_enabled": "1",
+        "aof_last_write_status": "ok",
+        "rdb_last_bgsave_status": "ok",
+        "used_memory_peak_human": null,
+        "evicted_keys": null,
+        "expired_keys": null,
+        "total_commands_processed": null
+      },
+      "redis_engine": {
+        "mem_used": "139.2MiB / 1.562GiB",
+        "cpu": "6.87%",
+        "mem_pct": "8.70%"
+      },
+      "postgres": {
+        "db_size_pretty": "10 MB",
+        "tables": {
+          "microstructure_capture_frame": {
+            "live_rows": 523,
+            "dead_rows": 0
+          },
+          "microstructure_event_tape": {
+            "live_rows": 523,
+            "dead_rows": 0
+          },
+          "runtime_telemetry_event": {
+            "live_rows": 103,
+            "dead_rows": 0
+          },
+          "governance_ledger": {
+            "live_rows": 77,
+            "dead_rows": 0
+          },
+          "substrate_calculation": {
+            "live_rows": 13,
+            "dead_rows": 0
+          },
+          "microstructure_capture_transition": {
+            "live_rows": 3,
+            "dead_rows": 0
+          },
+          "microstructure_capture_segment": {
+            "live_rows": 1,
+            "dead_rows": 13
+          },
+          "alembic_version": {
+            "live_rows": 1,
+            "dead_rows": 20
+          },
+          "microstructure_evidence": {
+            "live_rows": 0,
+            "dead_rows": 0
+          },
+          "agent_memory": {
+            "live_rows": 0,
+            "dead_rows": 0
+          },
+          "analyst_briefing": {
+            "live_rows": 0,
+            "dead_rows": 0
+          },
+          "canonical_output": {
+            "live_rows": 0,
+            "dead_rows": 0
+          }
+        }
+      },
+      "postgres_engine": {
+        "mem_used": "113.8MiB / 768MiB",
+        "cpu": "0.53%",
+        "mem_pct": "14.82%"
+      }
+    }
+  ],
+  "count": 13
+}

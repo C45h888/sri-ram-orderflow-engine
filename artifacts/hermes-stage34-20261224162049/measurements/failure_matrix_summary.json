@@ -1,0 +1,655 @@
+{
+  "release": "hermes-stage34-20261224162049",
+  "recorded_at_utc": "2026-12-24T16:49:51.879626+00:00",
+  "transport_and_validation": {
+    "base_url": "http://market-scenarios-toolplane:8070",
+    "passed": 9,
+    "total": 9,
+    "all_passed": true,
+    "utc": "2026-12-24T16:22:26Z",
+    "results": [
+      {
+        "case": "wrong_pair",
+        "ok": true,
+        "want_status": 200,
+        "got_status": 200,
+        "want_code": "symbol_not_captured",
+        "got_code": "symbol_not_captured",
+        "transport_error": null,
+        "latency_ms": 18.0
+      },
+      {
+        "case": "wrong_venue",
+        "ok": true,
+        "want_status": 200,
+        "got_status": 200,
+        "want_code": "symbol_not_captured",
+        "got_code": "symbol_not_captured",
+        "transport_error": null,
+        "latency_ms": 3.2
+      },
+      {
+        "case": "wrong_horizon",
+        "ok": true,
+        "want_status": 200,
+        "got_status": 200,
+        "want_code": "unsupported_horizon",
+        "got_code": "unsupported_horizon",
+        "transport_error": null,
+        "latency_ms": 0.8
+      },
+      {
+        "case": "unknown_operation",
+        "ok": true,
+        "want_status": 400,
+        "got_status": 400,
+        "want_code": "unknown_operation",
+        "got_code": "unknown_operation",
+        "transport_error": null,
+        "latency_ms": 0.5
+      },
+      {
+        "case": "bad_price_format",
+        "ok": true,
+        "want_status": 400,
+        "got_status": 400,
+        "want_code": "invalid_price",
+        "got_code": "invalid_price",
+        "transport_error": null,
+        "latency_ms": 0.5
+      },
+      {
+        "case": "malformed_json",
+        "ok": true,
+        "want_status": 400,
+        "got_status": 400,
+        "want_code": "invalid_json",
+        "got_code": "invalid_json",
+        "transport_error": null,
+        "latency_ms": 0.5
+      },
+      {
+        "case": "empty_body",
+        "ok": true,
+        "want_status": 400,
+        "got_status": 400,
+        "want_code": "invalid_json",
+        "got_code": "invalid_json",
+        "transport_error": null,
+        "latency_ms": 0.4
+      },
+      {
+        "case": "missing_content_type",
+        "ok": true,
+        "want_status": 400,
+        "got_status": 400,
+        "want_code": "invalid_content_type",
+        "got_code": "invalid_content_type",
+        "transport_error": null,
+        "latency_ms": 0.4
+      },
+      {
+        "case": "oversized_request",
+        "ok": true,
+        "want_status": 413,
+        "got_status": 413,
+        "want_code": "invalid_request_size",
+        "got_code": "invalid_request_size",
+        "transport_error": null,
+        "latency_ms": 0.8
+      }
+    ]
+  },
+  "wall_request_boundary": {
+    "base_url": "http://market-scenarios-toolplane:8070",
+    "passed": 4,
+    "total": 4,
+    "all_passed": true,
+    "utc": "2026-12-24T16:22:26Z",
+    "results": [
+      {
+        "case": "wall_boundary_over",
+        "ok": true,
+        "want_status": 413,
+        "got_status": 413,
+        "want_code": "wall_analysis request exceeds configured limit",
+        "got_code": "wall_analysis request exceeds configured limit",
+        "transport_error": null,
+        "latency_ms": 17.3
+      },
+      {
+        "case": "wall_boundary_exact",
+        "ok": true,
+        "want_status": 200,
+        "got_status": 200,
+        "want_code": null,
+        "got_code": "request missing key(s): inputs, operation, params, scope",
+        "transport_error": null,
+        "latency_ms": 1.5
+      },
+      {
+        "case": "wall_malformed",
+        "ok": true,
+        "want_status": 400,
+        "got_status": 400,
+        "want_code": null,
+        "got_code": "Expected a finite JSON wall analysis request.",
+        "transport_error": null,
+        "latency_ms": 0.6
+      },
+      {
+        "case": "wall_wrong_content_type",
+        "ok": true,
+        "want_status": 400,
+        "got_status": 400,
+        "want_code": "invalid_content_type",
+        "got_code": "invalid_content_type",
+        "transport_error": null,
+        "latency_ms": 1.7
+      }
+    ]
+  },
+  "domain_and_closed_cases": {
+    "captured_at_utc": "2026-12-24T16:26:43.165961+00:00",
+    "closed_namespaces": [
+      {
+        "http_status": 200,
+        "namespace": "canonical_output",
+        "reason": "The inference cycle's ledger \u2014 the OOAgent's product, not market evidence.",
+        "response": {
+          "budget_receipt": {
+            "chars": 101,
+            "mode": "snapshot",
+            "roof": 16000,
+            "truncated": false
+          },
+          "data": {
+            "namespace": "canonical_output",
+            "refused": true,
+            "source": "postgres-durable",
+            "symbol": "SOLUSDT"
+          },
+          "null_fields": [],
+          "reason": "The inference cycle's ledger \u2014 the OOAgent's product, not market evidence.",
+          "status": "refused",
+          "tool": "ns.read"
+        },
+        "status": "refused"
+      },
+      {
+        "http_status": 200,
+        "namespace": "agent_memory",
+        "reason": "no such namespace in the store's declaration",
+        "response": {
+          "budget_receipt": {
+            "chars": 91,
+            "mode": "snapshot",
+            "roof": 16000,
+            "truncated": false
+          },
+          "data": {
+            "namespace": "agent_memory",
+            "refused": true,
+            "source": "redis-live",
+            "symbol": "SOLUSDT"
+          },
+          "null_fields": [],
+          "reason": "no such namespace in the store's declaration",
+          "status": "refused",
+          "tool": "ns.read"
+        },
+        "status": "refused"
+      },
+      {
+        "http_status": 200,
+        "namespace": "runs",
+        "reason": "The inference cycle's ledger \u2014 the OOAgent's product, not market evidence.",
+        "response": {
+          "budget_receipt": {
+            "chars": 89,
+            "mode": "snapshot",
+            "roof": 16000,
+            "truncated": false
+          },
+          "data": {
+            "namespace": "runs",
+            "refused": true,
+            "source": "postgres-durable",
+            "symbol": "SOLUSDT"
+          },
+          "null_fields": [],
+          "reason": "The inference cycle's ledger \u2014 the OOAgent's product, not market evidence.",
+          "status": "refused",
+          "tool": "ns.read"
+        },
+        "status": "refused"
+      },
+      {
+        "http_status": 200,
+        "namespace": "inference.latest",
+        "reason": "The OOAgent's own conclusions and FSM state. Hermes interprets the evidence itself; this is not its input.",
+        "response": {
+          "budget_receipt": {
+            "chars": 95,
+            "mode": "snapshot",
+            "roof": 16000,
+            "truncated": false
+          },
+          "data": {
+            "namespace": "inference.latest",
+            "refused": true,
+            "source": "redis-live",
+            "symbol": "SOLUSDT"
+          },
+          "null_fields": [],
+          "reason": "The OOAgent's own conclusions and FSM state. Hermes interprets the evidence itself; this is not its input.",
+          "status": "refused",
+          "tool": "ns.read"
+        },
+        "status": "refused"
+      }
+    ],
+    "domain_refusals": [
+      {
+        "case": "wrong_window",
+        "http_status": 200,
+        "reason_code": "unsupported_window",
+        "request": {
+          "distribution_lookback_minutes": 120,
+          "fit_window_minutes": 30,
+          "horizon": "15m",
+          "operation": "ofi_exceedance",
+          "schema_version": 1,
+          "symbol": "SOLUSDT",
+          "target_price": "61.5",
+          "venue": "futures"
+        },
+        "response": {
+          "coverage": {
+            "continuity": "not_attested",
+            "live_eligible": false
+          },
+          "method_version": "ofi-exceedance-v2",
+          "operation": "ofi_exceedance",
+          "policy_version": "offline-fixture-v2",
+          "reason": {
+            "code": "unsupported_window",
+            "details": {
+              "supported_distribution_lookback_minutes": 20,
+              "supported_fit_window_minutes": 20
+            }
+          },
+          "request": {
+            "distribution_lookback_minutes": 120,
+            "fit_window_minutes": 30,
+            "horizon": "15m",
+            "interval_seconds": 10,
+            "operation": "ofi_exceedance",
+            "schema_version": 1,
+            "symbol": "SOLUSDT",
+            "target_price": "61.5",
+            "venue": "futures"
+          },
+          "result": null,
+          "schema_version": 1,
+          "snapshot": {
+            "anchor_update_id": null,
+            "as_of_ms": null,
+            "id": null,
+            "read_at_ms": null
+          },
+          "sources": [],
+          "status": "refused"
+        },
+        "status": "refused"
+      },
+      {
+        "case": "wrong_interval",
+        "http_status": 200,
+        "reason_code": "unsupported_interval",
+        "request": {
+          "distribution_lookback_minutes": 20,
+          "fit_window_minutes": 20,
+          "horizon": "15m",
+          "interval_seconds": 15,
+          "operation": "ofi_exceedance",
+          "schema_version": 1,
+          "symbol": "SOLUSDT",
+          "target_price": "61.5",
+          "venue": "futures"
+        },
+        "response": {
+          "coverage": {
+            "continuity": "not_attested",
+            "live_eligible": false
+          },
+          "method_version": "ofi-exceedance-v2",
+          "operation": "ofi_exceedance",
+          "policy_version": "offline-fixture-v2",
+          "reason": {
+            "code": "unsupported_interval",
+            "details": {
+              "requested_interval_seconds": 15,
+              "supported_interval_seconds": [
+                10
+              ]
+            }
+          },
+          "request": {
+            "distribution_lookback_minutes": 20,
+            "fit_window_minutes": 20,
+            "horizon": "15m",
+            "interval_seconds": 15,
+            "operation": "ofi_exceedance",
+            "schema_version": 1,
+            "symbol": "SOLUSDT",
+            "target_price": "61.5",
+            "venue": "futures"
+          },
+          "result": null,
+          "schema_version": 1,
+          "snapshot": {
+            "anchor_update_id": null,
+            "as_of_ms": null,
+            "id": null,
+            "read_at_ms": null
+          },
+          "sources": [],
+          "status": "refused"
+        },
+        "status": "refused"
+      },
+      {
+        "case": "wrong_pair",
+        "http_status": 200,
+        "reason_code": "symbol_not_captured",
+        "request": {
+          "horizon": "15m",
+          "operation": "ofi_exceedance",
+          "schema_version": 1,
+          "symbol": "BTCUSDT",
+          "target_price": "61.5",
+          "venue": "futures"
+        },
+        "response": {
+          "coverage": {
+            "continuity": "not_attested",
+            "live_eligible": false
+          },
+          "method_version": "ofi-exceedance-v2",
+          "operation": "ofi_exceedance",
+          "policy_version": "offline-fixture-v2",
+          "reason": {
+            "code": "symbol_not_captured",
+            "details": {
+              "configured_scope": {
+                "symbol": "SOLUSDT",
+                "venue": "futures"
+              },
+              "requested_scope": {
+                "symbol": "BTCUSDT",
+                "venue": "futures"
+              }
+            }
+          },
+          "request": {
+            "distribution_lookback_minutes": 120,
+            "fit_window_minutes": 30,
+            "horizon": "15m",
+            "interval_seconds": 10,
+            "operation": "ofi_exceedance",
+            "schema_version": 1,
+            "symbol": "BTCUSDT",
+            "target_price": "61.5",
+            "venue": "futures"
+          },
+          "result": null,
+          "schema_version": 1,
+          "snapshot": {
+            "anchor_update_id": null,
+            "as_of_ms": null,
+            "id": null,
+            "read_at_ms": null
+          },
+          "sources": [],
+          "status": "refused"
+        },
+        "status": "refused"
+      },
+      {
+        "case": "wrong_venue",
+        "http_status": 200,
+        "reason_code": "symbol_not_captured",
+        "request": {
+          "horizon": "15m",
+          "operation": "ofi_exceedance",
+          "schema_version": 1,
+          "symbol": "SOLUSDT",
+          "target_price": "61.5",
+          "venue": "spot"
+        },
+        "response": {
+          "coverage": {
+            "continuity": "not_attested",
+            "live_eligible": false
+          },
+          "method_version": "ofi-exceedance-v2",
+          "operation": "ofi_exceedance",
+          "policy_version": "offline-fixture-v2",
+          "reason": {
+            "code": "symbol_not_captured",
+            "details": {
+              "configured_scope": {
+                "symbol": "SOLUSDT",
+                "venue": "futures"
+              },
+              "requested_scope": {
+                "symbol": "SOLUSDT",
+                "venue": "spot"
+              }
+            }
+          },
+          "request": {
+            "distribution_lookback_minutes": 120,
+            "fit_window_minutes": 30,
+            "horizon": "15m",
+            "interval_seconds": 10,
+            "operation": "ofi_exceedance",
+            "schema_version": 1,
+            "symbol": "SOLUSDT",
+            "target_price": "61.5",
+            "venue": "spot"
+          },
+          "result": null,
+          "schema_version": 1,
+          "snapshot": {
+            "anchor_update_id": null,
+            "as_of_ms": null,
+            "id": null,
+            "read_at_ms": null
+          },
+          "sources": [],
+          "status": "refused"
+        },
+        "status": "refused"
+      },
+      {
+        "case": "wrong_horizon",
+        "http_status": 200,
+        "reason_code": "unsupported_horizon",
+        "request": {
+          "horizon": "1h",
+          "operation": "ofi_exceedance",
+          "schema_version": 1,
+          "symbol": "SOLUSDT",
+          "target_price": "61.5",
+          "venue": "futures"
+        },
+        "response": {
+          "coverage": {
+            "continuity": "not_attested",
+            "live_eligible": false
+          },
+          "method_version": "ofi-exceedance-v2",
+          "operation": "ofi_exceedance",
+          "policy_version": "offline-fixture-v2",
+          "reason": {
+            "code": "unsupported_horizon",
+            "details": {
+              "requested_horizon": "1h",
+              "supported_horizons": [
+                "15m"
+              ]
+            }
+          },
+          "request": {
+            "distribution_lookback_minutes": 120,
+            "fit_window_minutes": 30,
+            "horizon": "1h",
+            "interval_seconds": 10,
+            "operation": "ofi_exceedance",
+            "schema_version": 1,
+            "symbol": "SOLUSDT",
+            "target_price": "61.5",
+            "venue": "futures"
+          },
+          "result": null,
+          "schema_version": 1,
+          "snapshot": {
+            "anchor_update_id": null,
+            "as_of_ms": null,
+            "id": null,
+            "read_at_ms": null
+          },
+          "sources": [],
+          "status": "refused"
+        },
+        "status": "refused"
+      },
+      {
+        "case": "unsupported_unknown_operation",
+        "http_status": 400,
+        "reason_code": "unknown_operation",
+        "request": {
+          "horizon": "15m",
+          "operation": "made_up",
+          "schema_version": 1,
+          "symbol": "SOLUSDT",
+          "target_price": "61.5",
+          "venue": "futures"
+        },
+        "response": {
+          "error": {
+            "code": "unknown_operation",
+            "fields": [
+              "operation"
+            ]
+          },
+          "schema_version": 1
+        },
+        "status": null
+      }
+    ]
+  },
+  "seeded_continuity_cases": {
+    "empty": {
+      "http_status": 200,
+      "status": "refused",
+      "reason_code": "live_continuity_unproved",
+      "findings": [
+        "capture_segment_missing"
+      ]
+    },
+    "frame_gap": {
+      "http_status": 200,
+      "status": "refused",
+      "reason_code": "live_continuity_unproved",
+      "findings": [
+        "frame_quote_link_broken",
+        "raw_frame_chain_invalid",
+        "raw_frame_sequence_gap"
+      ]
+    },
+    "missing_status": {
+      "http_status": 200,
+      "status": "refused",
+      "reason_code": "capture_status_missing",
+      "findings": null
+    },
+    "non_exact_quality": {
+      "http_status": 200,
+      "status": "refused",
+      "reason_code": "live_continuity_unproved",
+      "findings": [
+        "non_exact_quote_quality"
+      ]
+    },
+    "not_running": {
+      "http_status": 200,
+      "status": "refused",
+      "reason_code": "capture_not_running",
+      "findings": null
+    },
+    "predecessor_missing": {
+      "http_status": 200,
+      "status": "refused",
+      "reason_code": "live_continuity_unproved",
+      "findings": [
+        "frame_quote_link_broken",
+        "predecessor_quote_missing",
+        "raw_frame_chain_invalid"
+      ]
+    },
+    "quote_gap": {
+      "http_status": 200,
+      "status": "refused",
+      "reason_code": "live_continuity_unproved",
+      "findings": [
+        "frame_quote_link_broken",
+        "quote_sequence_gap"
+      ]
+    },
+    "source_unavailable": {
+      "http_status": 500,
+      "status": "error",
+      "reason_code": "source_unavailable",
+      "findings": null
+    },
+    "stale": {
+      "http_status": 200,
+      "status": "refused",
+      "reason_code": "capture_status_stale",
+      "findings": null
+    },
+    "thin": {
+      "http_status": 200,
+      "status": "insufficient",
+      "reason_code": "insufficient_windows",
+      "findings": null
+    }
+  },
+  "refusal_latency": {
+    "mode": "refusal-latency",
+    "case": "wrong_pair",
+    "calls": 150,
+    "reason_codes": [
+      "symbol_not_captured"
+    ],
+    "latency_ms": {
+      "min": 0.3,
+      "p50": 0.4,
+      "p95": 0.7,
+      "max": 23.4
+    },
+    "utc": "2026-12-24T16:22:27Z"
+  },
+  "response_integrity": "response_integrity_tests.log (11 passed)",
+  "compute_receipt_isolation": "compute_receipt_tests.log (21 passed, 29 subtests)",
+  "capped_and_row_budget": "capped_and_budget_tests.log (37 passed, 24 subtests)",
+  "deadline_cancellation": "deadline_cancellation_live.json",
+  "saturation_burst": "saturation_burst.json",
+  "outage": "outage/service_during_outage.json + service_after_restart.json",
+  "isolation_notes": [
+    "service holds only scenario_ro/scenario_reader credentials and toolplane+store-reader networks (preflight/topology tests)"
+  ]
+}

@@ -1,0 +1,59 @@
+{
+  "arguments": {
+    "horizon": "15m",
+    "operation": "ofi_exceedance",
+    "symbol": "SOLUSDT",
+    "target_price": "150.400",
+    "venue": "futures"
+  },
+  "handler_output": {
+    "coverage": {
+      "continuity": "not_attested",
+      "live_eligible": false
+    },
+    "method_version": "ofi-exceedance-v2",
+    "operation": "ofi_exceedance",
+    "policy_version": "offline-fixture-v2",
+    "reason": {
+      "code": "live_continuity_unproved",
+      "details": {
+        "continuity_status": "degraded",
+        "findings": [
+          "non_exact_quote_quality",
+          "predecessor_quote_missing",
+          "window_starts_before_segment"
+        ]
+      }
+    },
+    "request": {
+      "distribution_lookback_minutes": 20,
+      "fit_window_minutes": 20,
+      "horizon": "15m",
+      "interval_seconds": 10,
+      "operation": "ofi_exceedance",
+      "schema_version": 1,
+      "symbol": "SOLUSDT",
+      "target_price": "150.4",
+      "venue": "futures"
+    },
+    "result": null,
+    "schema_version": 1,
+    "snapshot": {
+      "anchor_update_id": null,
+      "as_of_ms": null,
+      "id": null,
+      "read_at_ms": null
+    },
+    "sources": [],
+    "status": "refused",
+    "tool": "market_scenario"
+  },
+  "market_read_registered": true,
+  "market_scenario_registered": true,
+  "mode": "hermes_pinned_direct_handler",
+  "platform": "cli",
+  "registered_tools": [
+    "market_read",
+    "market_scenario"
+  ]
+}

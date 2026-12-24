@@ -1,0 +1,1395 @@
+{
+  "release": "hermes-stage34-20261224162049",
+  "recorded_at_utc": "2026-12-24T16:49:51.872563+00:00",
+  "probe_latency_ms": {
+    "baseline_quiet_staging": {
+      "min": 4.278,
+      "mean": 9.562,
+      "p50": 6.132,
+      "p95": 26.426,
+      "p99": 61.217,
+      "max": 65.299
+    },
+    "during_scenario_load": {
+      "min": 3.244,
+      "mean": 21.119,
+      "p50": 6.065,
+      "p95": 45.144,
+      "p99": 377.704,
+      "max": 939.948
+    },
+    "during_scenario_outage": {
+      "min": 3.066,
+      "mean": 20.324,
+      "p50": 3.969,
+      "p95": 71.76,
+      "p99": 292.441,
+      "max": 758.297
+    },
+    "samples": {
+      "baseline": 120,
+      "load": 400,
+      "outage": 120
+    },
+    "all_http_200": {
+      "baseline": {
+        "200": 120
+      },
+      "load": {
+        "200": 400
+      },
+      "outage": {
+        "200": 120
+      }
+    }
+  },
+  "scenario_latency_ms": {
+    "ok_under_120s_load": {
+      "min": 382.961,
+      "p50": 2211.214,
+      "p95": 4907.954,
+      "p99": 5806.74,
+      "max": 5872.164,
+      "mean": 2372.512
+    },
+    "ok_under_120s_load_statuses": {
+      "http": {
+        "200": 57,
+        "503": 3
+      },
+      "envelope": {
+        "ok": 50,
+        "refused": 7,
+        "error": 3
+      },
+      "reason_codes": [
+        "capture_status_invalid",
+        "deadline_exceeded"
+      ]
+    },
+    "qualified_refusal": {
+      "latency": {
+        "min": 0.418,
+        "p50": 0.726,
+        "p95": 3.07,
+        "p99": 3.255,
+        "max": 6.609,
+        "mean": 1.109
+      },
+      "statuses": {
+        "refused": 60
+      },
+      "reason_codes": [
+        "unsupported_horizon"
+      ]
+    }
+  },
+  "wall_latency_ms": {
+    "min": 0.569,
+    "p50": 0.658,
+    "p95": 0.877,
+    "p99": 1.715,
+    "max": 1.715,
+    "mean": 0.712
+  },
+  "wall_accept_live_status": "ok",
+  "wall_legacy_live_status": "ok",
+  "saturation_burst_8way_40calls": {
+    "http_statuses": {
+      "200": 5,
+      "503": 35
+    },
+    "envelope_statuses": {
+      "error": 35,
+      "ok": 1,
+      "refused": 4
+    },
+    "reason_codes": [
+      "capture_status_invalid",
+      "deadline_exceeded"
+    ],
+    "latency_ms": {
+      "min": 4114.7,
+      "p50": 5375.1,
+      "p95": 6008.8,
+      "max": 6077.8
+    },
+    "service_healthy_after": true
+  },
+  "deadline_cancellation": {
+    "http_status": 503,
+    "status": "error",
+    "reason": {
+      "code": "deadline_exceeded",
+      "details": {}
+    },
+    "service_log_excerpt": "market-scenarios-1  | 2026-12-24 16:48:42,079 WARNING market_scenarios scenario request cancelled operation=ofi_exceedance phase=acquisition reason=deadline_exceeded"
+  },
+  "outage": {
+    "service_during_outage": {
+      "utc": "2026-12-24T16:49:05.928105+00:00",
+      "/health": {
+        "error": "URLError: <urlopen error [Errno -3] Temporary failure in name resolution>"
+      },
+      "/v1/market/calculate": {
+        "error": "URLError: <urlopen error [Errno -3] Temporary failure in name resolution>"
+      }
+    },
+    "service_after_restart": {
+      "utc": "2026-12-24T16:49:14.809980+00:00",
+      "/health": {
+        "http_status": 200
+      },
+      "/v1/market/calculate": {
+        "http_status": 200
+      }
+    },
+    "freshness_pre": {
+      "utc": "2026-12-24T16:37:22.573395+00:00",
+      "raw.latest": {
+        "status": "ok",
+        "age_ms": 5810,
+        "updated_at_ms": null,
+        "computed_at_ms": null
+      },
+      "derivatives.latest": {
+        "status": "ok",
+        "age_ms": 49997,
+        "updated_at_ms": null,
+        "computed_at_ms": null
+      },
+      "micro.status": {
+        "status": "ok",
+        "age_ms": 2700,
+        "updated_at_ms": 1798130244202,
+        "computed_at_ms": null
+      },
+      "substrate.tape": {
+        "status": "ok",
+        "age_ms": 31698,
+        "updated_at_ms": null,
+        "computed_at_ms": 1798130215313
+      }
+    },
+    "freshness_during": {
+      "utc": "2026-12-24T16:49:10.622187+00:00",
+      "raw.latest": {
+        "status": "ok",
+        "age_ms": 1524,
+        "updated_at_ms": null,
+        "computed_at_ms": null
+      },
+      "derivatives.latest": {
+        "status": "ok",
+        "age_ms": 32613,
+        "updated_at_ms": null,
+        "computed_at_ms": null
+      },
+      "micro.status": {
+        "status": "ok",
+        "age_ms": 3062,
+        "updated_at_ms": 1798130947768,
+        "computed_at_ms": null
+      },
+      "substrate.tape": {
+        "status": "ok",
+        "age_ms": 73667,
+        "updated_at_ms": null,
+        "computed_at_ms": 1798130877166
+      }
+    }
+  },
+  "freshness_baseline": {
+    "analysis.auction": {
+      "samples": 8,
+      "statuses": {
+        "empty": 8
+      },
+      "age_ms": {
+        "min": null,
+        "median": null,
+        "max": null,
+        "n": 0
+      },
+      "last_computed_at_ms": null,
+      "watermark": {
+        "committed_update_id": null,
+        "committed_exchange_ts_ms": null,
+        "last_quote_seq": null,
+        "last_raw_seq": null,
+        "updated_at_ms": null
+      }
+    },
+    "analysis.demand": {
+      "samples": 8,
+      "statuses": {
+        "empty": 8
+      },
+      "age_ms": {
+        "min": null,
+        "median": null,
+        "max": null,
+        "n": 0
+      },
+      "last_computed_at_ms": null,
+      "watermark": {
+        "committed_update_id": null,
+        "committed_exchange_ts_ms": null,
+        "last_quote_seq": null,
+        "last_raw_seq": null,
+        "updated_at_ms": null
+      }
+    },
+    "analysis.floor_ledger": {
+      "samples": 8,
+      "statuses": {
+        "empty": 8
+      },
+      "age_ms": {
+        "min": null,
+        "median": null,
+        "max": null,
+        "n": 0
+      },
+      "last_computed_at_ms": null,
+      "watermark": {
+        "committed_update_id": null,
+        "committed_exchange_ts_ms": null,
+        "last_quote_seq": null,
+        "last_raw_seq": null,
+        "updated_at_ms": null
+      }
+    },
+    "analysis.liquidation": {
+      "samples": 8,
+      "statuses": {
+        "empty": 8
+      },
+      "age_ms": {
+        "min": null,
+        "median": null,
+        "max": null,
+        "n": 0
+      },
+      "last_computed_at_ms": null,
+      "watermark": {
+        "committed_update_id": null,
+        "committed_exchange_ts_ms": null,
+        "last_quote_seq": null,
+        "last_raw_seq": null,
+        "updated_at_ms": null
+      }
+    },
+    "analysis.oi_analysis": {
+      "samples": 8,
+      "statuses": {
+        "empty": 8
+      },
+      "age_ms": {
+        "min": null,
+        "median": null,
+        "max": null,
+        "n": 0
+      },
+      "last_computed_at_ms": null,
+      "watermark": {
+        "committed_update_id": null,
+        "committed_exchange_ts_ms": null,
+        "last_quote_seq": null,
+        "last_raw_seq": null,
+        "updated_at_ms": null
+      }
+    },
+    "analysis.path_absorption": {
+      "samples": 8,
+      "statuses": {
+        "empty": 8
+      },
+      "age_ms": {
+        "min": null,
+        "median": null,
+        "max": null,
+        "n": 0
+      },
+      "last_computed_at_ms": null,
+      "watermark": {
+        "committed_update_id": null,
+        "committed_exchange_ts_ms": null,
+        "last_quote_seq": null,
+        "last_raw_seq": null,
+        "updated_at_ms": null
+      }
+    },
+    "analysis.regime": {
+      "samples": 8,
+      "statuses": {
+        "empty": 8
+      },
+      "age_ms": {
+        "min": null,
+        "median": null,
+        "max": null,
+        "n": 0
+      },
+      "last_computed_at_ms": null,
+      "watermark": {
+        "committed_update_id": null,
+        "committed_exchange_ts_ms": null,
+        "last_quote_seq": null,
+        "last_raw_seq": null,
+        "updated_at_ms": null
+      }
+    },
+    "analysis.stage": {
+      "samples": 8,
+      "statuses": {
+        "empty": 8
+      },
+      "age_ms": {
+        "min": null,
+        "median": null,
+        "max": null,
+        "n": 0
+      },
+      "last_computed_at_ms": null,
+      "watermark": {
+        "committed_update_id": null,
+        "committed_exchange_ts_ms": null,
+        "last_quote_seq": null,
+        "last_raw_seq": null,
+        "updated_at_ms": null
+      }
+    },
+    "analysis.wall_migration": {
+      "samples": 8,
+      "statuses": {
+        "empty": 8
+      },
+      "age_ms": {
+        "min": null,
+        "median": null,
+        "max": null,
+        "n": 0
+      },
+      "last_computed_at_ms": null,
+      "watermark": {
+        "committed_update_id": null,
+        "committed_exchange_ts_ms": null,
+        "last_quote_seq": null,
+        "last_raw_seq": null,
+        "updated_at_ms": null
+      }
+    },
+    "derivatives.latest": {
+      "samples": 8,
+      "statuses": {
+        "ok": 8
+      },
+      "age_ms": {
+        "min": 1555,
+        "median": 24162.0,
+        "max": 46769,
+        "n": 8
+      },
+      "last_computed_at_ms": null,
+      "watermark": {
+        "committed_update_id": null,
+        "committed_exchange_ts_ms": null,
+        "last_quote_seq": null,
+        "last_raw_seq": null,
+        "updated_at_ms": null
+      }
+    },
+    "micro.book": {
+      "samples": 8,
+      "statuses": {
+        "ok": 8
+      },
+      "age_ms": {
+        "min": 36,
+        "median": 219.5,
+        "max": 411,
+        "n": 8
+      },
+      "last_computed_at_ms": null,
+      "watermark": {
+        "committed_update_id": null,
+        "committed_exchange_ts_ms": null,
+        "last_quote_seq": null,
+        "last_raw_seq": null,
+        "updated_at_ms": null
+      }
+    },
+    "micro.evidence": {
+      "samples": 8,
+      "statuses": {
+        "empty": 8
+      },
+      "age_ms": {
+        "min": null,
+        "median": null,
+        "max": null,
+        "n": 0
+      },
+      "last_computed_at_ms": null,
+      "watermark": {
+        "committed_update_id": null,
+        "committed_exchange_ts_ms": null,
+        "last_quote_seq": null,
+        "last_raw_seq": null,
+        "updated_at_ms": null
+      }
+    },
+    "micro.status": {
+      "samples": 8,
+      "statuses": {
+        "ok": 8
+      },
+      "age_ms": {
+        "min": 277,
+        "median": 1990.5,
+        "max": 3643,
+        "n": 8
+      },
+      "last_computed_at_ms": null,
+      "watermark": {
+        "committed_update_id": null,
+        "committed_exchange_ts_ms": null,
+        "last_quote_seq": null,
+        "last_raw_seq": null,
+        "updated_at_ms": 1798129694199
+      }
+    },
+    "raw.latest": {
+      "samples": 8,
+      "statuses": {
+        "ok": 8
+      },
+      "age_ms": {
+        "min": 2899,
+        "median": 3106.0,
+        "max": 3267,
+        "n": 8
+      },
+      "last_computed_at_ms": null,
+      "watermark": {
+        "committed_update_id": null,
+        "committed_exchange_ts_ms": null,
+        "last_quote_seq": null,
+        "last_raw_seq": null,
+        "updated_at_ms": null
+      }
+    },
+    "substrate.absorption": {
+      "samples": 8,
+      "statuses": {
+        "ok": 8
+      },
+      "age_ms": {
+        "min": 12672,
+        "median": 20334.0,
+        "max": 27967,
+        "n": 8
+      },
+      "last_computed_at_ms": 1798129669885,
+      "watermark": {
+        "committed_update_id": null,
+        "committed_exchange_ts_ms": null,
+        "last_quote_seq": null,
+        "last_raw_seq": null,
+        "updated_at_ms": null
+      }
+    },
+    "substrate.anchors": {
+      "samples": 8,
+      "statuses": {
+        "ok": 8
+      },
+      "age_ms": {
+        "min": 12673,
+        "median": 20335.5,
+        "max": 27969,
+        "n": 8
+      },
+      "last_computed_at_ms": 1798129669884,
+      "watermark": {
+        "committed_update_id": null,
+        "committed_exchange_ts_ms": null,
+        "last_quote_seq": null,
+        "last_raw_seq": null,
+        "updated_at_ms": null
+      }
+    },
+    "substrate.delta": {
+      "samples": 8,
+      "statuses": {
+        "ok": 8
+      },
+      "age_ms": {
+        "min": 4904,
+        "median": 17645.5,
+        "max": 29595,
+        "n": 8
+      },
+      "last_computed_at_ms": 1798129692951,
+      "watermark": {
+        "committed_update_id": null,
+        "committed_exchange_ts_ms": null,
+        "last_quote_seq": null,
+        "last_raw_seq": null,
+        "updated_at_ms": null
+      }
+    },
+    "substrate.density": {
+      "samples": 8,
+      "statuses": {
+        "ok": 8
+      },
+      "age_ms": {
+        "min": 2870,
+        "median": 55369.0,
+        "max": 107909,
+        "n": 8
+      },
+      "last_computed_at_ms": 1798129649804,
+      "watermark": {
+        "committed_update_id": null,
+        "committed_exchange_ts_ms": null,
+        "last_quote_seq": null,
+        "last_raw_seq": null,
+        "updated_at_ms": null
+      }
+    },
+    "substrate.ladders": {
+      "samples": 8,
+      "statuses": {
+        "ok": 8
+      },
+      "age_ms": {
+        "min": 12677,
+        "median": 20340.5,
+        "max": 27973,
+        "n": 8
+      },
+      "last_computed_at_ms": 1798129669885,
+      "watermark": {
+        "committed_update_id": null,
+        "committed_exchange_ts_ms": null,
+        "last_quote_seq": null,
+        "last_raw_seq": null,
+        "updated_at_ms": null
+      }
+    },
+    "substrate.large_print": {
+      "samples": 8,
+      "statuses": {
+        "ok": 8
+      },
+      "age_ms": {
+        "min": 8514,
+        "median": 16411.0,
+        "max": 26084,
+        "n": 8
+      },
+      "last_computed_at_ms": 1798129689304,
+      "watermark": {
+        "committed_update_id": null,
+        "committed_exchange_ts_ms": null,
+        "last_quote_seq": null,
+        "last_raw_seq": null,
+        "updated_at_ms": null
+      }
+    },
+    "substrate.migration": {
+      "samples": 8,
+      "statuses": {
+        "ok": 8
+      },
+      "age_ms": {
+        "min": 2874,
+        "median": 55374.5,
+        "max": 107917,
+        "n": 8
+      },
+      "last_computed_at_ms": 1798129649804,
+      "watermark": {
+        "committed_update_id": null,
+        "committed_exchange_ts_ms": null,
+        "last_quote_seq": null,
+        "last_raw_seq": null,
+        "updated_at_ms": null
+      }
+    },
+    "substrate.ofi_windows": {
+      "samples": 8,
+      "statuses": {
+        "ok": 8
+      },
+      "age_ms": {
+        "min": 12672,
+        "median": 20339.0,
+        "max": 27973,
+        "n": 8
+      },
+      "last_computed_at_ms": 1798129669888,
+      "watermark": {
+        "committed_update_id": null,
+        "committed_exchange_ts_ms": null,
+        "last_quote_seq": null,
+        "last_raw_seq": null,
+        "updated_at_ms": null
+      }
+    },
+    "substrate.oi": {
+      "samples": 8,
+      "statuses": {
+        "ok": 8
+      },
+      "age_ms": {
+        "min": 2876,
+        "median": 55375.5,
+        "max": 107917,
+        "n": 8
+      },
+      "last_computed_at_ms": 1798129649804,
+      "watermark": {
+        "committed_update_id": null,
+        "committed_exchange_ts_ms": null,
+        "last_quote_seq": null,
+        "last_raw_seq": null,
+        "updated_at_ms": null
+      }
+    },
+    "substrate.signals": {
+      "samples": 8,
+      "statuses": {
+        "ok": 8
+      },
+      "age_ms": {
+        "min": 2877,
+        "median": 55375.0,
+        "max": 107915,
+        "n": 8
+      },
+      "last_computed_at_ms": 1798129649804,
+      "watermark": {
+        "committed_update_id": null,
+        "committed_exchange_ts_ms": null,
+        "last_quote_seq": null,
+        "last_raw_seq": null,
+        "updated_at_ms": null
+      }
+    },
+    "substrate.tape": {
+      "samples": 8,
+      "statuses": {
+        "ok": 8
+      },
+      "age_ms": {
+        "min": 9108,
+        "median": 46775.0,
+        "max": 99484,
+        "n": 8
+      },
+      "last_computed_at_ms": 1798129598380,
+      "watermark": {
+        "committed_update_id": null,
+        "committed_exchange_ts_ms": null,
+        "last_quote_seq": null,
+        "last_raw_seq": null,
+        "updated_at_ms": null
+      }
+    },
+    "substrate.technicals": {
+      "samples": 8,
+      "statuses": {
+        "ok": 8
+      },
+      "age_ms": {
+        "min": 12804,
+        "median": 65515.0,
+        "max": 117762,
+        "n": 8
+      },
+      "last_computed_at_ms": 1798129624825,
+      "watermark": {
+        "committed_update_id": null,
+        "committed_exchange_ts_ms": null,
+        "last_quote_seq": null,
+        "last_raw_seq": null,
+        "updated_at_ms": null
+      }
+    },
+    "substrate.tiers": {
+      "samples": 8,
+      "statuses": {
+        "ok": 8
+      },
+      "age_ms": {
+        "min": 2880,
+        "median": 55380.5,
+        "max": 107923,
+        "n": 8
+      },
+      "last_computed_at_ms": 1798129649804,
+      "watermark": {
+        "committed_update_id": null,
+        "committed_exchange_ts_ms": null,
+        "last_quote_seq": null,
+        "last_raw_seq": null,
+        "updated_at_ms": null
+      }
+    },
+    "substrate.volume_profile": {
+      "samples": 8,
+      "statuses": {
+        "ok": 8
+      },
+      "age_ms": {
+        "min": 7688,
+        "median": 32855.5,
+        "max": 57989,
+        "n": 8
+      },
+      "last_computed_at_ms": 1798129639879,
+      "watermark": {
+        "committed_update_id": null,
+        "committed_exchange_ts_ms": null,
+        "last_quote_seq": null,
+        "last_raw_seq": null,
+        "updated_at_ms": null
+      }
+    }
+  },
+  "freshness_under_load": {
+    "analysis.auction": {
+      "samples": 12,
+      "statuses": {
+        "empty": 12
+      },
+      "age_ms": {
+        "min": null,
+        "median": null,
+        "max": null,
+        "n": 0
+      },
+      "last_computed_at_ms": null,
+      "watermark": {
+        "committed_update_id": null,
+        "committed_exchange_ts_ms": null,
+        "last_quote_seq": null,
+        "last_raw_seq": null,
+        "updated_at_ms": null
+      }
+    },
+    "analysis.demand": {
+      "samples": 12,
+      "statuses": {
+        "empty": 12
+      },
+      "age_ms": {
+        "min": null,
+        "median": null,
+        "max": null,
+        "n": 0
+      },
+      "last_computed_at_ms": null,
+      "watermark": {
+        "committed_update_id": null,
+        "committed_exchange_ts_ms": null,
+        "last_quote_seq": null,
+        "last_raw_seq": null,
+        "updated_at_ms": null
+      }
+    },
+    "analysis.floor_ledger": {
+      "samples": 12,
+      "statuses": {
+        "empty": 12
+      },
+      "age_ms": {
+        "min": null,
+        "median": null,
+        "max": null,
+        "n": 0
+      },
+      "last_computed_at_ms": null,
+      "watermark": {
+        "committed_update_id": null,
+        "committed_exchange_ts_ms": null,
+        "last_quote_seq": null,
+        "last_raw_seq": null,
+        "updated_at_ms": null
+      }
+    },
+    "analysis.liquidation": {
+      "samples": 12,
+      "statuses": {
+        "empty": 12
+      },
+      "age_ms": {
+        "min": null,
+        "median": null,
+        "max": null,
+        "n": 0
+      },
+      "last_computed_at_ms": null,
+      "watermark": {
+        "committed_update_id": null,
+        "committed_exchange_ts_ms": null,
+        "last_quote_seq": null,
+        "last_raw_seq": null,
+        "updated_at_ms": null
+      }
+    },
+    "analysis.oi_analysis": {
+      "samples": 12,
+      "statuses": {
+        "empty": 12
+      },
+      "age_ms": {
+        "min": null,
+        "median": null,
+        "max": null,
+        "n": 0
+      },
+      "last_computed_at_ms": null,
+      "watermark": {
+        "committed_update_id": null,
+        "committed_exchange_ts_ms": null,
+        "last_quote_seq": null,
+        "last_raw_seq": null,
+        "updated_at_ms": null
+      }
+    },
+    "analysis.path_absorption": {
+      "samples": 12,
+      "statuses": {
+        "empty": 12
+      },
+      "age_ms": {
+        "min": null,
+        "median": null,
+        "max": null,
+        "n": 0
+      },
+      "last_computed_at_ms": null,
+      "watermark": {
+        "committed_update_id": null,
+        "committed_exchange_ts_ms": null,
+        "last_quote_seq": null,
+        "last_raw_seq": null,
+        "updated_at_ms": null
+      }
+    },
+    "analysis.regime": {
+      "samples": 12,
+      "statuses": {
+        "empty": 12
+      },
+      "age_ms": {
+        "min": null,
+        "median": null,
+        "max": null,
+        "n": 0
+      },
+      "last_computed_at_ms": null,
+      "watermark": {
+        "committed_update_id": null,
+        "committed_exchange_ts_ms": null,
+        "last_quote_seq": null,
+        "last_raw_seq": null,
+        "updated_at_ms": null
+      }
+    },
+    "analysis.stage": {
+      "samples": 12,
+      "statuses": {
+        "empty": 12
+      },
+      "age_ms": {
+        "min": null,
+        "median": null,
+        "max": null,
+        "n": 0
+      },
+      "last_computed_at_ms": null,
+      "watermark": {
+        "committed_update_id": null,
+        "committed_exchange_ts_ms": null,
+        "last_quote_seq": null,
+        "last_raw_seq": null,
+        "updated_at_ms": null
+      }
+    },
+    "analysis.wall_migration": {
+      "samples": 12,
+      "statuses": {
+        "empty": 12
+      },
+      "age_ms": {
+        "min": null,
+        "median": null,
+        "max": null,
+        "n": 0
+      },
+      "last_computed_at_ms": null,
+      "watermark": {
+        "committed_update_id": null,
+        "committed_exchange_ts_ms": null,
+        "last_quote_seq": null,
+        "last_raw_seq": null,
+        "updated_at_ms": null
+      }
+    },
+    "derivatives.latest": {
+      "samples": 12,
+      "statuses": {
+        "ok": 12
+      },
+      "age_ms": {
+        "min": 6272,
+        "median": 35738.5,
+        "max": 60398,
+        "n": 12
+      },
+      "last_computed_at_ms": null,
+      "watermark": {
+        "committed_update_id": null,
+        "committed_exchange_ts_ms": null,
+        "last_quote_seq": null,
+        "last_raw_seq": null,
+        "updated_at_ms": null
+      }
+    },
+    "micro.book": {
+      "samples": 12,
+      "statuses": {
+        "ok": 12
+      },
+      "age_ms": {
+        "min": 65,
+        "median": 275.5,
+        "max": 1015,
+        "n": 12
+      },
+      "last_computed_at_ms": null,
+      "watermark": {
+        "committed_update_id": null,
+        "committed_exchange_ts_ms": null,
+        "last_quote_seq": null,
+        "last_raw_seq": null,
+        "updated_at_ms": null
+      }
+    },
+    "micro.evidence": {
+      "samples": 12,
+      "statuses": {
+        "empty": 12
+      },
+      "age_ms": {
+        "min": null,
+        "median": null,
+        "max": null,
+        "n": 0
+      },
+      "last_computed_at_ms": null,
+      "watermark": {
+        "committed_update_id": null,
+        "committed_exchange_ts_ms": null,
+        "last_quote_seq": null,
+        "last_raw_seq": null,
+        "updated_at_ms": null
+      }
+    },
+    "micro.status": {
+      "samples": 12,
+      "statuses": {
+        "ok": 12
+      },
+      "age_ms": {
+        "min": 709,
+        "median": 2955.0,
+        "max": 4063,
+        "n": 12
+      },
+      "last_computed_at_ms": null,
+      "watermark": {
+        "committed_update_id": null,
+        "committed_exchange_ts_ms": null,
+        "last_quote_seq": null,
+        "last_raw_seq": null,
+        "updated_at_ms": 1798130832729
+      }
+    },
+    "raw.latest": {
+      "samples": 12,
+      "statuses": {
+        "ok": 12
+      },
+      "age_ms": {
+        "min": 1494,
+        "median": 4669.0,
+        "max": 5077,
+        "n": 12
+      },
+      "last_computed_at_ms": null,
+      "watermark": {
+        "committed_update_id": null,
+        "committed_exchange_ts_ms": null,
+        "last_quote_seq": null,
+        "last_raw_seq": null,
+        "updated_at_ms": null
+      }
+    },
+    "substrate.absorption": {
+      "samples": 12,
+      "statuses": {
+        "ok": 12
+      },
+      "age_ms": {
+        "min": 3003,
+        "median": 14208.0,
+        "max": 23940,
+        "n": 12
+      },
+      "last_computed_at_ms": 1798130814922,
+      "watermark": {
+        "committed_update_id": null,
+        "committed_exchange_ts_ms": null,
+        "last_quote_seq": null,
+        "last_raw_seq": null,
+        "updated_at_ms": null
+      }
+    },
+    "substrate.anchors": {
+      "samples": 12,
+      "statuses": {
+        "ok": 12
+      },
+      "age_ms": {
+        "min": 3009,
+        "median": 14321.0,
+        "max": 23937,
+        "n": 12
+      },
+      "last_computed_at_ms": 1798130814921,
+      "watermark": {
+        "committed_update_id": null,
+        "committed_exchange_ts_ms": null,
+        "last_quote_seq": null,
+        "last_raw_seq": null,
+        "updated_at_ms": null
+      }
+    },
+    "substrate.delta": {
+      "samples": 12,
+      "statuses": {
+        "ok": 12
+      },
+      "age_ms": {
+        "min": 3058,
+        "median": 19401.5,
+        "max": 106373,
+        "n": 12
+      },
+      "last_computed_at_ms": 1798130816137,
+      "watermark": {
+        "committed_update_id": null,
+        "committed_exchange_ts_ms": null,
+        "last_quote_seq": null,
+        "last_raw_seq": null,
+        "updated_at_ms": null
+      }
+    },
+    "substrate.density": {
+      "samples": 12,
+      "statuses": {
+        "ok": 12
+      },
+      "age_ms": {
+        "min": 5491,
+        "median": 48394.0,
+        "max": 110917,
+        "n": 12
+      },
+      "last_computed_at_ms": 1798130768387,
+      "watermark": {
+        "committed_update_id": null,
+        "committed_exchange_ts_ms": null,
+        "last_quote_seq": null,
+        "last_raw_seq": null,
+        "updated_at_ms": null
+      }
+    },
+    "substrate.ladders": {
+      "samples": 12,
+      "statuses": {
+        "ok": 12
+      },
+      "age_ms": {
+        "min": 8192,
+        "median": 16828.5,
+        "max": 29497,
+        "n": 12
+      },
+      "last_computed_at_ms": 1798130824647,
+      "watermark": {
+        "committed_update_id": null,
+        "committed_exchange_ts_ms": null,
+        "last_quote_seq": null,
+        "last_raw_seq": null,
+        "updated_at_ms": null
+      }
+    },
+    "substrate.large_print": {
+      "samples": 12,
+      "statuses": {
+        "ok": 12
+      },
+      "age_ms": {
+        "min": 13557,
+        "median": 21088.0,
+        "max": 33294,
+        "n": 12
+      },
+      "last_computed_at_ms": 1798130820999,
+      "watermark": {
+        "committed_update_id": null,
+        "committed_exchange_ts_ms": null,
+        "last_quote_seq": null,
+        "last_raw_seq": null,
+        "updated_at_ms": null
+      }
+    },
+    "substrate.migration": {
+      "samples": 12,
+      "statuses": {
+        "ok": 12
+      },
+      "age_ms": {
+        "min": 5107,
+        "median": 66885.0,
+        "max": 123322,
+        "n": 12
+      },
+      "last_computed_at_ms": 1798130814158,
+      "watermark": {
+        "committed_update_id": null,
+        "committed_exchange_ts_ms": null,
+        "last_quote_seq": null,
+        "last_raw_seq": null,
+        "updated_at_ms": null
+      }
+    },
+    "substrate.ofi_windows": {
+      "samples": 12,
+      "statuses": {
+        "ok": 12
+      },
+      "age_ms": {
+        "min": 2999,
+        "median": 19087.0,
+        "max": 34282,
+        "n": 12
+      },
+      "last_computed_at_ms": 1798130814922,
+      "watermark": {
+        "committed_update_id": null,
+        "committed_exchange_ts_ms": null,
+        "last_quote_seq": null,
+        "last_raw_seq": null,
+        "updated_at_ms": null
+      }
+    },
+    "substrate.oi": {
+      "samples": 12,
+      "statuses": {
+        "ok": 12
+      },
+      "age_ms": {
+        "min": 2942,
+        "median": 53584.5,
+        "max": 108207,
+        "n": 12
+      },
+      "last_computed_at_ms": 1798130755882,
+      "watermark": {
+        "committed_update_id": null,
+        "committed_exchange_ts_ms": null,
+        "last_quote_seq": null,
+        "last_raw_seq": null,
+        "updated_at_ms": null
+      }
+    },
+    "substrate.signals": {
+      "samples": 12,
+      "statuses": {
+        "ok": 12
+      },
+      "age_ms": {
+        "min": 2944,
+        "median": 53597.0,
+        "max": 108208,
+        "n": 12
+      },
+      "last_computed_at_ms": 1798130755881,
+      "watermark": {
+        "committed_update_id": null,
+        "committed_exchange_ts_ms": null,
+        "last_quote_seq": null,
+        "last_raw_seq": null,
+        "updated_at_ms": null
+      }
+    },
+    "substrate.tape": {
+      "samples": 12,
+      "statuses": {
+        "ok": 12
+      },
+      "age_ms": {
+        "min": 7013,
+        "median": 47876.0,
+        "max": 114229,
+        "n": 12
+      },
+      "last_computed_at_ms": 1798130751813,
+      "watermark": {
+        "committed_update_id": null,
+        "committed_exchange_ts_ms": null,
+        "last_quote_seq": null,
+        "last_raw_seq": null,
+        "updated_at_ms": null
+      }
+    },
+    "substrate.technicals": {
+      "samples": 12,
+      "statuses": {
+        "ok": 12
+      },
+      "age_ms": {
+        "min": 8305,
+        "median": 42950.5,
+        "max": 114767,
+        "n": 12
+      },
+      "last_computed_at_ms": 1798130824648,
+      "watermark": {
+        "committed_update_id": null,
+        "committed_exchange_ts_ms": null,
+        "last_quote_seq": null,
+        "last_raw_seq": null,
+        "updated_at_ms": null
+      }
+    },
+    "substrate.tiers": {
+      "samples": 12,
+      "statuses": {
+        "ok": 12
+      },
+      "age_ms": {
+        "min": 5501,
+        "median": 48746.0,
+        "max": 110937,
+        "n": 12
+      },
+      "last_computed_at_ms": 1798130768387,
+      "watermark": {
+        "committed_update_id": null,
+        "committed_exchange_ts_ms": null,
+        "last_quote_seq": null,
+        "last_raw_seq": null,
+        "updated_at_ms": null
+      }
+    },
+    "substrate.volume_profile": {
+      "samples": 12,
+      "statuses": {
+        "ok": 12
+      },
+      "age_ms": {
+        "min": 8863,
+        "median": 59472.5,
+        "max": 119035,
+        "n": 12
+      },
+      "last_computed_at_ms": 1798130749967,
+      "watermark": {
+        "committed_update_id": null,
+        "committed_exchange_ts_ms": null,
+        "last_quote_seq": null,
+        "last_raw_seq": null,
+        "updated_at_ms": null
+      }
+    }
+  },
+  "freshness_watermark_baseline": {
+    "capture_segments": {
+      "samples": 20,
+      "statuses": {
+        "ok": 20
+      },
+      "age_ms": {
+        "min": null,
+        "median": null,
+        "max": null,
+        "n": 0
+      },
+      "last_computed_at_ms": null,
+      "watermark": {
+        "committed_update_id": 12537544691951,
+        "committed_exchange_ts_ms": 1798129777675,
+        "last_quote_seq": 966,
+        "last_raw_seq": 966,
+        "updated_at_ms": null
+      }
+    }
+  },
+  "store_load_baseline_count": 13,
+  "store_load_under_load_count": 11,
+  "resource_stats_file": "resource_stats_during_load.txt",
+  "notes": [
+    "Scenario load ran 120s with concurrent probe/freshness/store/resource sampling.",
+    "Under load, 7/60 scenario calls hit capture_status_invalid and 3/60 hit the 5s server deadline; 50/60 returned ok.",
+    "8-way saturation burst: 1 ok, 4 refused capture_status_invalid, 35 deadline_exceeded; service recovered and /health remained 200.",
+    "Wall live accept and legacy /wall both returned ok on real density book data.",
+    "Deadline cancellation was proven with a low server deadline; service logged cancelled acquisition and returned 503 deadline_exceeded with no result."
+  ],
+  "status_clock_fix_validation": {
+    "recorded_at_utc": "2026-12-24T16:55:03.914337+00:00",
+    "change": "capture status timestamp slightly ahead of Postgres read cutoff is accepted within capture continuity max_clock_skew_ms (5000ms); far-future still refused capture_status_invalid; age clamped to 0.",
+    "post_fix_scenario_load": {
+      "label": "request_ok",
+      "samples": 40,
+      "http_statuses": {
+        "200": 40
+      },
+      "envelope_statuses": {
+        "ok": 40
+      },
+      "reason_codes": [],
+      "transport_errors": 0,
+      "latency_ms": {
+        "min": 1363.699,
+        "p50": 1904.96,
+        "p95": 2998.747,
+        "p99": 4292.376,
+        "max": 4292.376,
+        "mean": 2119.585
+      },
+      "response_bytes": {
+        "min": 5346,
+        "max": 5351
+      }
+    },
+    "post_fix_probe_latency": {
+      "min": 4.217,
+      "mean": 13.584,
+      "p50": 5.292,
+      "p95": 45.188,
+      "p99": 317.663,
+      "max": 326.047
+    },
+    "note": "Post-fix 60s scenario load: 40/40 HTTP 200 ok, no capture_status_invalid, no deadline_exceeded; p50 1904.96ms, p95 2998.747ms."
+  }
+}

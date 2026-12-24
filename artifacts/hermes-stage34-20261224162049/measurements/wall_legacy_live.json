@@ -1,0 +1,29 @@
+{
+  "captured_at_utc": "2026-12-24T16:23:57.206225+00:00",
+  "http_status": 200,
+  "request_bytes": 5744,
+  "response": {
+    "result": {
+      "ask": {
+        "notional": 3305003.59988,
+        "qty": 53185.424,
+        "wall_count": 3
+      },
+      "band_bps": 100.0,
+      "bid": {
+        "notional": 2318848.99826,
+        "qty": 37801.533,
+        "wall_count": 3
+      },
+      "bid_ask_notional_ratio": 0.701618,
+      "bid_ask_qty_ratio": 0.71075,
+      "mid": 61.795,
+      "mid_source": "substrate.ladders.output.reference.mid",
+      "min_notional": 0.0,
+      "net_notional": -986154.60162,
+      "total_wall_count": 6
+    },
+    "status": "ok"
+  },
+  "route": "/wall (legacy compute service)"
+}

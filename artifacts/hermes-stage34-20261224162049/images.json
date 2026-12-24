@@ -1,0 +1,127 @@
+{
+  "phase": "3-4",
+  "release": "hermes-stage34-20261224162049",
+  "recorded_at_utc": "2026-12-24T16:55:11.532931+00:00",
+  "git_sha": "570c2b500f18d9ec4ff7b606491634a6bc7cccb0",
+  "git_dirty": true,
+  "env_file": "/private/tmp/hermes-stage34-20261224162049/staging.env",
+  "files_policy": {
+    "live_and_pilot_fixtures": "34-0/34-1 evidence captured on the prior disposable staging candidate in artifacts/hermes-stage34-20261224134310/ (copied under matrix/)",
+    "measurement_candidate": "fresh current-tree staging candidate; all measurements and rollback evidence in this release directory",
+    "no_secrets": "staging-only synthetic credentials; no secret values in artifacts"
+  },
+  "hermes_base": "nousresearch/hermes-agent@sha256:9e2becbb852d515be0261ae813bffbfc5bd0389446e90e7518f93b4d58be90a0",
+  "services": [
+    {
+      "service": "analysis",
+      "image": "crypto-ai-anal-stage33-analysis:hermes-stage34-20261224162049",
+      "image_id": "sha256:7292320cd62183ef0ff678c18c3e54b9f40384f415d890d24d38727d6094784e",
+      "repo_digests": [
+        "crypto-ai-anal-stage33-analysis@sha256:7292320cd62183ef0ff678c18c3e54b9f40384f415d890d24d38727d6094784e"
+      ],
+      "os": "linux",
+      "architecture": "arm64",
+      "base_image_label": null
+    },
+    {
+      "service": "calculation",
+      "image": "crypto-ai-anal-stage33-calculation:hermes-stage34-20261224162049",
+      "image_id": "sha256:cbe9b914f5c9ff060970bb3614792dfbaede5d024a71433fe2ce721c5b17ce44",
+      "repo_digests": [
+        "crypto-ai-anal-stage33-calculation@sha256:cbe9b914f5c9ff060970bb3614792dfbaede5d024a71433fe2ce721c5b17ce44"
+      ],
+      "os": "linux",
+      "architecture": "arm64",
+      "base_image_label": null
+    },
+    {
+      "service": "db-init",
+      "image": "crypto-ai-anal-stage33-db-init:hermes-stage34-20261224162049",
+      "image_id": "sha256:7eced656e1c7e43d6eeb47370dc18064cb3f718de9df0e1805c8b53fd1b0af9e",
+      "repo_digests": [
+        "crypto-ai-anal-stage33-db-init@sha256:7eced656e1c7e43d6eeb47370dc18064cb3f718de9df0e1805c8b53fd1b0af9e"
+      ],
+      "os": "linux",
+      "architecture": "arm64",
+      "base_image_label": null
+    },
+    {
+      "service": "hermes",
+      "image": "crypto-ai-anal-stage33-hermes:hermes-stage34-20261224162049",
+      "image_id": "sha256:5f6614d33c71b1156d97aa672694d8800ffe4506a106532785a31944d8aebd41",
+      "repo_digests": [
+        "crypto-ai-anal-stage33-hermes@sha256:5f6614d33c71b1156d97aa672694d8800ffe4506a106532785a31944d8aebd41"
+      ],
+      "os": "linux",
+      "architecture": "arm64",
+      "base_image_label": "nousresearch/hermes-agent@sha256:9e2becbb852d515be0261ae813bffbfc5bd0389446e90e7518f93b4d58be90a0"
+    },
+    {
+      "service": "hermes-compute",
+      "image": "crypto-ai-anal-stage33-hermes-compute:hermes-stage34-20261224162049",
+      "image_id": "sha256:0217345e75cf93af6dc986769a2ff6574c50dcf024652881df2ddc50d08202b2",
+      "repo_digests": [
+        "crypto-ai-anal-stage33-hermes-compute@sha256:0217345e75cf93af6dc986769a2ff6574c50dcf024652881df2ddc50d08202b2"
+      ],
+      "os": "linux",
+      "architecture": "arm64",
+      "base_image_label": null
+    },
+    {
+      "service": "market-scenarios",
+      "image": "crypto-ai-anal-stage33-market-scenarios:hermes-stage34-20261224162049",
+      "image_id": "sha256:8f6c5cd12fd62a395304c4781b94733181944523455ff5b5a1432a6ed5f41981",
+      "repo_digests": [
+        "crypto-ai-anal-stage33-market-scenarios@sha256:8f6c5cd12fd62a395304c4781b94733181944523455ff5b5a1432a6ed5f41981"
+      ],
+      "os": "linux",
+      "architecture": "arm64",
+      "base_image_label": null
+    },
+    {
+      "service": "ooagent",
+      "image": "crypto-ai-anal-stage33-ooagent:hermes-stage34-20261224162049",
+      "image_id": "sha256:d9a492cc457c29de722cc1e15ea476c6a7ca0c3eb9605d0de68ec5c36efc4ec2",
+      "repo_digests": [
+        "crypto-ai-anal-stage33-ooagent@sha256:d9a492cc457c29de722cc1e15ea476c6a7ca0c3eb9605d0de68ec5c36efc4ec2"
+      ],
+      "os": "linux",
+      "architecture": "arm64",
+      "base_image_label": null
+    },
+    {
+      "service": "poller",
+      "image": "crypto-ai-anal-stage33-poller:hermes-stage34-20261224162049",
+      "image_id": "sha256:aedd2a49bec43caf1efd4173842db77b4d50b4cc74028296eb2af4af3d0c64b5",
+      "repo_digests": [
+        "crypto-ai-anal-stage33-poller@sha256:aedd2a49bec43caf1efd4173842db77b4d50b4cc74028296eb2af4af3d0c64b5"
+      ],
+      "os": "linux",
+      "architecture": "arm64",
+      "base_image_label": null
+    },
+    {
+      "service": "redis",
+      "image": "crypto-ai-anal-stage33-redis:hermes-stage34-20261224162049",
+      "image_id": "sha256:d64f7c3cebce30b89d3054716f9b1d1235a30a0443cb9c77f3aa6f8366930322",
+      "repo_digests": [
+        "crypto-ai-anal-stage33-redis@sha256:d64f7c3cebce30b89d3054716f9b1d1235a30a0443cb9c77f3aa6f8366930322"
+      ],
+      "os": "linux",
+      "architecture": "amd64",
+      "base_image_label": null
+    },
+    {
+      "service": "scenario-db-init",
+      "image": "crypto-ai-anal-stage33-scenario-db-init:hermes-stage34-20261224162049",
+      "image_id": "sha256:7d3cb82c77136b188f2d1cfe5565545dc689e722e4ccd0c3e6ff658bb8f60953",
+      "repo_digests": [
+        "crypto-ai-anal-stage33-scenario-db-init@sha256:7d3cb82c77136b188f2d1cfe5565545dc689e722e4ccd0c3e6ff658bb8f60953"
+      ],
+      "os": "linux",
+      "architecture": "arm64",
+      "base_image_label": null
+    }
+  ],
+  "post_measurement_rebuild_note": "market-scenarios rebuilt after the status-clock fix; other images unchanged"
+}

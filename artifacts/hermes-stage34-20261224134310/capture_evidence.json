@@ -1,0 +1,20 @@
+{
+  "capture": {
+    "capture_status": "open",
+    "committed_at": "2026-12-24T14:11:25.06677+00:00",
+    "committed_exchange_ts_ms": 1798121485013,
+    "frame_rows": 2737,
+    "last_quote_seq": 2735,
+    "max_exchange_ts_ms": 1798121485013,
+    "max_quote_seq": 2735,
+    "min_exchange_ts_ms": 1798120098787,
+    "min_quote_seq": 1,
+    "opened_at": "2026-12-24T13:48:18.337812+00:00",
+    "segment_id": "seg-43e35bd5628a488ba4a71d88",
+    "state": "open",
+    "tape_rows": 2735,
+    "transition_rows": 3
+  },
+  "captured_at_utc": "2026-12-24T14:11:25.298241+00:00",
+  "project": "hermes-stage34-20261224134310"
+}

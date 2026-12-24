@@ -1,0 +1,31 @@
+{
+  "label": "scenario-latency",
+  "url": "http://market-scenarios-toolplane:8070/v1/market/calculate",
+  "recorded_at_utc": "2026-12-24T16:54:45Z",
+  "results": [
+    {
+      "label": "request_ok",
+      "samples": 40,
+      "http_statuses": {
+        "200": 40
+      },
+      "envelope_statuses": {
+        "ok": 40
+      },
+      "reason_codes": [],
+      "transport_errors": 0,
+      "latency_ms": {
+        "min": 1363.699,
+        "p50": 1904.96,
+        "p95": 2998.747,
+        "p99": 4292.376,
+        "max": 4292.376,
+        "mean": 2119.585
+      },
+      "response_bytes": {
+        "min": 5346,
+        "max": 5351
+      }
+    }
+  ]
+}

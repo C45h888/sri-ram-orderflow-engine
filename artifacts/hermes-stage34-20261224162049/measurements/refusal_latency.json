@@ -1,0 +1,15 @@
+{
+  "mode": "refusal-latency",
+  "case": "wrong_pair",
+  "calls": 150,
+  "reason_codes": [
+    "symbol_not_captured"
+  ],
+  "latency_ms": {
+    "min": 0.3,
+    "p50": 0.4,
+    "p95": 0.7,
+    "max": 23.4
+  },
+  "utc": "2026-12-24T16:22:27Z"
+}

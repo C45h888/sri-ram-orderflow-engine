@@ -1,0 +1,24 @@
+{
+  "label": "post-status-fix-load",
+  "url": "http://calculation-probe:8050",
+  "namespace": "raw.latest",
+  "mode": "view",
+  "samples": 200,
+  "http_statuses": {
+    "200": 200
+  },
+  "envelope_statuses": {
+    "ok": 200
+  },
+  "latency_ms": {
+    "min": 4.217,
+    "mean": 13.584,
+    "p50": 5.292,
+    "p95": 45.188,
+    "p99": 317.663,
+    "max": 326.047
+  },
+  "connection_errors": 0,
+  "first_error": null,
+  "measured_utc": "2026-12-24T16:54:52Z"
+}
