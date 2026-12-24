@@ -32,6 +32,7 @@ from market_service.calculations.substrates.positioning import (
 )
 from market_service.substrate_worker.contracts import ArtifactBundle, CadenceProfile, TriggerDecision
 from market_service.substrate_worker.core import SubstrateWorkerCore
+from market_service.worker_plane.books import mid as _best_mid, pairs as _book_pairs
 
 # OI move threshold — the deterministic_signals open_interest_shift rule
 # (abs(current - previous) / previous >= 0.01).
@@ -39,23 +40,11 @@ OI_MOVE_PCT = 1.0
 
 
 def _pairs(levels: Any, depth: int) -> list[list[float]]:
-    out: list[list[float]] = []
-    for row in (levels or [])[:depth]:
-        try:
-            out.append([float(row[0]), float(row[1])])
-        except (TypeError, ValueError, IndexError):
-            continue
-    return out
+    return _book_pairs(levels, depth=depth, as_list=True)
 
 
 def _mid(bids: list[list[float]], asks: list[list[float]]) -> float | None:
-    if bids and asks:
-        return (bids[0][0] + asks[0][0]) / 2.0
-    if bids:
-        return bids[0][0]
-    if asks:
-        return asks[0][0]
-    return None
+    return _best_mid(bids, asks)
 
 
 def _oi_series(oi_hist: Any) -> list[float]:

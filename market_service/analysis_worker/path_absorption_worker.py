@@ -32,28 +32,9 @@ from market_service.substrate_worker.contracts import (
     TriggerDecision,
 )
 from market_service.substrate_worker.core import SubstrateWorkerCore
+from market_service.worker_plane.books import mid as _mid, pairs as _pairs
 
 LEVELS_EACH_SIDE = 5
-
-
-def _pairs(levels: Any) -> list[tuple[float, float]]:
-    out: list[tuple[float, float]] = []
-    for row in levels or ():
-        try:
-            out.append((float(row[0]), float(row[1])))
-        except (TypeError, ValueError, IndexError):
-            continue
-    return out
-
-
-def _mid(bids: list[tuple[float, float]], asks: list[tuple[float, float]]) -> float | None:
-    if bids and asks:
-        return (bids[0][0] + asks[0][0]) / 2.0
-    if bids:
-        return bids[0][0]
-    if asks:
-        return asks[0][0]
-    return None
 
 
 def _keystone(deps: dict[str, Any]) -> float | None:

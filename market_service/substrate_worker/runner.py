@@ -42,20 +42,17 @@ from market_service.runtime.redis_store import RedisRuntimeStore
 from market_service.substrate_worker import WORKER_REGISTRY, SubstrateWorkerCore
 from market_service.telemetry_kernel import kernel_for_runtime
 from market_service.substrate_worker.core.base import SUPERVISOR_MS
+from market_service.worker_plane import runner as _plane_runner
 
 log = logging.getLogger(__name__)
 
 
 def _split_env(name: str, default: str) -> list[str]:
-    raw = os.getenv(name, default).strip()
-    return [part.strip().upper() for part in raw.split(",") if part.strip()]
+    return _plane_runner.split_env(name, default, uppercase=True)
 
 
 def _symbols() -> list[str]:
-    explicit = os.getenv("SUBSTRATE_SYMBOLS")
-    if explicit:
-        return [s.strip().upper() for s in explicit.split(",") if s.strip()]
-    return [(os.getenv("MICROSTRUCTURE_SYMBOL") or "SOLUSDT").upper()]
+    return _plane_runner.symbols_from_env("SUBSTRATE_SYMBOLS")
 
 
 def build_workers(
@@ -121,11 +118,7 @@ def _pg_store() -> Any | None:
 
 def pg_store_from_env() -> Any | None:
     """Public seam: Phase-3 ledger handle from ``DATABASE_URL`` (None unset)."""
-    database_url = os.getenv("DATABASE_URL")
-    if not database_url:
-        return None
-    from market_service.runtime.postgres_store import PostgresRuntimeStore
-    return PostgresRuntimeStore(database_url)
+    return _plane_runner.pg_store_from_env()
 
 
 def _pg_strict() -> bool:
@@ -135,7 +128,7 @@ def _pg_strict() -> bool:
 
 def pg_strict_from_env() -> bool:
     """Public seam: strict mode from ``SUBSTRATE_PG_STRICT`` (default on)."""
-    return (os.getenv("SUBSTRATE_PG_STRICT") or "1").strip() != "0"
+    return _plane_runner.pg_strict_from_env()
 
 
 def governance_from_env(store: RedisRuntimeStore, pg_store: Any | None = None) -> Any | None:
@@ -145,66 +138,45 @@ def governance_from_env(store: RedisRuntimeStore, pg_store: Any | None = None) -
     The governor is the plane's sole legality authority — it checks the
     outputs in Redis and gates the PG write before it happens.
     """
-    if (os.getenv("SUBSTRATE_GOVERNANCE") or "1").strip() == "0":
-        return None
-    from market_service.governance import build_calculation_governor
-
-    return build_calculation_governor(store, pg_store)
+    return _plane_runner.governance_from_env(
+        env_var="SUBSTRATE_GOVERNANCE",
+        builder_name="build_calculation_governor",
+        store=store,
+        pg_store=pg_store,
+    )
 
 
 async def run_forever() -> int:
     """Run all enabled workers until cancelled."""
-    settings_url = os.getenv("REDIS_URL") or "redis://market_writer@localhost:6379/0"
-    store = RedisRuntimeStore(
-        settings_url,
-        os.getenv("REDIS_KEY_PREFIX") or "marketflow",
-        int(os.getenv("REDIS_STREAM_MAXLEN") or 10_000),
-    )
-    workers = build_workers(
-        store, symbols=_symbols(),
-        pg_store=(pg := _pg_store()), pg_strict=_pg_strict(),
-        governor=governance_from_env(store, pg),
-        telemetry=kernel_for_runtime(store, pg),
-    )
-    if not workers:
-        log.error("no substrate workers selected — nothing to run")
-        return 1
-    log.info(
-        "substrate workers starting: %s (symbols=%s)",
-        [f"{w.SUBSTRATE_NAME}:{w.symbol}" for w in workers], _symbols(),
-    )
+    store = _plane_runner.runtime_store_from_env()
+    pg = _pg_store()
+    workers: list[SubstrateWorkerCore] = []
     try:
-        results = await asyncio.gather(
-            *(worker.run_forever() for worker in workers),
-            return_exceptions=True,
+        workers = build_workers(
+            store, symbols=_symbols(),
+            pg_store=pg, pg_strict=_pg_strict(),
+            governor=governance_from_env(store, pg),
+            telemetry=kernel_for_runtime(store, pg),
         )
-        fired = sum(r for r in results if isinstance(r, int))
-        failures = [r for r in results if isinstance(r, BaseException)]
-        for failure in failures:
-            log.error("worker crashed: %r", failure)
-        return 0 if not failures else 1
+        if not workers:
+            log.error("no substrate workers selected — nothing to run")
+            return 1
+        log.info(
+            "substrate workers starting: %s (symbols=%s)",
+            [f"{w.SUBSTRATE_NAME}:{w.symbol}" for w in workers], _symbols(),
+        )
+        return await _plane_runner.gather_workers(
+            workers, logger=log, crash_message="worker crashed: %r",
+        )
     finally:
-        for worker in workers:
-            try:
-                await worker.stop()
-            except Exception:
-                log.exception("worker %s stop failed", worker.SUBSTRATE_NAME)
+        await _plane_runner.stop_workers(workers, log)
         await store.close()
-        if pg is not None:
-            try:
-                await pg.close()
-            except Exception:
-                log.exception("pg store close failed")
+        await _plane_runner.close_pg_store(pg, log)
 
 
 async def run_once() -> int:
     """One bounded tick per worker (smoke test / cold-start bootstrap)."""
-    settings_url = os.getenv("REDIS_URL") or "redis://market_writer@localhost:6379/0"
-    store = RedisRuntimeStore(
-        settings_url,
-        os.getenv("REDIS_KEY_PREFIX") or "marketflow",
-        int(os.getenv("REDIS_STREAM_MAXLEN") or 10_000),
-    )
+    store = _plane_runner.runtime_store_from_env()
     workers = build_workers(store, symbols=_symbols())
     try:
         for worker in workers:

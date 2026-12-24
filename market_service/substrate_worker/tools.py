@@ -25,6 +25,7 @@ from typing import Any
 
 from market_service.runtime import read_paths
 from market_service.substrate_worker import WORKER_REGISTRY
+from market_service.worker_plane.tools import project_entry, read_projected_state
 
 READ_TOOL = "substrate.read"
 INVOKE_TOOL_PREFIX = "substrate."
@@ -145,35 +146,15 @@ async def read_state(
     (the ``market.read`` snapshot discipline); ``mode="full"`` returns raw
     payloads. Unknown single names are ``{"available": false}``.
     """
-    symbol = symbol.upper()
-    if substrates:
-        out: dict[str, Any] = {}
-        for name in substrates:
-            entry = await read_paths.read_substrate_latest(store, name.lower(), symbol)
-            out[name.lower()] = _project(entry, mode)
-        return {"symbol": symbol, "substrates": out}
-    snapshot = await read_paths.read_substrate_snapshot(store, symbol)
-    if mode == "full":
-        return {"symbol": symbol, "substrates": snapshot}
-    return {
-        "symbol": symbol,
-        "substrates": {
-            name: _project(entry, mode) for name, entry in snapshot.items()
-        },
-    }
+    return await read_projected_state(
+        store, symbol,
+        names=substrates,
+        collection_key="substrates",
+        latest_reader=read_paths.read_substrate_latest,
+        snapshot_reader=read_paths.read_substrate_snapshot,
+        mode=mode,
+        raw_snapshot_full=True,
+    )
 
 
-def _project(entry: dict[str, Any] | None, mode: str) -> dict[str, Any]:
-    if entry is None or entry.get("available") is False:
-        return {"available": False}
-    if mode == "full":
-        return dict(entry.get("payload") or {})
-    payload = entry.get("payload") or {}
-    trigger = payload.get("trigger") or {}
-    return {
-        "available": True,
-        "status": payload.get("status"),
-        "trigger_source": trigger.get("source"),
-        "age_ms": entry.get("age_ms"),
-        "computed_at_ms": payload.get("computed_at_ms"),
-    }
+_project = project_entry

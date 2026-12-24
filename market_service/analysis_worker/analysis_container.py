@@ -23,18 +23,22 @@ from aiohttp import web
 from market_service.analysis_worker import ANALYSIS_WORKER_REGISTRY
 from market_service.runtime.redis_store import RedisRuntimeStore
 from market_service.telemetry_kernel import kernel_for_runtime
+from market_service.worker_plane.container import (
+    WorkerHttpApp,
+    workers_healthy,
+)
+from market_service.worker_plane.runner import (
+    gather_workers,
+    log_build_provenance,
+    pg_store_from_env,
+    pg_strict_from_env,
+    runtime_store_from_env,
+    stop_workers,
+)
 
 log = logging.getLogger(__name__)
 
 DEFAULT_CONTROL_PORT = 8042
-
-
-def _settings() -> dict[str, Any]:
-    return {
-        "redis_url": os.getenv("REDIS_URL") or "redis://market_writer@localhost:6379/0",
-        "prefix": os.getenv("REDIS_KEY_PREFIX") or "marketflow",
-        "maxlen": int(os.getenv("REDIS_STREAM_MAXLEN") or 10_000),
-    }
 
 
 async def build_workers(store: RedisRuntimeStore) -> list[Any]:
@@ -42,10 +46,6 @@ async def build_workers(store: RedisRuntimeStore) -> list[Any]:
         _symbols,
         build_workers,
         governance_from_env,
-    )
-    from market_service.substrate_worker.runner import (
-        pg_store_from_env,
-        pg_strict_from_env,
     )
 
     pg = pg_store_from_env()
@@ -58,111 +58,23 @@ async def build_workers(store: RedisRuntimeStore) -> list[Any]:
 
 
 async def health(store: RedisRuntimeStore, workers: list[Any]) -> bool:
-    missing: list[str] = []
-    for w in workers:
-        try:
-            alive = await store.redis.get(w._supervisor_key)
-        except Exception:  # noqa: BLE001 — healthcheck must never crash
-            alive = None
-        if alive is None:
-            missing.append(f"{w.SUBSTRATE_NAME}:{w.symbol}")
-    return not missing
+    return await workers_healthy(store, workers)
 
 
-class AnalysisHttpApp:
+class AnalysisHttpApp(WorkerHttpApp):
+    PLANE = "analysis"
+    REQUEST_FIELD = "analyses"
+    UNKNOWN_LABEL = "analysis worker(s)"
+    REGISTRY = ANALYSIS_WORKER_REGISTRY
+    GOVERNOR_BUILDER = "build_analysis_governor"
+
     def __init__(self, store: RedisRuntimeStore, workers: list[Any]) -> None:
-        self.store = store
-        self.workers = workers
-        self.telemetry = workers[0].telemetry if workers else None
-        self.app = web.Application()
-        self.app.router.add_get("/health", self._health)
-        self.app.router.add_get("/status", self._status)
-        self.app.router.add_get("/telemetry", self._telemetry_status)
-        self.app.router.add_get("/governance", self._governance)
-        self.app.router.add_post("/invoke", self._invoke)
-        self.app.router.add_post("/dispatch-ticket", self._dispatch_ticket)
+        super().__init__(store, workers)
 
-    async def _dispatch_ticket(self, request: web.Request) -> web.Response:
-        """Dry-run the analysis dispatch guard: due-check + batch plan."""
-        try:
-            body = await request.json()
-        except (ValueError, TypeError):
-            body = {}
-        if not isinstance(body, dict):
-            return web.json_response({"error": "body must be a JSON object"}, status=400)
-        symbol = str(body.get("symbol") or "").strip().upper()
-        if not symbol:
-            return web.json_response({"error": "symbol is required"}, status=400)
-        analyses = body.get("analyses")
-        if analyses is not None:
-            if not isinstance(analyses, (list, tuple)):
-                return web.json_response({"error": "analyses must be a list"}, status=400)
-            analyses = [str(n).strip().lower() for n in analyses if str(n).strip()]
-            unknown = [n for n in analyses if n not in ANALYSIS_WORKER_REGISTRY]
-            if unknown:
-                return web.json_response(
-                    {"error": f"unknown analysis worker(s): {sorted(unknown)}",
-                     "registered": sorted(ANALYSIS_WORKER_REGISTRY)}, status=400)
-        try:
-            from market_service.governance import build_analysis_governor
-            governor = build_analysis_governor(self.store)
-            ticket = await governor.authorize_dispatch(
-                symbol=symbol, requested=analyses or None, dry_run=True)
-        except Exception as exc:  # noqa: BLE001 — dry-run never 500s
-            log.warning("analysis dispatch-ticket guard unavailable (%s); failing open", exc)
-            return web.json_response({
-                "symbol": symbol, "plane": "analysis",
-                "allowed": analyses or sorted(ANALYSIS_WORKER_REGISTRY),
-                "rule": "dispatch-observation-unavailable",
-            })
-        return web.json_response(ticket.to_dict())
-
-    async def _governance(self, request: web.Request) -> web.Response:
-        """The analysis plane's governance observability surface."""
-        plane = "analysis"
-        symbol = request.query.get("symbol", "SOLUSDT").upper()
-        substrate = request.query.get("substrate", "").lower()
-        latest = await self.store.read("governance.latest", ids={"plane": plane, "symbol": symbol, "name": substrate} if substrate else {"plane": plane, "symbol": symbol})
-        history = await self.store.read("governance.stream", ids={"plane": plane, "symbol": symbol}, count=50)
-        denials = await self.store.read("governance.denials", ids={"plane": plane, "symbol": symbol}, count=20)
-        alive = await self.store.governance_alive(plane, symbol)
-        return web.json_response({
-            "plane": plane,
-            "symbol": symbol,
-            "alive": alive,
-            "available": latest is not None,
-            "latest": latest,
-            "denials": denials,
-            "decisions": len(history),
-        })
-
-    async def _health(self, request: web.Request) -> web.Response:
-        ok = await health(self.store, self.workers)
-        symbol = request.query.get("symbol", "SOLUSDT").upper()
-        return web.json_response(
-            {"status": "ok" if ok else "degraded",
-             "workers": [f"{w.SUBSTRATE_NAME}:{w.symbol}" for w in self.workers],
-             "governance": {
-                 "plane": "analysis",
-                 "alive": await self.store.governance_alive("analysis", symbol),
-             },
-             "telemetry": self.telemetry.health() if self.telemetry else {
-                 "status": "unavailable"}},
-            status=200 if ok else 503,
-        )
-
-    async def _status(self, _request: web.Request) -> web.Response:
+    async def _status_data(self, request: web.Request) -> dict[str, Any]:
         from market_service.analysis_worker.tools import read_state
 
-        return web.json_response({
-            **await read_state(self.store, _request.query.get("symbol", "SOLUSDT")),
-            "telemetry": self.telemetry.health() if self.telemetry else {
-                "status": "unavailable"},
-        })
-
-    async def _telemetry_status(self, _request: web.Request) -> web.Response:
-        return web.json_response(
-            self.telemetry.health() if self.telemetry else {"status": "unavailable"})
+        return await read_state(self.store, request.query.get("symbol", "SOLUSDT"))
 
     async def _invoke(self, request: web.Request) -> web.Response:
         """Request one bounded fire-tick per named analysis worker.
@@ -224,8 +136,7 @@ class AnalysisHttpApp:
 
 
 async def run_container() -> int:
-    s = _settings()
-    store = RedisRuntimeStore(s["redis_url"], s["prefix"], s["maxlen"])
+    store = runtime_store_from_env()
     workers = await build_workers(store)
     if not workers:
         log.error("no analysis workers selected — nothing to run")
@@ -237,30 +148,15 @@ async def run_container() -> int:
     await runner.setup()
     site = web.TCPSite(runner, "0.0.0.0", port)  # noqa: S104 — compose boundary
     await site.start()
-    _prov = {"GIT_SHA": "unknown", "GIT_DIRTY": "unknown", "BUILD_UTC": "unknown"}
-    try:
-        with open("/app/BUILD_PROVENANCE", encoding="utf-8") as _fh:
-            for _raw in _fh.read().splitlines():
-                _k, _, _v = _raw.partition("=")
-                if _k.strip() in _prov:
-                    _prov[_k.strip()] = _v.strip()
-    except OSError:
-        pass
-    log.info("provenance plane=analysis sha=%s dirty=%s built=%s",
-             _prov["GIT_SHA"], _prov["GIT_DIRTY"], _prov["BUILD_UTC"])
+    log_build_provenance("analysis", log)
     log.info("analysis control plane on 0.0.0.0:%s (%d workers)", port, len(workers))
     try:
-        results = await asyncio.gather(
-            *(w.run_forever() for w in workers), return_exceptions=True)
-        failures = [r for r in results if isinstance(r, BaseException)]
-        return 0 if not failures else 1
+        return await gather_workers(
+            workers, logger=log, crash_message="analysis worker crashed: %r",
+        )
     finally:
         await runner.cleanup()
-        for w in workers:
-            try:
-                await w.stop()
-            except Exception:
-                log.exception("worker %s stop failed", w.SUBSTRATE_NAME)
+        await stop_workers(workers, log)
         await store.close()
 
 

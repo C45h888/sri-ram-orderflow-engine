@@ -52,6 +52,19 @@ from market_service.runtime.redis_store import RedisRuntimeStore
 from market_service.telemetry_kernel import kernel_for_runtime
 from market_service.substrate_worker import WORKER_REGISTRY, SubstrateWorkerCore
 from market_service.substrate_worker import tools as substrate_tools
+from market_service.worker_plane.container import (
+    WorkerHttpApp,
+    settings_from_env,
+    workers_healthy,
+)
+from market_service.worker_plane.healthcheck import check_starvation
+from market_service.worker_plane.runner import (
+    close_pg_store,
+    gather_workers,
+    log_build_provenance,
+    pg_store_from_env,
+    stop_workers,
+)
 
 log = logging.getLogger(__name__)
 
@@ -90,11 +103,7 @@ def _listener_addresses() -> tuple[str, str | None]:
 
 
 def _settings() -> dict[str, Any]:
-    return {
-        "redis_url": os.getenv("REDIS_URL") or "redis://market_writer@localhost:6379/0",
-        "prefix": os.getenv("REDIS_KEY_PREFIX") or "marketflow",
-        "maxlen": int(os.getenv("REDIS_STREAM_MAXLEN") or 10_000),
-    }
+    return settings_from_env()
 
 
 async def build_workers(
@@ -116,126 +125,33 @@ async def build_workers(
 
 
 async def health(store: RedisRuntimeStore, workers: list[Any]) -> bool:
-    missing: list[str] = []
-    for w in workers:
-        try:
-            alive = await store.redis.get(w._supervisor_key)
-        except Exception:  # noqa: BLE001 — healthcheck must never crash
-            alive = None
-        if alive is None:
-            missing.append(f"{w.SUBSTRATE_NAME}:{w.symbol}")
-    return not missing
+    return await workers_healthy(store, workers)
 
 
-class CalcHttpApp:
+class CalcHttpApp(WorkerHttpApp):
+    PLANE = "calculation"
+    REQUEST_FIELD = "substrates"
+    UNKNOWN_LABEL = "substrate worker(s)"
+    REGISTRY = WORKER_REGISTRY
+    GOVERNOR_BUILDER = "build_calculation_governor"
+
     def __init__(self, store: RedisRuntimeStore, workers: list[SubstrateWorkerCore]) -> None:
-        self.store = store
-        self.workers = workers
         self._workers_by_symbol: dict[str, dict[str, SubstrateWorkerCore]] = {}
         for worker in workers:
             names = self._workers_by_symbol.setdefault(worker.symbol, {})
             if worker.SUBSTRATE_NAME in names:
                 raise ValueError(f"duplicate resident worker {worker.SUBSTRATE_NAME}:{worker.symbol}")
             names[worker.SUBSTRATE_NAME] = worker
+        super().__init__(store, workers)
         self._invoke_slots = asyncio.Semaphore(
             max(1, int(os.getenv("SUBSTRATE_INVOKE_CONCURRENCY", "2"))))
-        self.telemetry = workers[0].telemetry if workers else None
-        self.app = web.Application()
-        self.app.router.add_get("/health", self._health)
-        self.app.router.add_get("/status", self._status)
-        self.app.router.add_get("/telemetry", self._telemetry_status)
-        self.app.router.add_get("/governance", self._governance)
-        self.app.router.add_post("/invoke", self._invoke)
-        self.app.router.add_post("/dispatch-ticket", self._dispatch_ticket)
 
-    async def _governance(self, request: web.Request) -> web.Response:
-        """The calculation plane's governance observability surface.
-
-        Reads the FSM's own decision ledger from Redis (latest + recent
-        decisions + denials + liveness). The FSM is the sole legality
-        authority, so its decisions — allowed AND denied — are the plane's
-        audit trail.
-        """
-        plane = "calculation"
-        symbol = request.query.get("symbol", "SOLUSDT").upper()
-        substrate = request.query.get("substrate", "").lower()
-        latest = await self.store.read("governance.latest", ids={"plane": plane, "symbol": symbol, "name": substrate} if substrate else {"plane": plane, "symbol": symbol})
-        history = await self.store.read("governance.stream", ids={"plane": plane, "symbol": symbol}, count=50)
-        denials = await self.store.read("governance.denials", ids={"plane": plane, "symbol": symbol}, count=20)
-        alive = await self.store.governance_alive(plane, symbol)
-        return web.json_response({
-            "plane": plane,
-            "symbol": symbol,
-            "alive": alive,
-            "available": latest is not None,
-            "latest": latest,
-            "denials": denials,
-            "decisions": len(history),
-        })
-
-    async def _health(self, request: web.Request) -> web.Response:
-        ok = await health(self.store, self.workers)
-        symbol = request.query.get("symbol", "SOLUSDT").upper()
-        return web.json_response(
-            {"status": "ok" if ok else "degraded",
-             "workers": [f"{w.SUBSTRATE_NAME}:{w.symbol}" for w in self.workers],
-             "governance": {
-                 "plane": "calculation",
-                 "alive": await self.store.governance_alive("calculation", symbol),
-             },
-             "telemetry": self.telemetry.health() if self.telemetry else {
-                 "status": "unavailable"}},
-            status=200 if ok else 503,
-        )
-
-    async def _status(self, _request: web.Request) -> web.Response:
-        from market_service.substrate_worker.healthcheck import check_starvation
-        return web.json_response({
+    async def _status_data(self, request: web.Request) -> dict[str, Any]:
+        return {
             **await substrate_tools.read_state(
-                self.store, _request.query.get("symbol", "SOLUSDT")),
+                self.store, request.query.get("symbol", "SOLUSDT")),
             "starved": await check_starvation(self.store, self.workers),
-            "telemetry": self.telemetry.health() if self.telemetry else {
-                "status": "unavailable"},
-        })
-
-    async def _telemetry_status(self, _request: web.Request) -> web.Response:
-        return web.json_response(
-            self.telemetry.health() if self.telemetry else {"status": "unavailable"})
-
-    async def _dispatch_ticket(self, request: web.Request) -> web.Response:
-        """Dry-run the dispatch guard: due-check + batch plan, no compute."""
-        try:
-            body = await request.json()
-        except (ValueError, TypeError):
-            body = {}
-        if not isinstance(body, dict):
-            return web.json_response({"error": "body must be a JSON object"}, status=400)
-        symbol = str(body.get("symbol") or "").strip().upper()
-        if not symbol:
-            return web.json_response({"error": "symbol is required"}, status=400)
-        substrates = body.get("substrates")
-        if substrates is not None:
-            if not isinstance(substrates, (list, tuple)):
-                return web.json_response({"error": "substrates must be a list"}, status=400)
-            substrates = [str(n).strip().lower() for n in substrates if str(n).strip()]
-            unknown = [n for n in substrates if n not in WORKER_REGISTRY]
-            if unknown:
-                return web.json_response(
-                    {"error": f"unknown substrate worker(s): {sorted(unknown)}",
-                     "registered": sorted(WORKER_REGISTRY)}, status=400)
-        try:
-            from market_service.governance import build_calculation_governor
-            governor = build_calculation_governor(self.store)
-            ticket = await governor.authorize_dispatch(
-                symbol=symbol, requested=substrates or None, dry_run=True)
-        except Exception as exc:  # noqa: BLE001 — dry-run never 500s on guard build
-            log.warning("dispatch-ticket guard unavailable (%s); failing open", exc)
-            return web.json_response({
-                "symbol": symbol, "plane": "calculation",
-                "allowed": substrates or sorted(WORKER_REGISTRY),
-                "rule": "dispatch-observation-unavailable",
-            })
-        return web.json_response(ticket.to_dict())
+        }
 
     async def _invoke(self, request: web.Request) -> web.Response:
         """Request a cycle report from each selected resident worker."""
@@ -328,8 +244,6 @@ class CalcHttpApp:
 
 
 async def run_container() -> int:
-    from market_service.substrate_worker.runner import pg_store_from_env
-
     control_address, probe_address = _listener_addresses()
     s = _settings()
     store = RedisRuntimeStore(s["redis_url"], s["prefix"], s["maxlen"])
@@ -348,17 +262,7 @@ async def run_container() -> int:
         runner = web.AppRunner(http.app, handler_cancellation=True)
         await runner.setup()
         await web.TCPSite(runner, control_address, port).start()
-        _prov = {"GIT_SHA": "unknown", "GIT_DIRTY": "unknown", "BUILD_UTC": "unknown"}
-        try:
-            with open("/app/BUILD_PROVENANCE", encoding="utf-8") as _fh:
-                for _raw in _fh.read().splitlines():
-                    _k, _, _v = _raw.partition("=")
-                    if _k.strip() in _prov:
-                        _prov[_k.strip()] = _v.strip()
-        except OSError:
-            pass
-        log.info("provenance plane=calculation sha=%s dirty=%s built=%s",
-                 _prov["GIT_SHA"], _prov["GIT_DIRTY"], _prov["BUILD_UTC"])
+        log_build_provenance("calculation", log)
         log.info("calculation control plane on %s:%s (%d workers)",
                  control_address, port, len(workers))
         if probe_address is not None:
@@ -369,10 +273,9 @@ async def run_container() -> int:
             probe_port = int(os.getenv("PROBE_PORT") or "8050")
             await web.TCPSite(probe_runner, probe_address, probe_port).start()
             log.info("market probe door on %s:%s (tool ns.read)", probe_address, probe_port)
-        results = await asyncio.gather(
-            *(w.run_forever() for w in workers), return_exceptions=True)
-        failures = [r for r in results if isinstance(r, BaseException)]
-        return 0 if not failures else 1
+        return await gather_workers(
+            workers, logger=log, crash_message="worker crashed: %r",
+        )
     finally:
         if probe_runner is not None:
             try:
@@ -381,17 +284,9 @@ async def run_container() -> int:
                 log.exception("probe runner stop failed")
         if runner is not None:
             await runner.cleanup()
-        for w in workers:
-            try:
-                await w.stop()
-            except Exception:
-                log.exception("worker %s stop failed", w.SUBSTRATE_NAME)
+        await stop_workers(workers, log)
         await store.close()
-        if pg_store is not None:
-            try:
-                await pg_store.close()
-            except Exception:
-                log.exception("pg store close failed")
+        await close_pg_store(pg_store, log)
 
 
 async def _once() -> int:

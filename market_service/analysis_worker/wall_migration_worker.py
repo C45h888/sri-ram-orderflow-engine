@@ -48,6 +48,7 @@ from market_service.analysis.wall_migration import (  # noqa: F401 (imported sem
 from market_service.analysis_worker.core import AnalysisPlaneMixin
 from market_service.substrate_worker.contracts import ArtifactBundle, CadenceProfile, TriggerDecision
 from market_service.substrate_worker.core import SubstrateWorkerCore
+from market_service.worker_plane.books import mid as _best_mid, pairs as _pairs
 
 # Wall-set classification threshold (SOL window qty). Imported semantics:
 # the calc plane's significant-level / density conventions scale; this floor
@@ -257,20 +258,8 @@ class WallMigrationWorker(AnalysisPlaneMixin, SubstrateWorkerCore):
         }
 
 
-def _pairs(levels: Any) -> list[tuple[float, float]]:
-    out: list[tuple[float, float]] = []
-    for row in levels or ():
-        try:
-            out.append((float(row[0]), float(row[1])))
-        except (TypeError, ValueError, IndexError):
-            continue
-    return out
-
-
 def _mid(bids: list[tuple[float, float]], asks: list[tuple[float, float]]) -> float | None:
-    if bids and asks:
-        return (bids[0][0] + asks[0][0]) / 2.0
-    return None
+    return _best_mid(bids, asks, require_both=True)
 
 
 def _keystone_price(density: dict[str, Any] | None) -> float | None:

@@ -35,6 +35,7 @@ from market_service.calculations.substrates.tape import (
 from market_service.runtime.horizons import fold_venue_totals
 from market_service.substrate_worker.contracts import ArtifactBundle, CadenceProfile, TriggerDecision
 from market_service.substrate_worker.core import SubstrateWorkerCore
+from market_service.worker_plane.books import pairs as _book_pairs
 
 # Probe bands — the demand/auction verdict convention used across the
 # interpretation plane (buy_share >= 0.55 demand-dominated,
@@ -52,13 +53,7 @@ def _cvd_multiple() -> float:
 
 
 def _pairs(levels: Any, depth: int) -> list[tuple[float, float]]:
-    out: list[tuple[float, float]] = []
-    for row in (levels or [])[:depth]:
-        try:
-            out.append((float(row[0]), float(row[1])))
-        except (TypeError, ValueError, IndexError):
-            continue
-    return out
+    return _book_pairs(levels, depth=depth)
 
 
 def _buy_share(trades: Any) -> float | None:

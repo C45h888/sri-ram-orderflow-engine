@@ -24,6 +24,7 @@ from market_service.calculations.substrates.ladders import (
 )
 from market_service.substrate_worker.contracts import ArtifactBundle, CadenceProfile, TriggerDecision
 from market_service.substrate_worker.core import SubstrateWorkerCore
+from market_service.worker_plane.books import mid as _mid, pairs as _pairs
 
 # Wall direction threshold — the BUILT UP / ERODED semantics shared with
 # the density worker (wall_delta convention).
@@ -31,26 +32,6 @@ WALL_DIRECTION_THRESHOLD = 1.15
 ABSORPTION_COUNT = 10  # composition orderbook section convention
 ASK_STEP = 0.05  # composition orderbook section convention
 ASK_BUCKETS = 60  # composition orderbook section convention
-
-
-def _pairs(levels: Any) -> list[tuple[float, float]]:
-    out: list[tuple[float, float]] = []
-    for row in levels or ():
-        try:
-            out.append((float(row[0]), float(row[1])))
-        except (TypeError, ValueError, IndexError):
-            continue
-    return out
-
-
-def _mid(bids: list[tuple[float, float]], asks: list[tuple[float, float]]) -> float | None:
-    if bids and asks:
-        return (bids[0][0] + asks[0][0]) / 2.0
-    if bids:
-        return bids[0][0]
-    if asks:
-        return asks[0][0]
-    return None
 
 
 class LaddersWorker(SubstrateWorkerCore):

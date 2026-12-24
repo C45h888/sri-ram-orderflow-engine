@@ -40,6 +40,7 @@ from market_service.calculations.substrates.density import (
 )
 from market_service.substrate_worker.contracts import ArtifactBundle, CadenceProfile, TriggerDecision
 from market_service.substrate_worker.core import SubstrateWorkerCore
+from market_service.worker_plane.books import mid as _mid, pairs as _pairs
 
 # Probe thresholds — IMPORTED SEMANTICS, not a second magic-number table.
 # These mirror the constants the substrate calculators themselves use.
@@ -48,26 +49,6 @@ WALL_DIRECTION_THRESHOLD = 1.15  # wall_delta BUILT UP / ERODED semantics
 TOP_DENSITY_WIDTH = 0.5        # top_density_windows width (harness convention)
 TOP_DENSITY_COUNT = 5          # windows the probe compares
 SIGNIFICANT_MIN_QTY = 0.0      # harness orderbook section convention (all levels)
-
-
-def _pairs(levels: Any) -> list[tuple[float, float]]:
-    out: list[tuple[float, float]] = []
-    for row in levels or ():
-        try:
-            out.append((float(row[0]), float(row[1])))
-        except (TypeError, ValueError, IndexError):
-            continue
-    return out
-
-
-def _mid(bids: list[tuple[float, float]], asks: list[tuple[float, float]]) -> float | None:
-    if bids and asks:
-        return (bids[0][0] + asks[0][0]) / 2.0
-    if bids:
-        return bids[0][0]
-    if asks:
-        return asks[0][0]
-    return None
 
 
 def _zone_band(mid: float, wide: dict[str, Any] | None) -> tuple[float, float]:

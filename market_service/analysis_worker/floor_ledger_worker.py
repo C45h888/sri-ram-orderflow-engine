@@ -20,27 +20,16 @@ from market_service.substrate_worker.contracts import (
     TriggerDecision,
 )
 from market_service.substrate_worker.core import SubstrateWorkerCore
+from market_service.worker_plane.books import mid as _best_mid, pairs as _pairs
 
 #: Floor rows carried in the published projection (bounded by the payload cap).
 LEDGER_ROWS = 60
 
 
-def _pairs(levels: Any) -> list[tuple[float, float]]:
-    out: list[tuple[float, float]] = []
-    for row in levels or ():
-        try:
-            out.append((float(row[0]), float(row[1])))
-        except (TypeError, ValueError, IndexError):
-            continue
-    return out
-
-
 def _mid(book: dict[str, Any]) -> float | None:
-    bids = _pairs(book.get("bids"))
-    asks = _pairs(book.get("asks"))
-    if bids and asks:
-        return (bids[0][0] + asks[0][0]) / 2.0
-    return None
+    return _best_mid(
+        _pairs(book.get("bids")), _pairs(book.get("asks")), require_both=True,
+    )
 
 
 def _magnet(deps: dict[str, Any]) -> tuple[float | None, float | None]:

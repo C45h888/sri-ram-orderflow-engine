@@ -11,22 +11,7 @@ from typing import Any
 
 from market_service.analysis_worker import ANALYSIS_WORKER_REGISTRY
 from market_service.runtime.read_paths import read_analysis_latest, read_analysis_snapshot
-
-
-def _project(entry: dict[str, Any] | None, mode: str) -> dict[str, Any]:
-    if entry is None or entry.get("available") is False:
-        return {"available": False}
-    if mode == "full":
-        return dict(entry.get("payload") or {})
-    payload = entry.get("payload") or {}
-    trigger = payload.get("trigger") or {}
-    return {
-        "available": True,
-        "status": payload.get("status"),
-        "trigger_source": trigger.get("source"),
-        "age_ms": entry.get("age_ms"),
-        "computed_at_ms": payload.get("computed_at_ms"),
-    }
+from market_service.worker_plane.tools import project_entry, read_projected_state
 
 
 async def read_state(
@@ -37,20 +22,14 @@ async def read_state(
     mode: str = "compact",
 ) -> dict[str, Any]:
     """Read analysis state — snapshot (default) or single analysis."""
-    symbol = symbol.upper()
-    if analyses:
-        out: dict[str, Any] = {}
-        for name in analyses:
-            entry = await read_analysis_latest(store, name.lower(), symbol)
-            out[name.lower()] = _project(entry, mode)
-        return {"symbol": symbol, "analyses": out}
-    snapshot = await read_analysis_snapshot(store, symbol)
-    return {
-        "symbol": symbol,
-        "analyses": {
-            name: _project(entry, mode) for name, entry in snapshot.items()
-        },
-    }
+    return await read_projected_state(
+        store, symbol,
+        names=analyses,
+        collection_key="analyses",
+        latest_reader=read_analysis_latest,
+        snapshot_reader=read_analysis_snapshot,
+        mode=mode,
+    )
 
 
 async def invoke_one(
@@ -64,7 +43,6 @@ async def invoke_one(
     if worker_cls is None:
         raise ValueError(f"unknown analysis worker {name!r}")
     worker = worker_cls(store, symbol=symbol.upper(), telemetry=telemetry)
-    from market_service.substrate_worker.core.base import _now_ms
 
     await worker.start()
     try:
@@ -80,6 +58,9 @@ async def invoke_one(
 def _now_ms_safe() -> int:
     import time
     return int(time.time() * 1000)
+
+
+_project = project_entry
 
 
 async def invoke_many(
