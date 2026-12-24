@@ -28,11 +28,11 @@ class DomainDisposition(Exception):
 
 @dataclass(frozen=True, slots=True)
 class LiveAttestation:
-    """Trusted proof that a live frozen frame covers the requested window.
+    """Trusted proof of the captured span available at the fixed read cutoff.
 
     The adapter sets this only after verifying durable continuity and fresh
-    capture state at the same fixed read cutoff. A wire request cannot supply
-    or override this object.
+    capture state. The proven end can precede the read clock. A wire request
+    cannot supply or override this object.
     """
 
     scope: Scope

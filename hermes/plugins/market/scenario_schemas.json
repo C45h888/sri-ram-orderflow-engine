@@ -3,7 +3,8 @@
     {
       "name": "market.scenario",
       "exposed": "market_scenario",
-      "description": "Run the approved read-only market scenario calculation. Currently only ofi_exceedance for SOLUSDT futures, 15m horizon with 10s buckets and 20m fit/distribution windows. Returns a versioned typed result with snapshot, coverage and expiry; never a target-touch probability. Do not use compute as a fallback for a refused or unavailable scenario.",
+      "enabled_by": "MARKET_SCENARIO_ENABLED",
+      "description": "Use ofi_exceedance for the frequency of historical OFI crossing the flow threshold implied by an explicit price target. This measures flow exceedance. A request for price-touch odds or a terminal price forecast is outside this tool's scope. Call directly with the requested target, scope and supported horizon. The server selects the tape and returns snapshot, coverage and expiry. Report any refusal or outage.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -11,22 +12,19 @@
             "type": "string",
             "enum": [
               "ofi_exceedance"
-            ],
-            "description": "The closed scenario operation."
+            ]
           },
           "symbol": {
             "type": "string",
             "enum": [
               "SOLUSDT"
-            ],
-            "description": "Approved capture scope symbol."
+            ]
           },
           "venue": {
             "type": "string",
             "enum": [
               "futures"
-            ],
-            "description": "Approved capture scope venue."
+            ]
           },
           "target_price": {
             "type": "string",
@@ -37,8 +35,7 @@
             "type": "string",
             "enum": [
               "15m"
-            ],
-            "description": "Approved horizon."
+            ]
           }
         },
         "required": [
@@ -49,6 +46,319 @@
           "horizon"
         ],
         "additionalProperties": false
+      },
+      "wire_version": 1,
+      "arguments": {
+        "ofi_exceedance": {
+          "horizon": "15m",
+          "interval_seconds": 10,
+          "fit_window_minutes": 20,
+          "distribution_lookback_minutes": 20
+        }
+      },
+      "result_fields": {
+        "ofi_exceedance": {
+          "target_price": [
+            "string"
+          ],
+          "reference_mid": [
+            "string"
+          ],
+          "price_unit": [
+            "string"
+          ],
+          "tick_size": [
+            "string"
+          ],
+          "direction": [
+            "string"
+          ],
+          "delta_ticks": [
+            "string"
+          ],
+          "required_ofi": [
+            "string"
+          ],
+          "ofi_unit": [
+            "string"
+          ],
+          "exceedance": [
+            "string"
+          ],
+          "horizon": [
+            "string"
+          ],
+          "drift_ticks": [
+            "string"
+          ],
+          "fit_id": [
+            "string"
+          ],
+          "fit_status": [
+            "string"
+          ],
+          "fit_input_hash": [
+            "string"
+          ],
+          "fit_model_version": [
+            "string"
+          ],
+          "fit_price_unit": [
+            "string"
+          ],
+          "fit_alpha": [
+            "string"
+          ],
+          "fit_beta": [
+            "string"
+          ],
+          "semantics": [
+            "string"
+          ],
+          "probability_note": [
+            "string"
+          ],
+          "band_semantics": [
+            "string"
+          ],
+          "forecast_type": [
+            "string"
+          ],
+          "horizon_regime": [
+            "string"
+          ],
+          "window_independence": [
+            "string"
+          ],
+          "rounding": [
+            "string"
+          ],
+          "scale_assumption": [
+            "string"
+          ],
+          "hits": [
+            "integer"
+          ],
+          "usable_windows": [
+            "integer"
+          ],
+          "degraded_windows": [
+            "integer"
+          ],
+          "horizon_intervals": [
+            "integer"
+          ],
+          "interval_seconds": [
+            "integer"
+          ],
+          "fit_observations": [
+            "integer"
+          ],
+          "fit_excluded_observations": [
+            "integer"
+          ],
+          "expires_at_ms": [
+            "integer"
+          ],
+          "fit_distribution_overlap_intervals": [
+            "integer"
+          ],
+          "arithmetic_precision": [
+            "integer"
+          ],
+          "route_b": [
+            "object"
+          ],
+          "assumptions": [
+            "array"
+          ],
+          "fit_heteroskedasticity_flag": [
+            "boolean"
+          ],
+          "band_reason": [
+            "string",
+            "null"
+          ],
+          "fit_stderr_beta": [
+            "string",
+            "null"
+          ],
+          "fit_r2": [
+            "string",
+            "null"
+          ],
+          "fit_residual_std": [
+            "string",
+            "null"
+          ],
+          "required_ofi_range": [
+            "array",
+            "null"
+          ],
+          "exceedance_range": [
+            "array",
+            "null"
+          ]
+        }
+      }
+    },
+    {
+      "name": "market.diagnostics",
+      "exposed": "market_diagnostics",
+      "enabled_by": "MARKET_DIAGNOSTICS_ENABLED",
+      "description": "Call directly for one fresh measurement on server-selected tape. Use ofi_intervals for bounded detail from closed OFI buckets. Use average_depth for event-weighted displayed best-quote depth. Use observations for matched flow, depth and midpoint-change samples. Use price_impact_fit for a fresh same-interval impact fit. Read published OFI windows or saved fit evidence with market_read. Cite snapshot, coverage and sources, and disclose any capped detail or unavailable result.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "operation": {
+            "type": "string",
+            "enum": [
+              "ofi_intervals",
+              "average_depth",
+              "observations",
+              "price_impact_fit"
+            ]
+          },
+          "symbol": {
+            "type": "string",
+            "enum": [
+              "SOLUSDT"
+            ]
+          },
+          "venue": {
+            "type": "string",
+            "enum": [
+              "futures"
+            ]
+          }
+        },
+        "required": [
+          "operation",
+          "symbol",
+          "venue"
+        ],
+        "additionalProperties": false
+      },
+      "wire_version": 1,
+      "arguments": {
+        "ofi_intervals": {
+          "interval_seconds": 10,
+          "lookback_minutes": 20,
+          "limit": 12
+        },
+        "average_depth": {
+          "interval_seconds": 10,
+          "lookback_minutes": 20
+        },
+        "observations": {
+          "interval_seconds": 10,
+          "observation_window_minutes": 20,
+          "limit": 12
+        },
+        "price_impact_fit": {
+          "interval_seconds": 10,
+          "fit_window_minutes": 20
+        }
+      },
+      "result_fields": {
+        "ofi_intervals": {
+          "ofi_unit": [
+            "string"
+          ],
+          "midpoint_unit": [
+            "string"
+          ],
+          "depth_unit": [
+            "string"
+          ],
+          "depth_estimator": [
+            "string"
+          ],
+          "interval_seconds": [
+            "integer"
+          ],
+          "details": [
+            "object"
+          ],
+          "intervals": [
+            "array"
+          ]
+        },
+        "average_depth": {
+          "average_depth": [
+            "string"
+          ],
+          "depth_unit": [
+            "string"
+          ],
+          "depth_estimator": [
+            "string"
+          ],
+          "weighting": [
+            "string"
+          ],
+          "eligible_events": [
+            "integer"
+          ],
+          "eligible_intervals": [
+            "integer"
+          ]
+        },
+        "observations": {
+          "tick_size": [
+            "string"
+          ],
+          "ofi_unit": [
+            "string"
+          ],
+          "depth_unit": [
+            "string"
+          ],
+          "depth_estimator": [
+            "string"
+          ],
+          "price_unit": [
+            "string"
+          ],
+          "displacement_unit": [
+            "string"
+          ],
+          "estimand": [
+            "string"
+          ],
+          "interval_seconds": [
+            "integer"
+          ],
+          "excluded_observations": [
+            "integer"
+          ],
+          "details": [
+            "object"
+          ],
+          "observations": [
+            "array"
+          ]
+        },
+        "price_impact_fit": {
+          "ofi_unit": [
+            "string"
+          ],
+          "depth_unit": [
+            "string"
+          ],
+          "depth_estimator": [
+            "string"
+          ],
+          "depth_weighting": [
+            "string"
+          ],
+          "estimand": [
+            "string"
+          ],
+          "fit": [
+            "object"
+          ]
+        }
       }
     }
   ]

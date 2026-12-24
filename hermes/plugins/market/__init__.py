@@ -1,18 +1,20 @@
-"""Market toolset — the runtime shell's single market read tool.
+"""Market toolset — bounded published reads plus typed calculation clients.
 
-``market.read`` (exposed ``market_read``) is the only market tool registered
-in Hermes. Every mode reads ONE namespace through the probe's deepened
-``/tool/ns.read`` reader: ``view`` (bounded scalar view), ``manifest``
-(canonical child paths) or ``full`` (raw namespace root). ``namespace`` is
-required in every mode.
+``market.read`` (exposed ``market_read``) reads ONE published namespace
+through the probe's deepened ``/tool/ns.read`` reader: ``view`` (bounded
+scalar view), ``manifest`` (canonical child paths), ``full`` (raw namespace
+root) or ``describe``. ``market_scenario`` and ``market_diagnostics`` are
+thin, separately gated clients of the same read-only calculation service;
+their schemas are generated from the market-service contract owner.
 
 Stdlib-only: runs inside Hermes' Python venv; holds no Redis or Postgres
-credentials and reaches only ``MARKET_PROBE_URL``.
+credentials and reaches only the configured probe/scenario URLs.
 """
 
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import urllib.error
@@ -27,20 +29,10 @@ _TIMEOUT_S = float(os.environ.get("MARKET_PROBE_TIMEOUT_S", "20"))
 _TOOLSET = "market"
 _TOOL_NAME = "market.read"
 _MODES = ("view", "manifest", "full", "describe")
-_SCENARIO_TOOL = "market_scenario"
 _SCENARIO_URL_ENV = "MARKET_SCENARIO_URL"
-_SCENARIO_ENABLED_ENV = "MARKET_SCENARIO_ENABLED"
 _SCENARIO_MAX_RESPONSE = 16 * 1024
-_SCENARIO_PRICE = re.compile(r"[0-9]{1,12}(?:\.[0-9]{1,12})?")
-_SCENARIO_PILOT = {
-    "operation": "ofi_exceedance",
-    "symbol": "SOLUSDT",
-    "venue": "futures",
-    "horizon": "15m",
-    "interval_seconds": 10,
-    "fit_window_minutes": 20,
-    "distribution_lookback_minutes": 20,
-}
+_JSON_TYPES = {str: "string", int: "integer", bool: "boolean",
+               dict: "object", list: "array", type(None): "null"}
 
 
 def _load_schemas() -> list[dict[str, Any]]:
@@ -61,61 +53,88 @@ def _load_scenario_schemas() -> list[dict[str, Any]]:
     return tools
 
 
-def _scenario_enabled() -> bool:
-    return os.environ.get(_SCENARIO_ENABLED_ENV, "").strip().lower() in {
+def _flag_enabled(name: str) -> bool:
+    return os.environ.get(name, "").strip().lower() in {
         "1", "true", "yes", "on",
     }
 
 
-def _scenario_error(code: str, details: dict[str, Any] | None = None) -> str:
+def _scenario_error(spec: dict[str, Any], code: str) -> str:
     return json.dumps({
-        "tool": _SCENARIO_TOOL, "schema_version": 1, "status": "error",
-        "reason": {"code": code, "details": details or {}}, "result": None,
+        "tool": spec["exposed"], "schema_version": spec["wire_version"], "status": "error",
+        "reason": {"code": code, "details": {}}, "result": None,
     }, allow_nan=False)
 
 
-def _normalize_scenario_args(args: dict[str, Any]) -> tuple[dict[str, Any] | None, str | None]:
-    allowed = {"operation", "symbol", "venue", "target_price", "horizon"}
-    if not isinstance(args, dict) or set(args) - allowed:
+def _normalize_typed_args(
+    spec: dict[str, Any], args: dict[str, Any],
+) -> tuple[dict[str, Any] | None, str | None]:
+    properties = spec["parameters"]["properties"]
+    if args.keys() - properties.keys():
         return None, "unknown_scenario_argument"
-    if args.get("operation") != _SCENARIO_PILOT["operation"]:
+    operation = args.get("operation")
+    if not isinstance(operation, str) or operation not in properties["operation"]["enum"]:
         return None, "unsupported_operation"
-    symbol = args.get("symbol")
-    venue = args.get("venue")
-    if not isinstance(symbol, str) or symbol.strip().upper() != _SCENARIO_PILOT["symbol"]:
-        return None, "symbol_not_captured"
-    if not isinstance(venue, str) or venue.strip().lower() != _SCENARIO_PILOT["venue"]:
-        return None, "symbol_not_captured"
-    if args.get("horizon") != _SCENARIO_PILOT["horizon"]:
-        return None, "unsupported_horizon"
-    target = args.get("target_price")
-    if not isinstance(target, str) or len(target) > 26 or _SCENARIO_PRICE.fullmatch(target) is None:
-        return None, "invalid_price"
+    fixed = spec["arguments"].get(operation)
+    if not isinstance(fixed, dict):
+        return None, "unsupported_operation"
+    request = {
+        "schema_version": spec["wire_version"],
+        "operation": operation,
+        **fixed,
+    }
+    for name in ("symbol", "venue"):
+        value = args.get(name)
+        if not isinstance(value, str):
+            return None, "symbol_not_captured"
+        scope_value = next((option for option in properties[name]["enum"]
+                            if option.casefold() == value.strip().casefold()), None)
+        if scope_value is None:
+            return None, "symbol_not_captured"
+        request[name] = scope_value
+    if "horizon" in properties:
+        horizon = args.get("horizon")
+        if horizon not in properties["horizon"]["enum"] or horizon != fixed.get("horizon"):
+            return None, "unsupported_horizon"
+    if "target_price" in properties:
+        price = _normalize_price(args.get("target_price"), properties["target_price"]["pattern"])
+        if price is None:
+            return None, "invalid_price"
+        request["target_price"] = price
+    return request, None
+
+
+def _normalize_price(value: Any, pattern: str) -> str | None:
+    if not isinstance(value, str) or re.fullmatch(pattern, value) is None:
+        return None
     try:
-        normalized = Decimal(target)
+        price = Decimal(value)
     except InvalidOperation:
-        return None, "invalid_price"
-    if not normalized.is_finite() or normalized <= 0:
-        return None, "invalid_price"
-    price_text = format(normalized, "f")
-    if "." in price_text:
-        price_text = price_text.rstrip("0").rstrip(".")
-    return {
-        "schema_version": 1,
-        "operation": _SCENARIO_PILOT["operation"],
-        "symbol": _SCENARIO_PILOT["symbol"],
-        "venue": _SCENARIO_PILOT["venue"],
-        "target_price": price_text,
-        "horizon": _SCENARIO_PILOT["horizon"],
-        "interval_seconds": _SCENARIO_PILOT["interval_seconds"],
-        "fit_window_minutes": _SCENARIO_PILOT["fit_window_minutes"],
-        "distribution_lookback_minutes": _SCENARIO_PILOT["distribution_lookback_minutes"],
-    }, None
+        return None
+    if not price.is_finite() or price <= 0:
+        return None
+    text = format(price, "f")
+    return text.rstrip("0").rstrip(".") if "." in text else text
+
+
+def _unique_json_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate response key")
+        result[key] = value
+    return result
+
+
+def _finite_json_float(value: str) -> float:
+    number = float(value)
+    if not math.isfinite(number):
+        raise ValueError("non-finite response number")
+    return number
 
 
 def _call_scenario(request: dict[str, Any]) -> tuple[dict[str, Any] | None, str | None]:
     import http.client
-    import time
     from contextlib import closing
     from urllib.parse import urlsplit
 
@@ -148,7 +167,8 @@ def _call_scenario(request: dict[str, Any]) -> tuple[dict[str, Any] | None, str 
     if len(raw) > _SCENARIO_MAX_RESPONSE:
         return None, "response_too_large"
     try:
-        reply = json.loads(raw.decode("utf-8"))
+        reply = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_json_object,
+                           parse_float=_finite_json_float, parse_constant=_finite_json_float)
     except (UnicodeDecodeError, ValueError, RecursionError):
         return None, "invalid_response"
     if not isinstance(reply, dict):
@@ -164,16 +184,21 @@ def _call_scenario(request: dict[str, Any]) -> tuple[dict[str, Any] | None, str 
     return reply, None
 
 
-def _validate_scenario_response(
-    reply: dict[str, Any], request: dict[str, Any],
+def _validate_typed_response(
+    reply: dict[str, Any], request: dict[str, Any], *,
+    tool: str, result_fields: dict[str, list[str]],
 ) -> tuple[str | None, dict[str, Any] | None]:
     required = {
         "schema_version", "operation", "method_version", "policy_version", "request",
         "status", "reason", "snapshot", "coverage", "sources", "result",
     }
-    if set(reply) != required or reply.get("schema_version") != 1:
+    version = reply.get("schema_version")
+    if set(reply) != required or type(version) is not int or version != request["schema_version"]:
         return "invalid_response", None
-    if reply.get("operation") != request["operation"] or reply.get("request") != request:
+    echo = reply.get("request")
+    if (reply.get("operation") != request["operation"] or not isinstance(echo, dict)
+            or echo != request or any(type(echo[key]) is not type(value)
+                                      for key, value in request.items())):
         return "response_identity_mismatch", None
     if not isinstance(reply.get("method_version"), str) or not isinstance(reply.get("policy_version"), str):
         return "invalid_response", None
@@ -184,12 +209,15 @@ def _validate_scenario_response(
     status = reply.get("status")
     reason = reply.get("reason")
     result = reply.get("result")
+    expiry_required = "expires_at_ms" in result_fields
     if status == "ok":
         if not isinstance(result, dict) or reason is not None:
             return "invalid_response", None
-        expires = result.get("expires_at_ms")
-        as_of = reply["snapshot"].get("as_of_ms")
-        if type(expires) is not int or type(as_of) is not int:
+        if (result.keys() != result_fields.keys()
+                or any(_JSON_TYPES.get(type(result[key])) not in allowed
+                       for key, allowed in result_fields.items())):
+            return "invalid_response", None
+        if expiry_required and type(reply["snapshot"].get("as_of_ms")) is not int:
             return "invalid_response", None
     elif status in ("insufficient", "refused", "error"):
         if result is not None or not isinstance(reason, dict) or not isinstance(reason.get("code"), str):
@@ -197,8 +225,8 @@ def _validate_scenario_response(
     else:
         return "invalid_response", None
     reply = dict(reply)
-    reply["tool"] = _SCENARIO_TOOL
-    if status == "ok":
+    reply["tool"] = tool
+    if status == "ok" and expiry_required:
         import time
 
         now_ms = time.time_ns() // 1_000_000
@@ -212,19 +240,28 @@ def _validate_scenario_response(
     return None, reply
 
 
-def _scenario_handler(args: dict[str, Any] | None = None, **_extra: Any) -> str:
-    if not isinstance(args, dict):
-        return _scenario_error("invalid_request")
-    request, error = _normalize_scenario_args(args)
-    if error is not None or request is None:
-        return _scenario_error(error or "invalid_request")
-    reply, error = _call_scenario(request)
-    if error is not None or reply is None:
-        return _scenario_error(error or "invalid_response")
-    error, validated = _validate_scenario_response(reply, request)
-    if error is not None or validated is None:
-        return _scenario_error(error or "invalid_response")
-    return json.dumps(validated, allow_nan=False, separators=(",", ":"))
+def _typed_handler(spec: dict[str, Any]) -> Callable[..., str]:
+    """Bind the registered schema to request construction and reply validation."""
+    def handle(args: dict[str, Any] | None = None, **_extra: Any) -> str:
+        if not isinstance(args, dict):
+            return _scenario_error(spec, "invalid_request")
+        request, error = _normalize_typed_args(spec, args)
+        if request is None:
+            return _scenario_error(spec, error or "invalid_request")
+        result_fields = spec["result_fields"].get(request["operation"])
+        if not result_fields:
+            return _scenario_error(spec, "unsupported_operation")
+        reply, error = _call_scenario(request)
+        if reply is None:
+            return _scenario_error(spec, error or "invalid_response")
+        error, validated = _validate_typed_response(
+            reply, request, tool=spec["exposed"], result_fields=result_fields,
+        )
+        if validated is None:
+            return _scenario_error(spec, error or "invalid_response")
+        return json.dumps(validated, allow_nan=False, separators=(",", ":"))
+
+    return handle
 
 
 def _probe_url() -> str:
@@ -328,21 +365,23 @@ def register(ctx: Any) -> None:
             emoji="📈",
             requires_env=["MARKET_PROBE_URL"],
         )
-    if _scenario_enabled():
-        for spec in _load_scenario_schemas():
-            ctx.register_tool(
-                name=spec.get("exposed") or spec["name"].replace(".", "_"),
-                toolset=_TOOLSET,
-                schema={
-                    "description": spec["description"],
-                    "parameters": spec["parameters"],
-                },
-                handler=_scenario_handler,
-                description=spec["description"],
-                is_async=False,
-                emoji="🧮",
-                requires_env=[_SCENARIO_ENABLED_ENV],
-            )
+    for spec in _load_scenario_schemas():
+        flag = spec["enabled_by"]
+        if not _flag_enabled(flag):
+            continue
+        ctx.register_tool(
+            name=spec["exposed"],
+            toolset=_TOOLSET,
+            schema={
+                "description": spec["description"],
+                "parameters": spec["parameters"],
+            },
+            handler=_typed_handler(spec),
+            description=spec["description"],
+            is_async=False,
+            emoji="🧮",
+            requires_env=[flag],
+        )
 
 
 __all__ = ["call_probe", "register"]

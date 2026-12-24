@@ -1,11 +1,14 @@
 name: market
 version: 1.0.0
 description: >
-  The runtime shell's market read tool (market.read): isolated namespace
-  reads of published runtime projections through the probe's deepened
-  namespace reader.
-  Contracts are generated from market_service.runtime.surface -> schemas.json.
+  The runtime shell's market toolset: bounded published namespace reads
+  (market.read) through the probe's deepened namespace reader, plus
+  schema-generated typed calculation clients (market_scenario,
+  market_diagnostics) behind independent disabled-by-default flags.
+  Read contracts are generated from market_service.runtime.surface ->
+  schemas.json; typed contracts are generated from
+  market_service.market_calculation.hermes_schema -> scenario_schemas.json.
   This plugin holds no Redis or Postgres credential and reaches only the
-  market probe.
+  configured probe/scenario URLs.
 author: crypto-ai-anal
 kind: standalone

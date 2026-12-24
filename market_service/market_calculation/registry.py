@@ -114,12 +114,10 @@ def _admit(
             getattr(request, "lookback_seconds", 0) * 1_000,
         )
         if (live_attestation.scope != request.scope
-                or live_attestation.scope != frame.scope
-                or live_attestation.window_end_ms != frame.read_at_ms
                 or live_attestation.read_at_ms != frame.read_at_ms
                 or lookback_ms <= 0
-                or live_attestation.window_start_ms != frame.read_at_ms - lookback_ms
-                or live_attestation.window_start_ms < frame.start_ms
+                or not (frame.start_ms <= live_attestation.window_start_ms
+                        < live_attestation.window_end_ms <= frame.read_at_ms)
                 or live_attestation.continuity_policy != "capture-continuity-v2"):
             raise refused("live_continuity_unproved", detail="proof does not match request window")
     if any(source.capped for source in frame.sources):
@@ -140,6 +138,9 @@ def _admit(
         raise refused("anchor_excluded", exclusions=len(covering))
     coverage = _coverage(frame)
     if not frame.offline_fixture and isinstance(live_attestation, LiveAttestation):
+        if (live_attestation.window_start_ms > stamp - lookback_ms
+                or live_attestation.window_end_ms < stamp):
+            raise refused("live_continuity_unproved", detail="proof does not cover anchor and lookback")
         coverage.update({
             "live_eligible": True,
             "continuity": "proven",
@@ -157,12 +158,14 @@ def _admit(
     return RunContext(inputs, anchor, coverage)
 
 
-def input_problem(request: ScopedRequest, status: NonOK, code: str) -> CalculationEnvelope:
+def input_problem(
+    request: ScopedRequest, status: NonOK, code: str, **details: Any,
+) -> CalculationEnvelope:
     """Typed result after request validation but before a usable frozen input."""
     spec = _operation(request)
     return CalculationEnvelope(
         operation=spec.name, method_version=spec.method_version, policy_version=spec.policy_version,
-        request=request.to_dict(), status=status, reason=Reason(code, {}),
+        request=request.to_dict(), status=status, reason=Reason(code, details),
         snapshot={"id": None, "as_of_ms": None, "anchor_update_id": None, "read_at_ms": None},
         coverage={"live_eligible": False, "continuity": "not_attested"}, sources=[], result=None,
     )
@@ -172,7 +175,7 @@ def evaluate(
     request: ScopedRequest, frame: FrozenFrame | FrozenInputs,
     *, live_attestation: LiveAttestation | None = None,
 ) -> CalculationEnvelope:
-    """Dispatch exactly one normalized offline request on one immutable snapshot."""
+    """Dispatch one normalized request on an immutable, offline or attested snapshot."""
     spec = _operation(request)
     echo = request.to_dict()
     # Direct Python callers use the same typed validation as wire callers.

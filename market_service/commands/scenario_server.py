@@ -1,8 +1,8 @@
 """Isolated read-only market calculation service (Phase 3-2).
 
-It hosts the typed OFI pilot route and the trusted wall-analysis calculation
-route. The service has reader-only store credentials, no published port, and
-no writer/worker control path. The existing probe/read tool is unchanged.
+It hosts the typed OFI pilot, opt-in tape diagnostics and the trusted wall
+calculation. The service has reader-only store credentials, no published
+port, and no writer/worker control path.
 """
 
 from __future__ import annotations
@@ -12,6 +12,7 @@ import json
 import logging
 import os
 import socket
+import time
 from typing import Any
 
 from aiohttp import web
@@ -19,16 +20,18 @@ from aiohttp import web
 from market_service.market_calculation.contracts import (
     MAX_REQUEST_BYTES, InvalidRequest, parse_request, validation_error,
 )
-from market_service.runtime.scenario_inputs import (
-    LiveScenarioEvaluator, PILOT_OPERATION, create_evaluator_from_env,
-)
-from market_service.market_calculation.registry import OPERATIONS
+from market_service.market_calculation.live_tools import DIAGNOSTIC_ARGUMENTS, PILOT_OPERATION
+from market_service.market_calculation.registry import OPERATIONS, input_problem
 from market_service.market_calculation.wall import analyze as analyze_wall
+from market_service.runtime.scenario_inputs import (
+    LiveScenarioEvaluator, create_evaluator_from_env,
+)
 
 log = logging.getLogger("market_scenarios")
 
 WALL_MAX_REQUEST_BYTES = int(os.environ.get("SCENARIO_WALL_MAX_REQUEST_BYTES", str(16 * 1024)))
 WALL_MAX_RESPONSE_BYTES = int(os.environ.get("SCENARIO_WALL_MAX_RESPONSE_BYTES", str(8 * 1024)))
+DEFAULT_REQUEST_DEADLINE_S = 5.0
 DEFAULT_PORT = 8070
 _EVALUATOR_KEY = web.AppKey("evaluator", LiveScenarioEvaluator)
 
@@ -60,18 +63,33 @@ def _json_response(payload: dict[str, Any], *, status: int = 200) -> web.Respons
     )
 
 
-def _enabled() -> bool:
-    return os.environ.get("SCENARIO_SERVICE_ENABLED", "false").strip().lower() in {
+def _enabled(name: str = "SCENARIO_SERVICE_ENABLED") -> bool:
+    return os.environ.get(name, "false").strip().lower() in {
         "1", "true", "yes", "on",
     }
+
+
+def _request_deadline_s() -> float:
+    """Bounded per-request server deadline (not a queue/concurrency gate)."""
+    raw = os.environ.get("SCENARIO_REQUEST_DEADLINE_S", str(DEFAULT_REQUEST_DEADLINE_S))
+    try:
+        value = float(raw)
+    except (TypeError, ValueError):
+        return DEFAULT_REQUEST_DEADLINE_S
+    if not 0 < value <= 120:
+        return DEFAULT_REQUEST_DEADLINE_S
+    return value
 
 
 async def _health(request: web.Request) -> web.Response:
     if not _enabled():
         return _json_response({"status": "disabled", "service": "market-scenarios"}, status=503)
+    operations = [PILOT_OPERATION]
+    if _enabled("SCENARIO_DIAGNOSTICS_ENABLED"):
+        operations.extend(DIAGNOSTIC_ARGUMENTS)
     return _json_response({
         "status": "ok", "service": "market-scenarios",
-        "operations": [PILOT_OPERATION], "routes": ["/v1/market/calculate", "/v1/market/wall"],
+        "operations": operations, "routes": ["/v1/market/calculate", "/v1/market/wall"],
     })
 
 
@@ -82,6 +100,10 @@ async def _calculate(request: web.Request) -> web.Response:
         return _json_response(validation_error(InvalidRequest("invalid_content_type", "content_type")), status=400)
     try:
         body = await request.read()
+    except web.HTTPRequestEntityTooLarge:
+        return _json_response(
+            validation_error(InvalidRequest("invalid_request_size", "request")), status=413,
+        )
     except Exception:
         return _json_response(_typed_error(None, "request_unreadable"), status=400)
     if len(body) > MAX_REQUEST_BYTES:
@@ -92,16 +114,40 @@ async def _calculate(request: web.Request) -> web.Response:
         typed = parse_request(body)
     except InvalidRequest as exc:
         return _json_response(validation_error(exc), status=413 if exc.code == "invalid_request_size" else 400)
-    if typed.operation != PILOT_OPERATION:
+    if typed.operation in DIAGNOSTIC_ARGUMENTS:
+        if not _enabled("SCENARIO_DIAGNOSTICS_ENABLED"):
+            return _json_response(input_problem(typed, "refused", "operation_not_enabled").to_dict())
+    elif typed.operation != PILOT_OPERATION:
         return _json_response(
             validation_error(InvalidRequest("unknown_operation", "operation")), status=400,
         )
     evaluator: LiveScenarioEvaluator | None = request.app.get(_EVALUATOR_KEY)
     if evaluator is None:
         return _json_response(_typed_error(typed.operation, "service_disabled"), status=503)
+    deadline_s = _request_deadline_s()
+    started = time.monotonic()
+    phase = "acquisition"
     try:
-        envelope = await evaluator.evaluate_live(typed)
-        raw = envelope.to_bytes()
+        async with asyncio.timeout(deadline_s):
+            envelope = await evaluator.evaluate_live(typed)
+            phase = "completion"
+            if time.monotonic() - started >= deadline_s:
+                raise TimeoutError
+            raw = envelope.to_bytes()
+    except TimeoutError:
+        log.warning(
+            "scenario request cancelled operation=%s phase=%s reason=deadline_exceeded",
+            typed.operation, phase,
+        )
+        return _json_response(
+            _typed_error(typed.operation, "deadline_exceeded"), status=503,
+        )
+    except asyncio.CancelledError:
+        log.warning(
+            "scenario request cancelled operation=%s phase=%s reason=client_disconnected",
+            typed.operation, phase,
+        )
+        raise
     except Exception as exc:  # noqa: BLE001 — never leak source errors or credentials
         log.warning("calculation failed: %s", type(exc).__name__)
         return _json_response(_typed_error(typed.operation, "calculation_failed"), status=500)
@@ -118,6 +164,11 @@ async def _wall(request: web.Request) -> web.Response:
         return _json_response({"status": "error", "reason": "invalid_content_type"}, status=400)
     try:
         body = await request.read()
+    except web.HTTPRequestEntityTooLarge:
+        return _json_response(
+            {"status": "error", "reason": "wall_analysis request exceeds configured limit"},
+            status=413,
+        )
     except Exception:
         return _json_response({"status": "error", "reason": "request_unreadable"}, status=400)
     if len(body) > WALL_MAX_REQUEST_BYTES:
@@ -191,8 +242,8 @@ async def _run() -> int:
     app = create_app(evaluator)
     host = _bind_host()
     port = int(os.environ.get("SCENARIO_SERVICE_PORT", str(DEFAULT_PORT)))
-    log.info("market-scenarios listening on %s:%s (read-only OFI pilot)", host, port)
-    runner = web.AppRunner(app)
+    log.info("market-scenarios listening on %s:%s", host, port)
+    runner = web.AppRunner(app, handler_cancellation=True)
     await runner.setup()
     site = web.TCPSite(runner, host, port)
     await site.start()

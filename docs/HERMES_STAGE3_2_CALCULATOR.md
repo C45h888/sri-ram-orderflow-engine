@@ -23,6 +23,17 @@ approved pilot.
   buckets, and `20m` fit/distribution windows. The client sends the
   normalized typed request; the service returns the full versioned envelope
   (`request`, `snapshot`, `coverage`, `sources`, `status`, `reason`, `result`).
+  Both typed clients use their generated tool spec to validate the wire
+  version, exact request echo, and the operation's success fields and types.
+  [Market doctrine](../hermes/profile/skills/market-doctrine/SKILL.md) owns
+  the model's selection between published reads and direct calculations.
+- **Opt-in tape diagnostics (`market_diagnostics`)**: four read-only
+  operations — `ofi_intervals`, `average_depth`, `observations` and
+  `price_impact_fit` — are wired through the same service route, schema
+  owner and Hermes handler behind independent disabled-by-default switches
+  (`SCENARIO_DIAGNOSTICS_ENABLED`, `MARKET_DIAGNOSTICS_ENABLED`). They cover
+  the same proven 20m window and are not part of the approved Stage 3.4 OFI
+  pilot/measurements.
 - **Read-only live input adapter**: `market_service/runtime/scenario_inputs.py`
   reads the scenario Redis exact keys and the four `scenario_read` Postgres
   views through the reader-only identities. It verifies the reader session,
@@ -43,6 +54,19 @@ approved pilot.
   reader credentials and HTTP routes are not widened. The scenario input
   adapter uses the same reader-role/declared-key discipline, and tests hold
   both surfaces against the same fixtures.
+- **Coverage boundary**: live attestations anchor to the last proven quote
+  (`proven_through_ms`), which may precede the fixed database read clock;
+  admission requires the proof span to cover the anchor and the operation's
+  lookback, and reports both `live_read_at_ms` and `proven_through_ms`.
+  A capture status timestamp slightly ahead of the Postgres read cutoff is
+  tolerated within `capture-continuity-v2` clock-skew bounds (5s); far-future
+  statuses still refuse `capture_status_invalid`.
+- **Server request deadline**: `POST /v1/market/calculate` enforces a
+  per-request `SCENARIO_REQUEST_DEADLINE_S` deadline (default `5.0s`),
+  cancels in-flight acquisition, logs the sanitized cancellation and returns
+  a typed `deadline_exceeded` error without a partial result. This is a time
+  budget, not a queue/concurrency cap; the Hermes client keeps its outer
+  `MARKET_SCENARIO_TIMEOUT_S` bound.
 
 The service has no published port, no writer credentials, no default-network
 membership, no shared writable volume, and no model or exchange access. It
@@ -74,7 +98,10 @@ off:
 | Setting | Default | Meaning |
 |---|---|---|
 | `SCENARIO_SERVICE_ENABLED` | `false` | Refuses service startup until explicitly enabled. |
+| `SCENARIO_DIAGNOSTICS_ENABLED` | `false` | Enables the four bounded tape diagnostics on the service and `/health`. |
 | `MARKET_SCENARIO_ENABLED` | `false` | Registers `market_scenario` with Hermes CLI/Telegram when enabled. `market_read` works with either value. |
+| `MARKET_DIAGNOSTICS_ENABLED` | `false` | Independently registers `market_diagnostics` with Hermes CLI/Telegram. |
+| `SCENARIO_REQUEST_DEADLINE_S` | `5.0` | Per-request server acquisition/evaluation deadline in seconds. |
 | `MARKET_SCENARIO_URL` | empty | Hermes-only service base URL (`http://market-scenarios:8070` in the Compose overlay). |
 
 The deployment sequence is:
@@ -120,6 +147,17 @@ python -B -m unittest -q \
 python -B -m market_service.market_calculation.hermes_schema --check
 ```
 
+For model routing qualification, run fresh turns in the pinned staging CLI
+and authorized staging Telegram with the cases in the market doctrine's
+tool-selection table. Also ask for an ambiguous beta, unsupported touch odds,
+and a bounded diagnostic with capped detail. Exercise an unregistered tool
+and an enabled tool whose service returns a refusal. Record the actual tool
+and operation, request echo, call count, final status, and elapsed time for
+the baseline and candidate. A clear typed request should make one calculation
+call. Ambiguous requests should clarify before calling. A refusal should end
+the calculation and preserve its reason. Admitted scope follows the service
+and registration flags in staging.
+
 Real-store isolated checks:
 
 ```sh
@@ -143,9 +181,10 @@ production volumes or exchange/model network calls.
 - Site-specific Postgres HBA/ACL changes and the staging network subnet.
 - Real pinned Hermes CLI/Telegram model-call proof with the service and
   model flags on/off, including the existing profile-volume rollback test.
-- Other scenarios/horizons, Route B fit history and `market_diagnostics`;
-  those are not enabled by this change. `compute` remains an isolated
-  arithmetic sandbox, not a calculation backend.
+- Other scenarios/horizons, Route B fit history and any further
+  `market_diagnostics` operations remain disabled; the four diagnostics above
+  are implemented but are not part of the approved OFI pilot scope.
+  `compute` remains an isolated arithmetic sandbox, not a calculation backend.
 - Production cutover and OOAgent retirement belong to stages 4–5 and need
   separate approval.
 

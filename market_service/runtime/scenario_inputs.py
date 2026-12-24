@@ -1,4 +1,4 @@
-"""Read-only, fail-closed live acquisition for the approved OFI pilot.
+"""Read-only live acquisition for the OFI pilot and bounded tape diagnostics.
 
 This module is the trusted input adapter for stage 3-2. It uses only the
 reader roles and named queries created by stage 3-1: the scenario Redis
@@ -29,14 +29,19 @@ from market_service.microstructure.continuity import (
 )
 from market_service.microstructure.contracts import OrderBookEvent
 from market_service.market_calculation.contracts import (
-    CalculationEnvelope, OFIRequest, Reason,
+    CalculationEnvelope, OFIRequest, ScopedRequest,
 )
 from market_service.market_calculation.frame import (
     MAX_ROWS, FrameError, TapeRow, TapeSlice, freeze_frame,
     registered_tick_evidence,
 )
 from market_service.market_calculation.inputs import FrozenInputs
-from market_service.market_calculation.operation import LiveAttestation
+from market_service.market_calculation.live_tools import (
+    DIAGNOSTIC_ARGUMENTS, PILOT_HORIZON, PILOT_INTERVAL_SECONDS, PILOT_SCOPE,
+    PILOT_WINDOW_MINUTES,
+)
+from market_service.market_calculation.operation import LiveAttestation, NonOK
+from market_service.market_calculation.registry import evaluate, input_problem
 from market_service.runtime.capture_scope import capture_scope
 from market_service.runtime.redis_credentials import redis_password_options
 from market_service.runtime.redis_store import NAMESPACES
@@ -44,17 +49,11 @@ from market_service.runtime.scope import Scope
 
 log = logging.getLogger("market_scenario_inputs")
 
-PILOT_SCOPE = Scope("SOLUSDT", "futures")
-PILOT_OPERATION = "ofi_exceedance"
-PILOT_HORIZON = "15m"
-PILOT_INTERVAL_SECONDS = 10
-PILOT_WINDOW_MINUTES = 20
 PILOT_LOOKBACK_MS = PILOT_WINDOW_MINUTES * 60_000
 FRAME_CONTEXT_MS = 60_000
 STATUS_STALE_MS = 12_000
 CONTINUITY_TRANSITION_LIMIT = 512
 CONTINUITY_SEGMENT_LIMIT = 32
-READ_TIMEOUT_S = 5.0
 
 
 class ScenarioInputError(Exception):
@@ -67,32 +66,22 @@ class ScenarioInputError(Exception):
         self.detail = detail
 
 
-def _refusal_envelope(
-    request: OFIRequest, status: str, code: str, **details: Any,
-) -> CalculationEnvelope:
-    from market_service.market_calculation.registry import OPERATIONS
-
-    spec = OPERATIONS[request.operation]
-    return CalculationEnvelope(
-        operation=spec.name,
-        method_version=spec.method_version,
-        policy_version=spec.policy_version,
-        request=request.to_dict(),
-        status=status,  # type: ignore[arg-type]
-        reason=Reason(code, details),
-        snapshot={"id": None, "as_of_ms": None, "anchor_update_id": None, "read_at_ms": None},
-        coverage={"live_eligible": False, "continuity": "not_attested"},
-        sources=[], result=None,
-    )
-
-
-def pilot_request_problem(request: OFIRequest) -> tuple[str, str, dict[str, Any]] | None:
+def pilot_request_problem(request: ScopedRequest) -> tuple[NonOK, str, dict[str, Any]] | None:
     """Return the stable refusal for a valid request outside the approved pilot."""
     if request.scope != PILOT_SCOPE:
         return "refused", "symbol_not_captured", {
             "requested_scope": request.scope.to_state(),
             "configured_scope": PILOT_SCOPE.to_state(),
         }
+    if not isinstance(request, OFIRequest):
+        allowed = DIAGNOSTIC_ARGUMENTS.get(request.operation)
+        if allowed is None:
+            return "refused", "operation_not_enabled", {}
+        for field, expected in allowed.items():
+            if getattr(request, field) != expected:
+                code = {"interval_seconds": "unsupported_interval", "limit": "unsupported_limit"}
+                return "refused", code.get(field, "unsupported_window"), {f"supported_{field}": expected}
+        return None
     if request.horizon != PILOT_HORIZON:
         return "refused", "unsupported_horizon", {
             "requested_horizon": request.horizon,
@@ -131,6 +120,10 @@ def _status_matches(row: dict[str, Any], scope: Scope) -> bool:
     return row.get("symbol") == scope.symbol and row.get("venue") == scope.venue
 
 
+def _event_key(event: OrderBookEvent) -> tuple[int, int]:
+    return event.current.exchange_ts_ms, event.current.update_id
+
+
 def _checked_event(
     payload: Any, scope: Scope, *, row_update_id: int | None = None,
     row_exchange_ms: int | None = None, row_received_ms: int | None = None,
@@ -161,7 +154,7 @@ def _checked_event(
 
 
 async def _read_continuity_evidence_views(
-    conn: asyncpg.Connection, scope: Scope, *, start_ms: int, end_ms: int,
+    conn: asyncpg.Connection, scope: Scope, *, lookback_ms: int, end_ms: int,
     transition_limit: int = CONTINUITY_TRANSITION_LIMIT,
     segment_limit: int = CONTINUITY_SEGMENT_LIMIT,
 ) -> dict[str, Any]:
@@ -170,9 +163,6 @@ async def _read_continuity_evidence_views(
     The view definitions filter the configured pair; predicates are repeated
     so the query remains scoped if a view definition is reviewed/changed.
     """
-    db_now_ms = await conn.fetchval(
-        "SELECT CEIL(EXTRACT(EPOCH FROM now()) * 1000)::bigint"
-    )
     segments = await conn.fetch(
         """SELECT symbol, venue, segment_id, writer_session_id,
                   segment_seq, open_reason, close_reason, state,
@@ -194,7 +184,7 @@ async def _read_continuity_evidence_views(
     segment_rows = [dict(row) for row in segments]
     evidence: dict[str, Any] = {
         "evidence_version": "capture-continuity-evidence-v2",
-        "db_now_ms": int(db_now_ms),
+        "db_now_ms": end_ms,
         "segments": segment_rows,
         "transitions": [],
         "transitions_capped": False,
@@ -210,6 +200,7 @@ async def _read_continuity_evidence_views(
         min(end_ms, int(committed_exchange))
         if isinstance(committed_exchange, int) else end_ms
     )
+    start_ms = proof_end - lookback_ms
     evidence["window"] = {
         "start_ms": start_ms, "end_ms": end_ms, "proof_end_ms": proof_end,
     }
@@ -418,9 +409,7 @@ class LiveScenarioEvaluator:
         except Exception as exc:  # noqa: BLE001 — sanitized startup failure
             raise RuntimeError("scenario Postgres reader is unavailable or unauthorized") from exc
 
-    async def _read_postgres(
-        self, start_ms: int, end_ms: int,
-    ) -> tuple[int, dict[str, Any], list[asyncpg.Record], bool]:
+    async def _read_postgres(self) -> tuple[int, dict[str, Any], list[asyncpg.Record], bool]:
         from market_service.commands.scenario_reader_role import verify_reader_connection
 
         async with self.postgres.acquire() as conn:
@@ -429,13 +418,12 @@ class LiveScenarioEvaluator:
                 db_now_ms = int(await conn.fetchval(
                     "SELECT CEIL(EXTRACT(EPOCH FROM now()) * 1000)::bigint"
                 ))
-                # Re-anchor the proof window to the database clock observed by
-                # this exact snapshot; the caller's requested duration is kept.
-                start_ms = db_now_ms - (end_ms - start_ms)
-                end_ms = db_now_ms
                 evidence = await _read_continuity_evidence_views(
-                    conn, self.scope, start_ms=start_ms, end_ms=end_ms,
+                    conn, self.scope, lookback_ms=PILOT_LOOKBACK_MS, end_ms=db_now_ms,
                 )
+                if not evidence["segments"]:
+                    return db_now_ms, evidence, [], False
+                segment = evidence["segments"][0]
                 rows = await conn.fetch(
                     """SELECT payload, update_id, exchange_ts_ms, received_ts_ms,
                               CEIL(EXTRACT(EPOCH FROM captured_at)*1000)::bigint
@@ -446,13 +434,15 @@ class LiveScenarioEvaluator:
                          AND exchange_ts_ms >= $3 AND exchange_ts_ms <= $4
                          AND received_ts_ms <= $4
                          AND captured_at <= to_timestamp($4 / 1000.0)
+                         AND segment_id=$5 AND quote_seq <= $6
                        ORDER BY exchange_ts_ms ASC, update_id ASC
-                       LIMIT $5""",
-                    self.scope.symbol, self.scope.venue, start_ms - FRAME_CONTEXT_MS,
-                    end_ms, MAX_ROWS + 1,
+                       LIMIT $7""",
+                    self.scope.symbol, self.scope.venue,
+                    evidence["window"]["start_ms"] - FRAME_CONTEXT_MS, db_now_ms,
+                    segment["segment_id"], int(segment["last_quote_seq"] or 0), MAX_ROWS + 1,
                 )
                 capped = len(rows) > MAX_ROWS
-                return end_ms, evidence, list(rows[:MAX_ROWS]), capped
+                return db_now_ms, evidence, list(rows[:MAX_ROWS]), capped
 
     async def _read_redis(
         self, *, start_ms: int, end_ms: int,
@@ -464,7 +454,11 @@ class LiveScenarioEvaluator:
         if not _status_matches(status, self.scope):
             raise ScenarioInputError("capture_status_scope_mismatch", source="redis")
         updated = status.get("updated_at_ms")
-        if (type(updated) is not int or updated <= 0 or updated > end_ms):
+        if (
+            type(updated) is not int
+            or updated <= 0
+            or updated > end_ms + DEFAULT_POLICY.max_clock_skew_ms
+        ):
             raise ScenarioInputError("capture_status_invalid", source="redis")
         if status.get("state") != "running":
             raise ScenarioInputError("capture_not_running", source="redis")
@@ -513,40 +507,36 @@ class LiveScenarioEvaluator:
                 raise
             rows.append(TapeRow(event, available))
         summary = {
-            "capture_status_age_ms": end_ms - updated,
+            "capture_status_age_ms": max(0, end_ms - updated),
             "capture_transitions": transition_summary,
             "events_key": self._events_key,
         }
         return rows, capped, summary
 
-    async def evaluate_live(self, request: OFIRequest) -> CalculationEnvelope:
-        if not isinstance(request, OFIRequest):
-            raise TypeError("live scenario evaluator requires an OFIRequest")
+    async def evaluate_live(self, request: ScopedRequest) -> CalculationEnvelope:
         problem = pilot_request_problem(request)
         if problem is not None:
             status, code, details = problem
-            return _refusal_envelope(request, status, code, **details)
+            return input_problem(request, status, code, **details)
         try:
-            read_at_ms, evidence, pg_rows, pg_capped = await self._read_postgres(
-                start_ms=0, end_ms=PILOT_LOOKBACK_MS,
-            )
+            read_at_ms, evidence, pg_rows, pg_capped = await self._read_postgres()
         except Exception as exc:  # noqa: BLE001 — sanitized source error
             log.warning("scenario postgres source unavailable: %s", type(exc).__name__)
-            return _refusal_envelope(request, "error", "source_unavailable", source="postgres")
-        start_ms = read_at_ms - PILOT_LOOKBACK_MS
+            return input_problem(request, "error", "source_unavailable", source="postgres")
+        start_ms = evidence.get("window", {}).get("start_ms", read_at_ms - PILOT_LOOKBACK_MS)
         proof = verify_continuity(
             scope=self.scope, start_ms=start_ms, end_ms=read_at_ms,
             read_at_ms=read_at_ms, interval_ms=PILOT_INTERVAL_SECONDS * 1_000,
             evidence=evidence, policy=DEFAULT_POLICY,
         )
         if proof.get("status") != "proven" or not proof.get("live_eligible"):
-            return _refusal_envelope(
+            return input_problem(
                 request, "refused", "live_continuity_unproved",
                 continuity_status=proof.get("status"),
                 findings=list(proof.get("findings") or [])[:32],
             )
         if pg_capped:
-            return _refusal_envelope(
+            return input_problem(
                 request, "insufficient", "source_capped", source="postgres", max_rows=MAX_ROWS,
             )
         try:
@@ -564,22 +554,35 @@ class LiveScenarioEvaluator:
                 pg_events.append(TapeRow(event, available))
         except (ScenarioInputError, TypeError, ValueError, KeyError) as exc:
             code = getattr(exc, "code", "tape_integrity_failed")
-            return _refusal_envelope(request, "error", "source_unavailable",
-                                     source="postgres", detail=code)
+            return input_problem(request, "error", "source_unavailable",
+                                 source="postgres", detail=code)
         try:
             redis_rows, redis_capped, redis_summary = await self._read_redis(
                 start_ms=start_ms, end_ms=read_at_ms,
             )
         except ScenarioInputError as exc:
             status = "refused" if exc.code.startswith("capture_") else "error"
-            return _refusal_envelope(request, status, exc.code, source=exc.source)
+            return input_problem(request, status, exc.code, source=exc.source)
         except Exception as exc:  # noqa: BLE001
             log.warning("scenario redis source unavailable: %s", type(exc).__name__)
-            return _refusal_envelope(request, "error", "source_unavailable", source="redis")
+            return input_problem(request, "error", "source_unavailable", source="redis")
         if redis_capped:
-            return _refusal_envelope(
+            return input_problem(
                 request, "insufficient", "source_capped", source="redis", max_rows=MAX_ROWS,
             )
+        proven_key = proof["proven_through_ms"], proof["watermark"]["committed_update_id"]
+        durable_keys = {_event_key(row.event) for row in pg_events}
+        if proven_key not in durable_keys:
+            return input_problem(request, "refused", "live_continuity_unproved",
+                                 detail="durable_anchor_missing")
+        committed_redis_rows = []
+        for row in redis_rows:
+            key = _event_key(row.event)
+            if key in durable_keys:
+                committed_redis_rows.append(row)
+            elif start_ms <= key[0] and key <= proven_key:
+                return input_problem(request, "error", "tape_integrity_failed",
+                                     detail="redis_event_missing_from_proven_tape")
         frame_start_ms = start_ms - FRAME_CONTEXT_MS
         pg_slice = TapeSlice(
             kind="postgres", cutoff_ms=read_at_ms,
@@ -588,8 +591,8 @@ class LiveScenarioEvaluator:
         )
         redis_slice = TapeSlice(
             kind="redis", cutoff_ms=read_at_ms,
-            watermark=f"read_at_ms={read_at_ms};rows={len(redis_rows)}",
-            rows=tuple(redis_rows), capped=False,
+            watermark=f"read_at_ms={read_at_ms};rows={len(committed_redis_rows)}",
+            rows=tuple(committed_redis_rows), capped=False,
         )
         try:
             tick = registered_tick_evidence(self.scope)
@@ -598,20 +601,21 @@ class LiveScenarioEvaluator:
                 tick=tick, slices=(pg_slice, redis_slice), offline_fixture=False,
             )
         except FrameError as exc:
-            return _refusal_envelope(
+            return input_problem(
                 request, "error", "tape_integrity_failed", detail=exc.code,
             )
         except (ValueError, ArithmeticError):
-            return _refusal_envelope(request, "error", "tape_integrity_failed")
+            return input_problem(request, "error", "tape_integrity_failed")
+        if frame.anchor is None or _event_key(frame.anchor) != proven_key:
+            return input_problem(request, "refused", "live_continuity_unproved",
+                                 detail="durable_anchor_mismatch")
         attestation = LiveAttestation(
-            scope=self.scope, window_start_ms=start_ms, window_end_ms=read_at_ms,
+            scope=self.scope, window_start_ms=start_ms, window_end_ms=proven_key[0],
             read_at_ms=read_at_ms, continuity_policy=str(
                 proof.get("policy_version") or CONTINUITY_POLICY_VERSION
             ),
             findings=tuple(str(item) for item in (proof.get("findings") or [])),
         )
-        from market_service.market_calculation.registry import evaluate
-
         result = evaluate(request, FrozenInputs(frame), live_attestation=attestation)
         if result.status in ("ok", "insufficient", "refused"):
             coverage = dict(result.coverage)
@@ -620,7 +624,7 @@ class LiveScenarioEvaluator:
                 "redis_capture": redis_summary,
                 "postgres_window": {
                     "rows": len(pg_rows), "proven_from_ms": start_ms,
-                    "proven_through_ms": read_at_ms,
+                    "proven_through_ms": proven_key[0],
                 },
             })
             result = replace(result, coverage=coverage)

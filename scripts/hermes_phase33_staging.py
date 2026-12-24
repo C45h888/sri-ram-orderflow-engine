@@ -93,6 +93,8 @@ def make_staging_env(
     hermes_image: str,
     scenario_service_enabled: bool,
     market_scenario_enabled: bool,
+    scenario_diagnostics_enabled: bool = False,
+    market_diagnostics_enabled: bool = False,
 ) -> dict[str, str]:
     if not PROJECT_RE.match(project):
         _fail("project name must be 3-63 lowercase letters, digits, '_' or '-'")
@@ -130,7 +132,10 @@ def make_staging_env(
         "TELEGRAM_BOT_TOKEN": "",
         "TELEGRAM_ALLOWED_USERS": "",
         "SCENARIO_SERVICE_ENABLED": "true" if scenario_service_enabled else "false",
+        "SCENARIO_DIAGNOSTICS_ENABLED": "true" if scenario_diagnostics_enabled else "false",
         "MARKET_SCENARIO_ENABLED": "true" if market_scenario_enabled else "false",
+        "MARKET_DIAGNOSTICS_ENABLED": "true" if market_diagnostics_enabled else "false",
+        "SCENARIO_REQUEST_DEADLINE_S": "5.0",
         "RESTART_POLICY": "no",
     }
 
@@ -142,6 +147,8 @@ def prepare_staging(
     hermes_image: str,
     scenario_service_enabled: bool = False,
     market_scenario_enabled: bool = False,
+    scenario_diagnostics_enabled: bool = False,
+    market_diagnostics_enabled: bool = False,
 ) -> dict[str, object]:
     directory = directory.resolve()
     if directory == ROOT.resolve():
@@ -165,6 +172,8 @@ def prepare_staging(
         hermes_image=hermes_image,
         scenario_service_enabled=scenario_service_enabled,
         market_scenario_enabled=market_scenario_enabled,
+        scenario_diagnostics_enabled=scenario_diagnostics_enabled,
+        market_diagnostics_enabled=market_diagnostics_enabled,
     )
     buildable = (
         "redis", "db-init", "scenario-db-init", "poller", "calculation",
@@ -206,6 +215,8 @@ def prepare_staging(
         "compose_wrapper": str(wrapper_path),
         "scenario_service_enabled": scenario_service_enabled,
         "market_scenario_enabled": market_scenario_enabled,
+        "scenario_diagnostics_enabled": scenario_diagnostics_enabled,
+        "market_diagnostics_enabled": market_diagnostics_enabled,
         "hermes_image": hermes_image,
         "secret_sha256": {
             name: hashlib.sha256((secret_dir / name).read_bytes()).hexdigest()
@@ -349,6 +360,9 @@ def validate_topology(config: dict, env: dict[str, str]) -> list[str]:
     expected_flag = env.get("MARKET_SCENARIO_ENABLED", "false")
     if str(hermes_env.get("MARKET_SCENARIO_ENABLED", "false")) != expected_flag:
         failures.append("Hermes model-registration flag does not match the staging env")
+    expected_diagnostics = env.get("MARKET_DIAGNOSTICS_ENABLED", "false")
+    if str(hermes_env.get("MARKET_DIAGNOSTICS_ENABLED", "false")) != expected_diagnostics:
+        failures.append("Hermes diagnostics-registration flag does not match the staging env")
     for volume in hermes.get("volumes") or []:
         if isinstance(volume, dict) and volume.get("type") == "bind":
             failures.append("Hermes must not bind-mount a host path in staging")
@@ -488,7 +502,9 @@ def preflight(env_file: Path, project: str, record: Path | None = None) -> dict:
         "git_dirty": bool(dirty) if dirty != "unknown" else "unknown",
         "hermes_image": env["HERMES_IMAGE"],
         "scenario_service_enabled": env.get("SCENARIO_SERVICE_ENABLED", "false"),
+        "scenario_diagnostics_enabled": env.get("SCENARIO_DIAGNOSTICS_ENABLED", "false"),
         "market_scenario_enabled": env.get("MARKET_SCENARIO_ENABLED", "false"),
+        "market_diagnostics_enabled": env.get("MARKET_DIAGNOSTICS_ENABLED", "false"),
         "checks": [
             "no production .env via env_file",
             "explicit disposable project",
@@ -524,6 +540,8 @@ def _parser() -> argparse.ArgumentParser:
     )
     prepare.add_argument("--scenario-service", choices=("on", "off"), default="off")
     prepare.add_argument("--market-scenario", choices=("on", "off"), default="off")
+    prepare.add_argument("--scenario-diagnostics", choices=("on", "off"), default="off")
+    prepare.add_argument("--market-diagnostics", choices=("on", "off"), default="off")
 
     check = sub.add_parser("preflight", help="validate rendered staging topology")
     check.add_argument("--env-file", required=True, type=Path)
@@ -547,6 +565,8 @@ def main(argv: list[str] | None = None) -> int:
                 hermes_image=args.hermes_image,
                 scenario_service_enabled=args.scenario_service == "on",
                 market_scenario_enabled=args.market_scenario == "on",
+                scenario_diagnostics_enabled=args.scenario_diagnostics == "on",
+                market_diagnostics_enabled=args.market_diagnostics == "on",
             )
         elif args.command == "preflight":
             result = preflight(args.env_file, args.project, args.record)

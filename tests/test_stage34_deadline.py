@@ -9,26 +9,15 @@ server that accepts the request and never answers.
 
 from __future__ import annotations
 
-import importlib.util
 import json
 import os
 import threading
 import time
 import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
-from pathlib import Path
 from unittest.mock import patch
 
-ROOT = Path(__file__).resolve().parents[1]
-PLUGINS = ROOT / "hermes" / "plugins"
-
-
-def _load(module_name: str, plugin_dir: str = "market"):
-    spec = importlib.util.spec_from_file_location(
-        module_name, PLUGINS / plugin_dir / "__init__.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+from tests.test_hermes_scenario import _Hermes, _load
 
 
 class _BlackHoleHandler(BaseHTTPRequestHandler):
@@ -58,7 +47,7 @@ def _request():
 
 class DeadlineCancellationTests(unittest.TestCase):
     def setUp(self):
-        self.market = _load("market_plugin_deadline")
+        self.market = _load("market")
         _BlackHoleHandler.release.clear()
         self.server = HTTPServer(("127.0.0.1", 0), _BlackHoleHandler)
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
@@ -84,10 +73,13 @@ class DeadlineCancellationTests(unittest.TestCase):
 
     def test_handler_maps_deadline_to_typed_error_without_compute_fallback(self):
         with patch.dict(os.environ, {
+            "MARKET_SCENARIO_ENABLED": "true",
             "MARKET_SCENARIO_URL": f"http://127.0.0.1:{self.server.server_port}",
             "MARKET_SCENARIO_TIMEOUT_S": "0.5",
         }):
-            output = self.market._scenario_handler(dict(_request()))
+            hermes = _Hermes()
+            self.market.register(hermes)
+            output = hermes.tools["market_scenario"]["handler"](_request())
         envelope = json.loads(output)
         self.assertEqual(envelope["status"], "error")
         self.assertIn("scenario_service_unavailable", output)

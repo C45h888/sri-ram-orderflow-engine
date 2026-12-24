@@ -386,6 +386,7 @@ services:
       # Disabled-by-default typed calculation registration. The reader-only
       # market-scenarios service is opt-in through the scenario overlays.
       MARKET_SCENARIO_ENABLED: ${MARKET_SCENARIO_ENABLED:-false}
+      MARKET_DIAGNOSTICS_ENABLED: ${MARKET_DIAGNOSTICS_ENABLED:-false}
       MARKET_SCENARIO_URL: ${MARKET_SCENARIO_URL:-}
       HERMES_COMPUTE_URL: http://hermes-compute:8060
       # The gateway's platform credential. Absent -> no platform is enabled.

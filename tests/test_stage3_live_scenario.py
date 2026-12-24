@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import time
 import unittest
 from dataclasses import replace
 from decimal import Decimal
@@ -18,6 +19,7 @@ from market_service.commands import scenario_server
 from market_service.market_calculation import (
     CalculationEnvelope, FrozenInputs, Reason, evaluate, freeze_frame, parse_request,
 )
+from market_service.market_calculation.live_tools import DIAGNOSTIC_ARGUMENTS
 from market_service.market_calculation.operation import LiveAttestation
 from market_service.market_calculation.wall import analyze as analyze_wall
 from market_service.microstructure.contracts import (
@@ -37,7 +39,8 @@ from tests.test_stage2b_ofi_exceedance import (
 
 def _live_frame():
     events = _events(119)
-    read_at = events[-1].current.exchange_ts_ms + 500
+    anchor_ms = events[-1].current.exchange_ts_ms
+    read_at = anchor_ms + 500
     frame = freeze_frame(
         scope=SCOPE, read_at_ms=read_at, start_ms=read_at - 1_201_000,
         tick=_tick(), slices=(_slice(events, read_at_ms=read_at),),
@@ -45,7 +48,7 @@ def _live_frame():
     )
     request = _request(fit_window_minutes=20, distribution_lookback_minutes=20)
     attestation = LiveAttestation(
-        scope=SCOPE, window_start_ms=read_at - 1_200_000, window_end_ms=read_at,
+        scope=SCOPE, window_start_ms=anchor_ms - 1_200_000, window_end_ms=read_at,
         read_at_ms=read_at, continuity_policy="capture-continuity-v2",
     )
     return request, frame, attestation
@@ -72,6 +75,19 @@ class LiveAttestationTests(unittest.TestCase):
         )
         self.assertEqual(wrong_scope.status, "refused")
 
+    def test_proof_may_end_before_read_clock_but_must_cover_anchor_and_lookback(self):
+        request, frame, attestation = _live_frame()
+        anchor_ms = frame.anchor.current.exchange_ts_ms
+        earlier = replace(attestation, window_end_ms=anchor_ms)
+        ok = evaluate(request, frame, live_attestation=earlier)
+        self.assertEqual(ok.status, "ok")
+        self.assertEqual(ok.coverage["proven_through_ms"], anchor_ms)
+        self.assertEqual(ok.coverage["live_read_at_ms"], frame.read_at_ms)
+        late_start = replace(attestation, window_start_ms=anchor_ms - 1_200_000 + 1)
+        refused = evaluate(request, frame, live_attestation=late_start)
+        self.assertEqual(refused.status, "refused")
+        self.assertEqual(refused.reason.code, "live_continuity_unproved")
+
     def test_only_the_approved_pilot_request_is_live(self):
         request, _, _ = _live_frame()
         self.assertIsNone(pilot_request_problem(request))
@@ -87,6 +103,31 @@ class LiveAttestationTests(unittest.TestCase):
             fit_window_minutes=30, distribution_lookback_minutes=120,
         )
         self.assertEqual(pilot_request_problem(changed_window)[1], "unsupported_window")
+
+    def test_diagnostics_are_bound_to_the_same_proven_window(self):
+        for operation, fields in DIAGNOSTIC_ARGUMENTS.items():
+            request = parse_request(json.dumps({
+                "schema_version": 1, "operation": operation,
+                "symbol": "SOLUSDT", "venue": "futures", **fields,
+            }).encode())
+            self.assertIsNone(pilot_request_problem(request), operation)
+        wrong_window = parse_request(json.dumps({
+            "schema_version": 1, "operation": "average_depth",
+            "symbol": "SOLUSDT", "venue": "futures",
+            "interval_seconds": 10, "lookback_minutes": 30,
+        }).encode())
+        self.assertEqual(pilot_request_problem(wrong_window)[1], "unsupported_window")
+        wrong_limit = parse_request(json.dumps({
+            "schema_version": 1, "operation": "ofi_intervals",
+            "symbol": "SOLUSDT", "venue": "futures",
+            "interval_seconds": 10, "lookback_minutes": 20, "limit": 13,
+        }).encode())
+        self.assertEqual(pilot_request_problem(wrong_limit)[1], "unsupported_limit")
+        unsupported = parse_request(json.dumps({
+            "schema_version": 1, "operation": "fit_evidence",
+            "symbol": "SOLUSDT", "venue": "futures", "evidence_id": "ev-x",
+        }).encode())
+        self.assertEqual(pilot_request_problem(unsupported)[1], "operation_not_enabled")
 
 
 class _FakeRedis:
@@ -190,6 +231,28 @@ class RedisAdapterTests(unittest.TestCase):
                 asyncio.run(evaluator._read_redis(start_ms=now - 1_200_000, end_ms=now))
             self.assertEqual(raised.exception.code, code)
 
+    def test_status_ahead_of_read_clock_within_skew_is_tolerated(self):
+        now = 1_800_000_000_000
+        for delta, should_raise in ((1000, False), (6000, True)):
+            status = {
+                "schema_version": 1, "symbol": "SOLUSDT", "venue": "futures",
+                "state": "running", "updated_at_ms": now + delta,
+            }
+            evaluator = LiveScenarioEvaluator(
+                redis=_FakeRedis(status), postgres=_FakePg(), scope=PILOT_SCOPE,
+            )
+            if should_raise:
+                with self.assertRaises(ScenarioInputError) as raised:
+                    asyncio.run(evaluator._read_redis(
+                        start_ms=now - 1_200_000, end_ms=now))
+                self.assertEqual(raised.exception.code, "capture_status_invalid")
+            else:
+                rows, capped, summary = asyncio.run(evaluator._read_redis(
+                    start_ms=now - 1_200_000, end_ms=now))
+                self.assertEqual(rows, [])
+                self.assertFalse(capped)
+                self.assertEqual(summary["capture_status_age_ms"], 0)
+
 
 class _DummyStore:
     async def aclose(self):
@@ -210,15 +273,44 @@ class _FakeEvaluator:
         self.calls.append(request)
         if self.status == "raise":
             raise RuntimeError("boom")
-        result = {"exceeds": "0.5", "expires_at_ms": request.horizon_ms} if self.status == "ok" else None
+        result = {"exceeds": "0.5", "expires_at_ms": getattr(request, "horizon_ms", 1)} if self.status == "ok" else None
         reason = None if self.status == "ok" else Reason(
             "insufficient_windows", {"required": 30, "usable": 0},
         )
+        operation = request.operation
         return CalculationEnvelope(
-            "ofi_exceedance", "ofi-exceedance-v2", "offline-fixture-v2",
+            operation,
+            "ofi-exceedance-v2" if operation == "ofi_exceedance" else f"{operation}-v1",
+            "offline-fixture-v2",
             request.to_dict(), self.status, reason,
             {"id": "snapshot-x", "as_of_ms": 1000, "anchor_update_id": 2, "read_at_ms": 1100},
             {"live_eligible": True, "continuity": "proven"}, [], result,
+        )
+
+
+class _SlowEvaluator(_FakeEvaluator):
+    def __init__(self, delay, *, block=False):
+        super().__init__()
+        self.delay = delay
+        self.block = block
+        self.cancelled = False
+
+    async def evaluate_live(self, request):
+        self.calls.append(request)
+        if self.block:
+            time.sleep(self.delay)
+        else:
+            try:
+                await asyncio.sleep(self.delay)
+            except asyncio.CancelledError:
+                self.cancelled = True
+                raise
+        return CalculationEnvelope(
+            request.operation, "ofi-exceedance-v2", "offline-fixture-v2",
+            request.to_dict(), "ok", None,
+            {"id": "snapshot-x", "as_of_ms": 1000, "anchor_update_id": 2, "read_at_ms": 1100},
+            {"live_eligible": True, "continuity": "proven"}, [],
+            {"exceeds": "0.5", "expires_at_ms": 1},
         )
 
 
@@ -313,6 +405,109 @@ class ScenarioServerTests(unittest.TestCase):
         self.assertEqual(payload["status"], "ok")
         self.assertEqual(payload["result"]["total_wall_count"], 2)
         self.assertEqual(analyze_wall(body)["status"], "ok")
+
+    def test_diagnostics_switch_and_health_operation_listing(self):
+        async def health(diag):
+            app = scenario_server.create_app(_FakeEvaluator())
+            async with TestClient(TestServer(app)) as client:
+                response = await client.get("/health")
+                return response.status, await response.json()
+        with patch.dict(os.environ, {
+            "SCENARIO_SERVICE_ENABLED": "true",
+            "SCENARIO_DIAGNOSTICS_ENABLED": "false",
+        }):
+            status, payload = asyncio.run(health(False))
+        self.assertEqual(status, 200)
+        self.assertEqual(payload["operations"], ["ofi_exceedance"])
+        with patch.dict(os.environ, {
+            "SCENARIO_SERVICE_ENABLED": "true",
+            "SCENARIO_DIAGNOSTICS_ENABLED": "true",
+        }):
+            status, payload = asyncio.run(health(True))
+        self.assertEqual(status, 200)
+        self.assertEqual(payload["operations"][0], "ofi_exceedance")
+        self.assertIn("average_depth", payload["operations"])
+
+        diagnostic_request = {
+            "schema_version": 1, "operation": "average_depth",
+            "symbol": "SOLUSDT", "venue": "futures",
+            "interval_seconds": 10, "lookback_minutes": 20,
+        }
+        evaluator = _FakeEvaluator()
+        status, payload = self._post(
+            evaluator, "/v1/market/calculate", json.dumps(diagnostic_request),
+            env={"SCENARIO_SERVICE_ENABLED": "true",
+                 "SCENARIO_DIAGNOSTICS_ENABLED": "false"},
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(payload["status"], "refused")
+        self.assertEqual(payload["reason"]["code"], "operation_not_enabled")
+        self.assertEqual(evaluator.calls, [])
+
+        status, payload = self._post(
+            evaluator, "/v1/market/calculate", json.dumps(diagnostic_request),
+            env={"SCENARIO_SERVICE_ENABLED": "true",
+                 "SCENARIO_DIAGNOSTICS_ENABLED": "true"},
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(payload["status"], "ok")
+        self.assertEqual(evaluator.calls[0].operation, "average_depth")
+
+    def test_server_deadline_cancels_acquisition_and_fails_closed(self):
+        evaluator = _SlowEvaluator(1.0)
+        request = {
+            "schema_version": 1, "operation": "ofi_exceedance", "symbol": "SOLUSDT",
+            "venue": "futures", "target_price": "101.005", "horizon": "15m",
+            "interval_seconds": 10, "fit_window_minutes": 20,
+            "distribution_lookback_minutes": 20,
+        }
+        async def call():
+            app = scenario_server.create_app(evaluator)
+            async with TestClient(TestServer(app)) as client:
+                resp = await client.post("/v1/market/calculate", json=request)
+                return resp.status, await resp.json()
+        t0 = time.monotonic()
+        with patch.dict(os.environ, {
+            "SCENARIO_SERVICE_ENABLED": "true",
+            "SCENARIO_REQUEST_DEADLINE_S": "0.05",
+        }):
+            status, payload = asyncio.run(call())
+        self.assertLess(time.monotonic() - t0, 5.0)
+        self.assertEqual(status, 503)
+        self.assertEqual(payload["status"], "error")
+        self.assertEqual(payload["reason"]["code"], "deadline_exceeded")
+        self.assertIsNone(payload["result"])
+        self.assertTrue(evaluator.cancelled)
+
+    def test_server_deadline_rejects_post_deadline_sync_result(self):
+        evaluator = _SlowEvaluator(0.1, block=True)
+        request = {
+            "schema_version": 1, "operation": "ofi_exceedance", "symbol": "SOLUSDT",
+            "venue": "futures", "target_price": "101.005", "horizon": "15m",
+            "interval_seconds": 10, "fit_window_minutes": 20,
+            "distribution_lookback_minutes": 20,
+        }
+        async def call():
+            app = scenario_server.create_app(evaluator)
+            async with TestClient(TestServer(app)) as client:
+                resp = await client.post("/v1/market/calculate", json=request)
+                return resp.status, await resp.json()
+        with patch.dict(os.environ, {
+            "SCENARIO_SERVICE_ENABLED": "true",
+            "SCENARIO_REQUEST_DEADLINE_S": "0.02",
+        }):
+            status, payload = asyncio.run(call())
+        self.assertEqual(status, 503)
+        self.assertEqual(payload["reason"]["code"], "deadline_exceeded")
+        self.assertIsNone(payload["result"])
+
+    def test_request_deadline_env_falls_back_safely(self):
+        for raw in ("", "not-a-number", "0", "-1", "999"):
+            with patch.dict(os.environ, {"SCENARIO_REQUEST_DEADLINE_S": raw}):
+                self.assertEqual(
+                    scenario_server._request_deadline_s(),
+                    scenario_server.DEFAULT_REQUEST_DEADLINE_S,
+                )
 
 
 class ComposeScenarioRouteTests(unittest.TestCase):
