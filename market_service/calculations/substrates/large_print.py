@@ -14,10 +14,22 @@ from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Iterable, Sequence
+from decimal import Decimal, localcontext
 from typing import Any
-import time
+
+from market_service.microstructure.fitting_common import ARITHMETIC
 
 _TIERS_DEFAULT = (("large", 50.0), ("huge", 200.0), ("whale", 500.0))
+
+
+def _anchored_tape(
+    trades: Iterable[dict], now_ms: int | None,
+) -> tuple[Sequence[dict], int]:
+    """Retain one-shot iterators for timestamp discovery and repeated window scans."""
+    rows = trades if isinstance(trades, Sequence) else tuple(trades)
+    if now_ms is None:
+        now_ms = max((int(t["ts"]) for t in rows), default=0)
+    return rows, now_ms
 
 
 def tiered_large_flow(
@@ -31,42 +43,51 @@ def tiered_large_flow(
     Filter-centered: trades are first FILTERED by tier size (large >= 50,
     huge >= 200, whale >= 500) then aggregated by notional + count over each
     trailing window (5m / 15m / 4h). ``trades`` are normalized dicts with
-    ``ts``, ``qty``, ``price``, ``is_buyer_maker``. Returns
-    {f"flow_{w}min": {...}} plus the per-minute buckets.
+    ``ts``, ``qty``, ``price``, ``is_buyer_maker``. Windows include both
+    endpoints. USD totals round once per window. The sell/buy notional
+    ratio is undefined when there is no buy notional.
     """
-    if now_ms is None:
-        now_ms = max((int(t["ts"]) for t in trades), default=0)
+    trades, now_ms = _anchored_tape(trades, now_ms)
+    with localcontext(ARITHMETIC):
+        return _tier_totals(trades, now_ms, windows_min, tiers)
 
-    per_min: dict[int, dict] = defaultdict(lambda: {"b": 0.0, "s": 0.0})
+
+def _tier_totals(
+    trades: Sequence[dict], now_ms: int, windows_min: Sequence[int],
+    tiers: Sequence[tuple[str, float]],
+) -> dict[str, dict]:
+    minute_ms = 60_000
+    max_age = max(windows_min, default=0) * minute_ms
+    per_min: dict[int, dict] = defaultdict(lambda: defaultdict(int))
     for t in trades:
-        ts = int(t["ts"])
-        bucket = ts // 60000 * 60000
-        notional = float(t["qty"]) * float(t["price"])
-        side = "s" if t.get("is_buyer_maker") else "b"
-        per_min[bucket][side] += notional
+        age = now_ms - int(t["ts"])
+        if not 0 <= age <= max_age:
+            continue
+        # Group by the smallest whole-minute lookback that includes this
+        # print, so even an anchor partway through a minute is exact.
+        bucket = per_min[(age + minute_ms - 1) // minute_ms]
+        qty = float(t["qty"])
+        notional = Decimal(str(t["qty"])) * Decimal(str(t["price"]))
+        side = "sell" if t.get("is_buyer_maker") else "buy"
+        bucket[side] += notional
         for name, threshold in tiers:
-            if float(t["qty"]) >= threshold:
-                per_min[bucket][name + (side if side != "s" else "s")] = (
-                    per_min[bucket].get(name + side, 0.0) + notional
-                )
-                per_min[bucket][name + side + "_n"] = per_min[bucket].get(name + side + "_n", 0) + 1
+            if qty >= threshold:
+                bucket[f"{name}_{side}_usd"] += notional
+                bucket[f"{name}_{side}_n"] += 1
 
     def _aggregate(window_min: int) -> dict:
-        cutoff = now_ms - window_min * 60 * 1000
         acc: dict = {"window_min": window_min}
-        total_buy = total_sell = 0.0
-        for m, d in per_min.items():
-            if m < cutoff:
-                continue
-            total_buy += d.get("b", 0.0)
-            total_sell += d.get("s", 0.0)
+        parts = [d for age_min, d in per_min.items() if age_min <= window_min]
+        if parts:
             for name, _ in tiers:
-                for side in ("b", "s"):
-                    key_usd = f"{name}_{'buy' if side=='b' else 'sell'}_usd"
-                    key_n = f"{name}_{'buy' if side=='b' else 'sell'}_n"
-                    acc[key_usd] = round(acc.get(key_usd, 0.0) + d.get(f"{name}{side}", 0.0), 0)
-                    acc[key_n] = acc.get(key_n, 0) + d.get(f"{name}{side}_n", 0)
-        acc["sell_to_buy_ratio"] = round(total_sell / max(total_buy, 1), 3)
+                for side in ("buy", "sell"):
+                    key_usd = f"{name}_{side}_usd"
+                    key_n = f"{name}_{side}_n"
+                    acc[key_usd] = float(round(sum(d.get(key_usd, 0) for d in parts)))
+                    acc[key_n] = sum(d.get(key_n, 0) for d in parts)
+        total_buy = sum(d.get("buy", 0) for d in parts)
+        total_sell = sum(d.get("sell", 0) for d in parts)
+        acc["sell_to_buy_ratio"] = float(round(total_sell / total_buy, 3)) if total_buy else None
         return acc
 
     return {f"flow_{w}min": _aggregate(w) for w in windows_min}
@@ -98,8 +119,7 @@ def seller_aggression_classify(
     ``trades`` are normalized dicts with ``ts``, ``qty``,
     ``is_buyer_maker``. Legacy source: seller_wall_check.py:162-240.
     """
-    if now_ms is None:
-        now_ms = max((int(t["ts"]) for t in trades), default=0)
+    trades, now_ms = _anchored_tape(trades, now_ms)
     cutoff_ms = now_ms - window_min * 60 * 1000
 
     big_buys = 0
@@ -113,7 +133,7 @@ def seller_aggression_classify(
             qty = float(t["qty"])
         except (TypeError, ValueError, KeyError):
             continue
-        if ts < cutoff_ms:
+        if not cutoff_ms <= ts <= now_ms:
             continue
         trades_in_window += 1
         if qty >= min_print_qty:
@@ -177,8 +197,7 @@ def multi_window_aggression(
     companion to ``seller_aggression_classify`` so the large_print worker
     can report aggression regime per horizon, not only the single 5m view.
     """
-    if now_ms is None:
-        now_ms = max((int(t["ts"]) for t in trades), default=int(time.time() * 1000))
+    trades, now_ms = _anchored_tape(trades, now_ms)
     out: dict[str, Any] = {}
     for w in windows_min:
         out[w] = seller_aggression_classify(

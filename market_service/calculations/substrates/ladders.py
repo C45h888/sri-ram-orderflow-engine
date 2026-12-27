@@ -10,12 +10,19 @@ Boards are lists of ``(price, qty)`` pairs.
 from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
+from decimal import Decimal, localcontext
 from typing import Any
+
+from market_service.microstructure.fitting_common import ARITHMETIC
+from market_service.microstructure.tick import band_edges
 
 
 def absorption_ladder(bids: Iterable[Sequence[float]], price: float, count: int = 15) -> list[dict]:
     """Cumulative nearest bids below price — how much passive bid is beneath."""
-    near = sorted((float(p), float(q)) for p, q in bids if float(p) < price)
+    near = sorted(
+        ((float(p), float(q)) for p, q in bids if float(p) < price),
+        key=lambda level: level[0], reverse=True,
+    )
     cum = 0.0
     out: list[dict] = []
     for p, q in near[:count]:
@@ -83,8 +90,8 @@ def ask_wall_ladder(
 ) -> dict[str, Any]:
     """Ask-wall ladder: per-bucket ask depth above price with cumulative notional.
 
-    Buckets of width ``step`` starting at ``price`` upward to ``hi_limit``
-    (default: ``price + max_buckets * step``). Each bucket reports level
+    Half-open buckets of width ``step`` starting at ``price``. The final start
+    may equal ``hi_limit`` (default: ``price + max_buckets * step``). Each bucket reports level
     count, qty, notional, and the running cumulative notional. Legacy
     source: wall_analysis.py:83-112.
 
@@ -93,15 +100,18 @@ def ask_wall_ladder(
     if step <= 0:
         raise ValueError("step must be positive")
     asks = [(float(p), float(q)) for p, q in asks]
-    if hi_limit is None:
-        hi_limit = price + max_buckets * step
+    # Generate edges on the decimal grid. Repeated binary increments can
+    # put exact boundary prices into the preceding bucket.
+    with localcontext(ARITHMETIC):
+        start = Decimal(str(price))
+        width = Decimal(str(step))
+        limit = start + max_buckets * width if hi_limit is None else Decimal(str(hi_limit))
+        edges = band_edges(start, limit, width)
 
     zones: list[dict] = []
     cum_notional = 0.0
     total_qty = 0.0
-    z = price
-    while z < hi_limit + 1e-9:
-        z_hi = z + step
+    for z, z_hi in zip(edges, edges[1:]):
         levels = [(p, q) for p, q in asks if z <= p < z_hi]
         qty = sum(q for _, q in levels)
         notional = sum(p * q for p, q in levels)
@@ -110,11 +120,10 @@ def ask_wall_ladder(
         zones.append({"lo": z, "hi": z_hi, "n_levels": len(levels),
                       "qty": qty, "notional": notional,
                       "cum_notional": cum_notional})
-        z += step
 
     return {
         "price": price,
-        "hi_limit": hi_limit,
+        "hi_limit": float(limit),
         "step": step,
         "zones": zones,
         "total_qty": total_qty,

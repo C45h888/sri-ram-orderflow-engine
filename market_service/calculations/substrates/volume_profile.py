@@ -11,6 +11,8 @@ from __future__ import annotations
 from collections import defaultdict
 from collections.abc import Iterable
 
+from market_service.microstructure.tick import nearest_bucket
+
 VALUE_AREA_RATIO = 0.70  # share of total volume that defines the value area
 
 
@@ -26,7 +28,7 @@ def build_volume_profile(trades: Iterable[dict], bucket_size: float = 0.05) -> d
     buckets: dict[str, dict] = defaultdict(
         lambda: {"price": 0.0, "buy": 0.0, "sell": 0.0, "n": 0, "buy_n": 0, "sell_n": 0})
     for t in trades:
-        b = round(round(float(t["price"]) / bucket_size) * bucket_size, 10)
+        b = nearest_bucket(float(t["price"]), bucket_size)
         d = buckets[repr(b)]
         d["price"] = b
         d["n"] += 1
@@ -61,11 +63,9 @@ def volume_profile_summary(buckets: dict[str, dict]) -> dict | None:
             break
     vah, val = max(va_prices), min(va_prices)
     # HVN = top-decile volume buckets; LVN = sparse (gap) buckets.
-    # Clamp the threshold index: a profile with <2 buckets (quiet window,
-    # single price bucket) must not raise IndexError.
-    vols = sorted((d["buy"] + d["sell"]) for d in buckets.values())
-    hvn_idx = min(max(1, len(vols) // 10), len(vols) - 1)
-    hvn_threshold = vols[hvn_idx]
+    # Take at least the largest bucket and retain every tie at the cutoff.
+    boundary = sorted_by_vol[max(1, len(sorted_by_vol) // 10) - 1]
+    hvn_threshold = boundary["buy"] + boundary["sell"]
     hvn = sorted(float(d["price"]) for d in buckets.values() if (d["buy"] + d["sell"]) >= hvn_threshold)
     mean_vol = total_vol / len(buckets)
     lvn = sorted(float(d["price"]) for d in buckets.values() if (d["buy"] + d["sell"]) < mean_vol * 0.3)

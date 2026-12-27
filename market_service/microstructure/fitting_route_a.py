@@ -27,6 +27,8 @@ from .contracts import (
 from .ofi import DEPTH_ESTIMATOR
 from .fitting_common import PRECISION, MIN_OBSERVATIONS, input_hash, _fit_id
 
+SENSITIVITY_MODEL_VERSION = "ofi-queue-sensitivity-v2"
+
 
 def build_observations(
     intervals: list[OFIInterval], *, tick_size: Decimal, sensitivity: bool = False,
@@ -119,11 +121,17 @@ def fit_price_impact(
     observations, excluded = build_observations(
         intervals, tick_size=tick_size, sensitivity=sensitivity, events=events,
     )
-    digest = input_hash(intervals, {
+    config: dict[str, Any] = {
         "symbol": symbol.upper(), "venue": venue, "tick_size": str(tick_size),
         "interval_seconds": interval_seconds, "sensitivity": sensitivity,
         "min_observations": min_observations,
-    })
+    }
+    if sensitivity:
+        # Equal full-interval OFI can hide different queue-only flows. Bind
+        # exactly the consumed regressors in the interval order already hashed.
+        config["sensitivity_model_version"] = SENSITIVITY_MODEL_VERSION
+        config["queue_ofi"] = [format(row.ofi, "f") for row in observations]
+    digest = input_hash(intervals, config)
 
     def _make(alpha: Decimal, beta: Decimal, stderr: Decimal | None, r2: Decimal | None,
               resid_std: Decimal | None, hetero: bool, mean_ad: Decimal | None,
@@ -137,7 +145,8 @@ def fit_price_impact(
             n_observations=n_obs, excluded_observations=excluded,
             r2=r2, residual_std=resid_std, heteroskedasticity_flag=hetero,
             mean_ad=mean_ad, price_unit="ticks", tick_size=tick_size,
-            input_hash=digest, model_version=FIT_MODEL_VERSION,
+            input_hash=digest,
+            model_version=SENSITIVITY_MODEL_VERSION if sensitivity else FIT_MODEL_VERSION,
             sensitivity=sensitivity, status=status,
         )
 

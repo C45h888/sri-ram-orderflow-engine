@@ -13,7 +13,10 @@ from __future__ import annotations
 import statistics
 from collections import defaultdict
 from collections.abc import Iterable, Sequence
+from decimal import Decimal
 from typing import Any
+
+from market_service.microstructure.tick import band_edges, nearest_bucket
 
 
 def rolling_density(levels: Iterable[Sequence[float]], width: float, side: str) -> list[dict]:
@@ -71,6 +74,7 @@ def find_keystone(
 
     Legacy sources: deep_keystone (band ``[px-0.50, px-0.05]``), keystone_scan.
     """
+    bids = [(float(p), float(q)) for p, q in bids]
     lo, hi = price + lo_offset, price + hi_offset
     seen: set[float] = set()
     candidates: list[dict] = []
@@ -133,16 +137,15 @@ def zone_ratio_grid(book: dict, lo: float, hi: float, step: float = 0.05) -> lis
     bids = [(float(p), float(q)) for p, q in book.get("bids", [])]
     asks = [(float(p), float(q)) for p, q in book.get("asks", [])]
     zones: list[dict] = []
-    z = round(lo / step) * step
-    while z <= hi + 1e-9:
-        z_hi = z + step
+    start = nearest_bucket(lo, step)
+    edges = band_edges(Decimal(str(start)), Decimal(str(hi)), Decimal(str(step)))
+    for z, z_hi in zip(edges, edges[1:]):
         bq = sum(q for p, q in bids if z <= p < z_hi)
         aq = sum(q for p, q in asks if z <= p < z_hi)
-        ratio = bq / aq if aq else (None if bq == 0 else float("inf"))
+        ratio = bq / aq if aq else None
         flag = "BID" if bq > aq * 3 else ("ASK" if aq > bq * 3 else "")
         zones.append({"lo": z, "hi": z_hi, "bid_qty": bq, "ask_qty": aq,
                       "net": bq - aq, "ratio": ratio, "flag": flag})
-        z += step
     return zones
 
 
@@ -155,7 +158,7 @@ def zone_buy_sell(trades: Iterable[dict], lo: float, hi: float, step: float = 0.
         price = float(t["price"])
         if not (lo <= price <= hi):
             continue
-        bucket = round(round(price / step) * step, 10)
+        bucket = nearest_bucket(price, step)
         qty = float(t["qty"])
         if t.get("is_buyer_maker"):
             zones[bucket]["sell"] += qty

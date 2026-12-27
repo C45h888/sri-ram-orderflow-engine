@@ -11,13 +11,13 @@ import hashlib
 import json
 import re
 from dataclasses import asdict, dataclass, replace
-from decimal import Context, Decimal, localcontext
+from decimal import Decimal, localcontext
 from typing import Literal
 
 from market_service.microstructure.contracts import (
     MICROSTRUCTURE_SCHEMA_VERSION, BestQuoteState, OrderBookEvent,
 )
-from market_service.microstructure.fitting_common import PRECISION
+from market_service.microstructure.fitting_common import ARITHMETIC
 from market_service.microstructure.ofi import event_contribution
 from market_service.microstructure.target_replay import MAX_EVENT_GAP_MS
 from market_service.runtime.scope import Scope
@@ -29,7 +29,6 @@ MAX_ROWS = 50_000
 MAX_SPANS = 512
 MAX_SPAN_MS = 24 * 60 * 60_000
 MAX_FRAME_BYTES = 64 * 1024 * 1024
-ARITHMETIC = Context(prec=PRECISION)
 _PRIORITY = {"postgres": 0, "redis": 1, "fixture": 2}
 _QUOTE_VALUES = ("bid_price", "bid_qty", "ask_price", "ask_qty")
 _DECIMAL = re.compile(r"-?[0-9]{1,16}(?:\.[0-9]{1,18})?")

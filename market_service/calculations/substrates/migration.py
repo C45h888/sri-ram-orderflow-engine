@@ -10,7 +10,18 @@ from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Iterable
+from decimal import Decimal, localcontext
 from typing import Any
+
+from market_service.microstructure.fitting_common import ARITHMETIC
+from market_service.microstructure.tick import nearest_bucket
+
+
+def _direction(current: float, previous: float, width: float) -> str:
+    with localcontext(ARITHMETIC):
+        change = Decimal(str(current)) - Decimal(str(previous))
+        limit = Decimal(str(width))
+        return "UP" if change > limit else "DOWN" if change < -limit else "FLAT"
 
 
 def hourly_keystone_migration(trades: Iterable[dict], bucket_size: float = 0.05,
@@ -32,7 +43,7 @@ def hourly_keystone_migration(trades: Iterable[dict], bucket_size: float = 0.05,
             d["sell"] += qty
         else:
             d["buy"] += qty
-            d["buys_by_px"][round(float(t["price"]) / bucket_size) * bucket_size] += qty
+            d["buys_by_px"][nearest_bucket(float(t["price"]), bucket_size)] += qty
 
     rows: list[dict] = []
     prev_k = None
@@ -42,8 +53,7 @@ def hourly_keystone_migration(trades: Iterable[dict], bucket_size: float = 0.05,
         keystone = max(buys_by_px, key=buys_by_px.get) if buys_by_px else None
         direction = None
         if keystone is not None and prev_k is not None:
-            diff = keystone - prev_k
-            direction = "UP" if diff > width else ("DOWN" if diff < -width else "FLAT")
+            direction = _direction(keystone, prev_k, width)
         rows.append({"hour_start_ms": hr, "keystone": keystone, "buy_vol": d["buy"],
                      "sell_vol": d["sell"], "migration": direction})
         if keystone is not None:
@@ -98,8 +108,7 @@ def keystone_cycle_migration(
     for ts, kp in rows:
         direction: str | None = None
         if prev is not None:
-            diff = kp - prev
-            direction = "UP" if diff > width else ("DOWN" if diff < -width else "FLAT")
+            direction = _direction(kp, prev, width)
         cycles.append({"cycle_ts": ts, "keystone": kp, "migration": direction})
         prev = kp
 

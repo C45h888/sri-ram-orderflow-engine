@@ -2,27 +2,28 @@
 
 The Route A fit and OFI distribution have separate lookbacks. Only contiguous,
 closed, exact-feed buckets can supply rolling horizon OFI. Windows overlap and
-are not independent trials. Score the signed model-implied move ``n*alpha +
-beta*sum(OFI)`` on the requested side (not necessarily the same side of OFI
-when beta is negative). This is a historical flow exceedance, never a target-
-touch probability; applying one base-interval beta across the horizon assumes
-unproved linear impact scaling. Beta ± 1.96 HC0 SE is a sensitivity exercise,
-not a price confidence band. Optional Route B shares the same flow windows and
+are not independent trials. Inclusive comparisons use the reported OFI
+requirement and reverse the tail for a negative fitted slope. This historical
+frequency measures flow exceedance. Target touches are outside its scope.
+Applying one base-interval beta across the horizon assumes unproved linear
+impact scaling. Beta ± 1.96 HC0 SE measures sensitivity to the fitted slope.
+Optional Route B shares the same flow windows and
 Route A intercept, replaces beta with the prior depth fit at the latest
 eligible closed depth, and has no propagated uncertainty.
 """
 
 from __future__ import annotations
 
-from collections import deque
 from decimal import Decimal, localcontext
 from typing import Any
 
-from market_service.microstructure.contracts import OFIInterval
 from market_service.microstructure.fitting_common import (
     MIN_SCENARIO_WINDOWS, PRECISION, _scenario_required_ofi,
 )
 from market_service.microstructure.microprice import mid
+from market_service.microstructure.scenario_flow import (
+    METHOD_VERSION, beta_sensitivity as _sensitivity, inclusive_hits, rolling_ofi as _rolling_ofi,
+)
 
 from .contracts import CalculationEnvelope, OFIRequest, _parse_ofi, decimal_text, wire_value
 from .frame import ARITHMETIC, FrozenFrame
@@ -31,63 +32,6 @@ from .impact import (
     interval_coverage, latest_exact_interval, select_closed_intervals, unavailable_component,
 )
 from .operation import POLICY_VERSION, Operation, RunContext, insufficient, refused
-
-METHOD_VERSION = "ofi-exceedance-v2"
-
-
-def _rolling_ofi(
-    intervals: list[OFIInterval], *, horizon_intervals: int, interval_ms: int,
-) -> tuple[list[Decimal], int]:
-    """Linear-time rolling sums; reset on either quality or grid discontinuity."""
-    if horizon_intervals <= 0 or interval_ms <= 0:
-        raise ValueError("positive horizon and interval sizes are required")
-    active: deque[Decimal] = deque()
-    total = Decimal(0)
-    sums = []
-    previous_end = None
-    for item in intervals:
-        exact = (item.quality == "exact_feed" and item.event_count > 0
-                 and item.end_ts_ms - item.start_ts_ms == interval_ms)
-        if not exact or (previous_end is not None and item.start_ts_ms != previous_end):
-            active.clear()
-            total = Decimal(0)
-        previous_end = item.end_ts_ms
-        if not exact:
-            continue
-        if len(active) == horizon_intervals:
-            total -= active.popleft()
-        active.append(item.ofi)
-        total += item.ofi
-        if len(active) == horizon_intervals:
-            sums.append(total)
-    possible = max(0, len(intervals) - horizon_intervals + 1)
-    return sums, possible - len(sums)
-
-
-def _hits(
-    sums: list[Decimal], delta_ticks: Decimal, drift_ticks: Decimal, beta: Decimal,
-) -> int:
-    if delta_ticks > 0:
-        return sum(drift_ticks + beta * total >= delta_ticks for total in sums)
-    return sum(drift_ticks + beta * total <= delta_ticks for total in sums)
-
-
-def _sensitivity(
-    sums: list[Decimal], delta_ticks: Decimal, drift_ticks: Decimal,
-    beta: Decimal, stderr_beta: Decimal | None,
-) -> tuple[list[Decimal] | None, list[Decimal] | None, str | None]:
-    if stderr_beta is None:
-        return None, None, "standard_error_unavailable"
-    half_width = Decimal("1.96") * stderr_beta
-    edges = (beta - half_width, beta + half_width)
-    requirements = []
-    for edge in edges:
-        required = _scenario_required_ofi(delta_ticks, drift_ticks, edge)
-        if required is None or edge * beta <= 0:
-            return None, None, "beta_band_crosses_zero" if edge * beta <= 0 else "beta_band_near_zero"
-        requirements.append(required)
-    rates = [Decimal(_hits(sums, delta_ticks, drift_ticks, edge)) / Decimal(len(sums)) for edge in edges]
-    return sorted(requirements), sorted(rates), None
 
 
 def run_ofi_exceedance(request: OFIRequest, ctx: RunContext) -> dict[str, Any]:
@@ -110,11 +54,8 @@ def run_ofi_exceedance(request: OFIRequest, ctx: RunContext) -> dict[str, Any]:
     fit_intervals = [item for item in closed if item.start_ts_ms >= ctx.as_of_ms - fit_window_ms]
     distribution = [item for item in closed if item.start_ts_ms >= ctx.as_of_ms - distribution_window_ms]
     horizon_intervals = request.horizon_ms // interval_ms
-    with localcontext(ARITHMETIC):
-        # Quote quantities and event budgets make OFI summation exact at this
-        # precision; incrementally removing a bucket does not round the sum.
-        sums, degraded = _rolling_ofi(distribution, horizon_intervals=horizon_intervals,
-                                     interval_ms=interval_ms)
+    sums, degraded = _rolling_ofi(distribution, horizon_intervals=horizon_intervals,
+                                  interval_ms=interval_ms)
     overlap_intervals = sum(item.start_ts_ms >= ctx.as_of_ms - min(fit_window_ms, distribution_window_ms)
                             for item in closed)
     usable = len(sums)
@@ -137,7 +78,7 @@ def run_ofi_exceedance(request: OFIRequest, ctx: RunContext) -> dict[str, Any]:
         required_ofi = _scenario_required_ofi(delta_ticks, drift_ticks, fit.beta)
         if required_ofi is None:
             raise insufficient("fit_unusable", detail="beta_zero")
-        hits = _hits(sums, delta_ticks, drift_ticks, fit.beta)
+        hits = inclusive_hits(sums, required_ofi, delta_ticks=delta_ticks, beta=fit.beta)
         exceedance = Decimal(hits) / Decimal(usable)
         requirement_band, exceedance_band, band_reason = _sensitivity(
             sums, delta_ticks, drift_ticks, fit.beta, fit.stderr_beta,
@@ -158,7 +99,7 @@ def run_ofi_exceedance(request: OFIRequest, ctx: RunContext) -> dict[str, Any]:
                 if required_b is None:
                     route_b = unavailable_component("implied_beta_unusable")
                 else:
-                    hits_b = _hits(sums, delta_ticks, drift_ticks, implied)
+                    hits_b = inclusive_hits(sums, required_b, delta_ticks=delta_ticks, beta=implied)
                     route_b = {"status": "ok", "reason": None, "result": {
                         "beta_implied": implied, "required_ofi": required_b,
                         "exceedance": Decimal(hits_b) / Decimal(usable), "hits": hits_b,

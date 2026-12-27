@@ -14,6 +14,8 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any
 
+from market_service.microstructure.tick import nearest_bucket
+
 _ROUND_ANCHOR_TOL = 0.02
 
 
@@ -87,7 +89,7 @@ def derive_round_anchors(
     # Round the price to the nearest step first so anchors align with
     # the visible round-number lattice; otherwise micro-priced instruments
     # drift away from the grid.
-    center = round(price / step) * step
+    center = nearest_bucket(price, step)
 
     anchors: list[dict] = []
     for offset in range(-depth_below, depth_above + 1):

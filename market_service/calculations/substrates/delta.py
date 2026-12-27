@@ -8,9 +8,15 @@ list); deterministic and bias-free.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
-from typing import Any
+import math
 import time
+from bisect import bisect_right
+from collections.abc import Iterable, Sequence
+from decimal import Decimal, ROUND_FLOOR, localcontext
+from typing import Any
+
+from market_service.microstructure.fitting_common import ARITHMETIC
+from market_service.microstructure.tick import band_edges
 
 
 def _pairs(levels: Iterable[Sequence[float]] | None) -> list[tuple[float, float]]:
@@ -39,6 +45,15 @@ def wall_imbalance(levels: Iterable[Sequence[float]], lo: float, hi: float) -> f
     return s  # range -1..+1 won't apply — qty is unbounded; see range_imbalance()
 
 
+def _band_quantities(levels: Iterable, edges: list[float]) -> list[float]:
+    amounts = [0.0] * (len(edges) - 1)
+    for price, qty in _pairs(levels):
+        index = bisect_right(edges, price) - 1
+        if 0 <= index < len(amounts):
+            amounts[index] += qty
+    return amounts
+
+
 def range_imbalance(
     book: dict[str, Any],
     price: float,
@@ -52,36 +67,27 @@ def range_imbalance(
     contribute 0. The band grid lives here so callers don't have to compute
     the geometric banding themselves.
     """
-    if half_range <= 0:
-        raise ValueError("half_range must be positive")
-    if band_step <= 0:
-        raise ValueError("band_step must be positive")
-    # Floor the lower band to band_step so the grid aligns across runs.
-    lo = (int((price - half_range) / band_step)) * band_step
-    hi = (int((price + half_range) / band_step) + 1) * band_step
-
-    bids = _pairs(book.get("bids"))
-    asks = _pairs(book.get("asks"))
-
-    bands: list[dict[str, Any]] = []
-    sum_imb = 0.0
-    z = lo
-    while z < hi:
-        band_lo, band_hi = z, z + band_step
-        bq = sum(q for p, q in bids if band_lo <= p < band_hi)
-        aq = sum(q for p, q in asks if band_lo <= p < band_hi)
-        s = bq + aq
-        if s > 0:
-            imb = (bq - aq) / s  # -1..+1
-        else:
-            imb = 0.0
+    if any(isinstance(v, bool) or not math.isfinite(v) for v in (price, half_range, band_step)):
+        raise ValueError("price, half_range and band_step must be finite numbers")
+    if half_range <= 0 or band_step <= 0:
+        raise ValueError("half_range and band_step must be positive")
+    # Include the buckets containing both endpoints of the requested range.
+    # Each level, including an exact edge, belongs to at most one bucket.
+    with localcontext(ARITHMETIC):
+        center, half, step = (Decimal(str(v)) for v in (price, half_range, band_step))
+        first = ((center - half) / step).to_integral_value(rounding=ROUND_FLOOR)
+        edges = band_edges(first * step, center + half, step)
+    lo, hi = edges[0], edges[-1]
+    bids = _band_quantities(book.get("bids") or (), edges)
+    asks = _band_quantities(book.get("asks") or (), edges)
+    bands = []
+    for i, (bq, aq) in enumerate(zip(bids, asks)):
+        total = bq + aq
         bands.append({
-            "lo": band_lo, "hi": band_hi,
-            "bid_qty": bq, "ask_qty": aq,
-            "imbalance": imb,
+            "lo": edges[i], "hi": edges[i + 1], "bid_qty": bq, "ask_qty": aq,
+            "imbalance": (bq - aq) / total if total > 0 else 0.0,
         })
-        sum_imb += imb
-        z += band_step
+    sum_imb = math.fsum(row["imbalance"] for row in bands)
 
     return {
         "price": price,
@@ -185,13 +191,8 @@ def delta_variable(
     grid = range_imbalance(book, price, half_range=half_range, band_step=band_step)
     fa = flow_alignment(taker_buy_sell)
 
-    # Legacy single-value wall imbalance over the whole half-range.
-    bids = _pairs(book.get("bids"))
-    asks = _pairs(book.get("asks"))
-    lo = grid["range"]["lo"]
-    hi = grid["range"]["hi"]
-    sum_b = sum(q for p, q in bids if lo <= p <= hi)
-    sum_a = sum(q for p, q in asks if lo <= p <= hi)
+    sum_b = math.fsum(band["bid_qty"] for band in grid["bands"])
+    sum_a = math.fsum(band["ask_qty"] for band in grid["bands"])
     s = sum_b + sum_a
     wall_imb = (sum_b - sum_a) / s if s > 0 else 0.0  # -1..+1
 
@@ -229,23 +230,6 @@ def delta_state(delta: float) -> str:
     return "SELLERS_IN_CONTROL"
 
 
-def _window_delta(
-    bids: Sequence[Sequence[float]],
-    asks: Sequence[Sequence[float]],
-    price: float,
-    half_range: float,
-    band_step: float,
-) -> dict[str, float]:
-    """Signed wall-imbalance over one book slice — the per-window core."""
-    lo = (int((price - half_range) / band_step)) * band_step
-    hi = (int((price + half_range) / band_step) + 1) * band_step
-    sum_b = sum(q for p, q in _pairs(bids) if lo <= p <= hi)
-    sum_a = sum(q for p, q in _pairs(asks) if lo <= p <= hi)
-    s = sum_b + sum_a
-    wall_imb = (sum_b - sum_a) / s if s > 0 else 0.0
-    return {"wall_imbalance": wall_imb, "bid_qty": sum_b, "ask_qty": sum_a}
-
-
 def multi_timeframe_delta(
     book: dict[str, Any],
     taker_buy_sell: list[dict[str, Any]] | None,
@@ -257,24 +241,10 @@ def multi_timeframe_delta(
     half_range: float = 0.75,
     band_step: float = 0.10,
 ) -> dict[str, Any]:
-    """Compute DELTA aggregate over 5m / 15m / 4h (240m) horizons.
+    """Combine live flow with the newest eligible WS slice in each horizon.
 
-    The 4h horizon is the delta *movement* over the runtime retention window:
-    because older evidence is pruned at 4h, the 4h delta is exactly the
-    signed DELTA across the in-memory book history — the interval change
-    between the oldest and newest WS book in window, plus the live flow.
-
-    For each horizon:
-      - ``5m``   : aggregate the WS book deltas inside the last 5 minutes;
-                   fall back to the single live book when no WS series.
-      - ``15m``  : aggregate across the last 15 minutes of WS deltas.
-      - ``4h``   : the full retained (pruned-at-4h) history — delta movement
-                   from the oldest usable WS book to the newest.
-
-    Returns a dict keyed by ``deltas: {5m/15m/4h}`` (each signed -2..+2),
-    plus a per-window breakdown. When no WS data exists, every horizon falls
-    back to the live single book delta (the pre-WS behavior), so the delta
-    substrate degrades gracefully rather than fabricating a multi-scale value.
+    If no slice falls within [cutoff, now_ms], retain the live single-book
+    diagnostic with deltas_in_window=0. Horizons can select the same slice.
     """
     if now_ms is None:
         now_ms = int(time.time() * 1000)
@@ -285,39 +255,30 @@ def multi_timeframe_delta(
     fa = live["flow_alignment"]
     live_state = delta_state(live["delta"])
 
-    # Aggregate WS deltas into per-horizon books. Each capture delta is a
-    # CUMULATIVE book snapshot (full $depth level set as of that update), so
-    # the right per-window aggregation is the NEWEST snapshot in-window —
-    # summing level-pairs across successive snapshots would double-count the
-    # same price level. We take the freshest cumulative book per horizon.
-    deltas: dict[str, dict[str, Any]] = {}
-    ws = ws_deltas or []
+    # Preserve the existing latest-slice diagnostic. A stored WS slice
+    # alone is not evidence of cumulative book depth or horizon movement.
+    deltas: dict[int, dict[str, Any]] = {}
+    ws = [row for row in ws_deltas or ()
+          if type(row.get("exchange_ts_ms")) is int and 0 < row["exchange_ts_ms"] <= now_ms]
     if ws:
-        # ws_deltas are newest-first (build_ws_surface sorts by ts desc).
+        newest = max(ws, key=lambda row: row["exchange_ts_ms"])
+        grid = range_imbalance(newest, price, half_range=half_range, band_step=band_step)
+        bid = math.fsum(b["bid_qty"] for b in grid["bands"])
+        ask = math.fsum(b["ask_qty"] for b in grid["bands"])
+        imbalance = (bid - ask) / (bid + ask) if bid + ask > 0 else 0.0
         for h in horizons_min:
             cutoff = now_ms - h * 60 * 1000
-            newest = None
-            for d in ws:
-                if (d.get("exchange_ts_ms") or 0) >= cutoff:
-                    newest = d
-                    break  # first (newest) in-window cumulative book
-                # ws is newest-first; once we pass the cutoff we can stop.
-                break
-            if newest is not None:
-                agg = _window_delta(
-                    newest.get("bids") or [], newest.get("asks") or [],
-                    price, half_range, band_step,
-                )
-                d = agg["wall_imbalance"] + fa
-                deltas[h] = {
-                    "delta": round(d, 4),
-                    "wall_imbalance": round(agg["wall_imbalance"], 4),
-                    "flow_alignment": round(fa, 4),
-                    "window_min": h,
-                    "deltas_in_window": sum(
-                        1 for x in ws if (x.get("exchange_ts_ms") or 0) >= cutoff),
-                    "state": delta_state(d),
-                }
+            if newest["exchange_ts_ms"] < cutoff:
+                continue
+            d = imbalance + fa
+            deltas[h] = {
+                "delta": round(d, 4),
+                "wall_imbalance": round(imbalance, 4),
+                "flow_alignment": round(fa, 4),
+                "window_min": h,
+                "deltas_in_window": sum(row["exchange_ts_ms"] >= cutoff for row in ws),
+                "state": delta_state(d),
+            }
     # Fallback: any horizon without a WS window uses the live single delta.
     for h in horizons_min:
         if h not in deltas:

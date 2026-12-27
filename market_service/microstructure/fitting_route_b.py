@@ -21,9 +21,46 @@ import hashlib
 import json
 from decimal import Decimal, localcontext
 
-from .contracts import FIT_MODEL_VERSION, DepthScalingFit, PriceImpactFit
+from .contracts import DepthScalingFit, PriceImpactFit
 from .ofi import DEPTH_ESTIMATOR
-from .fitting_common import PRECISION, MIN_DEPTH_BLOCKS, _fit_id
+from .fitting_common import ARITHMETIC, MIN_DEPTH_BLOCKS, _fit_id
+
+DEPTH_SCALING_MODEL_VERSION = "ofi-depth-scaling-v2"
+
+
+def _log_log_fit(
+    pairs: list[tuple[Decimal, Decimal]],
+) -> tuple[Decimal, Decimal, Decimal | None, Decimal | None] | None:
+    """Estimate c, lambda, HC0 slope error and R² on canonical (depth, beta) pairs."""
+    with localcontext(ARITHMETIC):
+        n = len(pairs)
+        xs = [ad.ln() for ad, _ in pairs]
+        if len(set(xs)) < 2:
+            return None
+        # Averaging rounded logs of a constant can introduce a fictitious
+        # response variance. The identifiable constant fit has undefined R².
+        first = pairs[0][1]
+        if all(beta == first for _, beta in pairs):
+            return first, Decimal(0), Decimal(0) if n > 2 else None, None
+        ys = [beta.ln() for _, beta in pairs]
+        if len(set(ys)) < 2:
+            # Distinct slopes collapsed at working precision.
+            return None
+        x_bar = sum(xs, Decimal(0)) / Decimal(n)
+        y_bar = sum(ys, Decimal(0)) / Decimal(n)
+        sxx = sum(((x - x_bar) ** 2 for x in xs), Decimal(0))
+        sxy = sum(((x - x_bar) * (y - y_bar) for x, y in zip(xs, ys)), Decimal(0))
+        sst = sum(((y - y_bar) ** 2 for y in ys), Decimal(0))
+        if sxx == 0:
+            return None
+        slope = sxy / sxx          # = −λ
+        intercept = y_bar - slope * x_bar  # = ln(c)
+        residuals = [y - intercept - slope * x for x, y in zip(xs, ys)]
+        ssr = sum((e ** 2 for e in residuals), Decimal(0))
+        r2 = (Decimal(1) - ssr / sst) if sst != 0 else None
+        hc0_var = sum(((e ** 2) * ((x - x_bar) ** 2) for e, x in zip(residuals, xs)), Decimal(0))
+        stderr_lambda = (hc0_var.sqrt() / sxx) if n > 2 else None
+        return intercept.exp(), -slope, stderr_lambda, r2
 
 
 def fit_depth_scaling(
@@ -36,65 +73,47 @@ def fit_depth_scaling(
     """Log-log fit ln(β_i) = ln(c) − λ·ln(AD_i) across estimation blocks.
 
     A single 30-minute window produces ONE β — depth scaling is unidentified
-    from one point. At least ``min_blocks`` blocks with positive β, positive
+    from one point. At least ``min_blocks`` distinct fits with positive β, positive
     AD, and at least two distinct AD values are required; otherwise the fit
-    is returned with status ``insufficient`` and null coefficients (never a
-    fabricated value).
+    is returned with status ``insufficient`` and null coefficients. Repeated
+    identities count once. Conflicting records for one ID invalidate the fit.
     """
-    usable = [
-        f for f in block_fits
-        if f.mean_ad is not None and f.mean_ad > 0 and f.beta > 0
-        and f.status in ("validated", "provisional")
-        and not f.sensitivity
-    ]
-    fit_ids = tuple(f.fit_id for f in block_fits)
+    by_id: dict[str, PriceImpactFit] = {}
+    conflicts: set[str] = set()
+    for block in block_fits:
+        prior = by_id.setdefault(block.fit_id, block)
+        if prior is not block and prior.to_dict() != block.to_dict():
+            conflicts.add(block.fit_id)
+
+    # Keep evidence references in caller order, but use the same canonical
+    # order for the digest and all finite-precision reductions.
+    fit_ids = tuple(by_id)
+    pairs: dict[str, tuple[Decimal, Decimal]] = {}
+    for key in sorted(by_id.keys() - conflicts):
+        fit = by_id[key]
+        if (fit.mean_ad is not None and fit.mean_ad > 0 and fit.beta > 0
+                and fit.status in ("validated", "provisional") and not fit.sensitivity):
+            pairs[key] = (fit.mean_ad, fit.beta)
     digest = hashlib.sha256(json.dumps({
-        "fit_ids": sorted(fit_ids), "model_version": FIT_MODEL_VERSION,
-        "min_blocks": min_blocks,
+        "fit_ids": sorted(fit_ids), "model_version": DEPTH_SCALING_MODEL_VERSION,
+        "symbol": symbol.upper(), "venue": venue, "depth_estimator": DEPTH_ESTIMATOR,
+        "min_blocks": min_blocks, "conflicting_fit_ids": sorted(conflicts),
+        "depth_beta": [
+            (key, format(ad, "f"), format(beta, "f")) for key, (ad, beta) in pairs.items()
+        ],
     }, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
 
-    def _make(c: Decimal | None, lam: Decimal | None, stderr: Decimal | None,
-              r2: Decimal | None, n_blocks: int, status: str) -> DepthScalingFit:
-        return DepthScalingFit(
-            fit_id=_fit_id("depth", digest), symbol=symbol.upper(), venue=venue,
-            c=c, lambda_=lam, stderr_lambda=stderr, n_blocks=n_blocks, r2=r2,
-            fit_ids=fit_ids, depth_estimator=DEPTH_ESTIMATOR,
-            model_version=FIT_MODEL_VERSION, status=status,
-        )
-
-    if len(usable) < min_blocks:
-        return _make(None, None, None, None, len(usable), "insufficient")
-    if len({f.mean_ad for f in usable}) < 2:
-        return _make(None, None, None, None, len(usable), "insufficient")
-
-    with localcontext() as ctx:
-        ctx.prec = PRECISION
-        # usable filter guarantees non-None positive mean_ad; materialize the
-        # narrowed values explicitly so the type checker sees Decimal, not
-        # Optional[Decimal].
-        pairs: list[tuple[Decimal, Decimal]] = []
-        for fit in usable:
-            ad = fit.mean_ad
-            assert ad is not None  # guaranteed by the usable filter above
-            pairs.append((ad, fit.beta))
-        xs = [ad.ln() for ad, _beta in pairs]
-        ys = [beta.ln() for _ad, beta in pairs]
-        n = len(usable)
-        x_bar = sum(xs, Decimal(0)) / Decimal(n)
-        y_bar = sum(ys, Decimal(0)) / Decimal(n)
-        sxx = sum(((x - x_bar) ** 2 for x in xs), Decimal(0))
-        sxy = sum(((x - x_bar) * (y - y_bar) for x, y in zip(xs, ys)), Decimal(0))
-        sst = sum(((y - y_bar) ** 2 for y in ys), Decimal(0))
-        if sxx == 0:
-            return _make(None, None, None, None, n, "insufficient")
-        slope = sxy / sxx          # = −λ
-        intercept = y_bar - slope * x_bar  # = ln(c)
-        lam = -slope
-        c = intercept.exp()
-        residuals = [y - intercept - slope * x for x, y in zip(xs, ys)]
-        ssr = sum((e ** 2 for e in residuals), Decimal(0))
-        r2 = (Decimal(1) - ssr / sst) if sst != 0 else None
-        hc0_var = sum(((e ** 2) * ((x - x_bar) ** 2) for e, x in zip(residuals, xs)), Decimal(0))
-        stderr_lambda = (hc0_var.sqrt() / sxx) if n > 2 else None
+    n = len(pairs)
+    estimate = None if conflicts or n < min_blocks else _log_log_fit(list(pairs.values()))
+    if estimate is None:
+        c = lam = stderr_lambda = r2 = None
+        status = "insufficient"
+    else:
+        c, lam, stderr_lambda, r2 = estimate
         status = "validated" if n >= 2 * min_blocks and r2 is not None else "provisional"
-        return _make(c, lam, stderr_lambda, r2, n, status)
+    return DepthScalingFit(
+        fit_id=_fit_id("depth", digest), symbol=symbol.upper(), venue=venue,
+        c=c, lambda_=lam, stderr_lambda=stderr_lambda, n_blocks=n, r2=r2,
+        fit_ids=fit_ids, depth_estimator=DEPTH_ESTIMATOR,
+        model_version=DEPTH_SCALING_MODEL_VERSION, status=status,
+    )

@@ -17,11 +17,28 @@ import statistics
 from collections import defaultdict
 from collections.abc import Iterable
 
+from market_service.microstructure.tick import nearest_bucket
+
 
 def _bucket(ts_ms: int, window_s: int) -> int:
     if window_s <= 0:
         raise ValueError("window_s must be positive")
     return (ts_ms // (window_s * 1000)) * window_s
+
+
+def _weighted_price_stats(prices: list[float], qtys: list[float]) -> tuple[float, float]:
+    """VWAP and volume-weighted population standard deviation for a nonempty tape."""
+    weight = math.fsum(qtys)
+    if not weight:
+        return 0.0, 0.0
+    # Work on offsets so a small tick is not lost by subtracting two
+    # nearly equal squared prices. A constant tape then has exactly zero spread.
+    origin = min(prices)
+    offset = math.fsum((p - origin) * q for p, q in zip(prices, qtys)) / weight
+    variance = math.fsum(
+        ((p - origin) - offset) ** 2 * q for p, q in zip(prices, qtys)
+    ) / weight
+    return origin + offset, math.sqrt(variance)
 
 
 def summarize(trades: list[dict], book: dict | None = None, depth_levels: int = 20) -> dict:
@@ -57,7 +74,8 @@ def summarize(trades: list[dict], book: dict | None = None, depth_levels: int = 
             "large_trade_count": 0, "large_trade_kept": 0, **book_metrics,
         }
 
-    buy_vol = sell_vol = buy_usd = sell_usd = pv = pv2 = 0.0
+    buy_vol = sell_vol = buy_usd = sell_usd = 0.0
+    prices: list[float] = []
     qtys: list[float] = []
     last_price = 0.0
     last_ts = 0
@@ -70,8 +88,7 @@ def summarize(trades: list[dict], book: dict | None = None, depth_levels: int = 
         else:
             buy_vol += qty
             buy_usd += notional
-        pv += notional
-        pv2 += price * price * qty
+        prices.append(price)
         qtys.append(qty)
         if int(trade["ts"]) >= last_ts:
             last_ts, last_price = int(trade["ts"]), price
@@ -85,15 +102,14 @@ def summarize(trades: list[dict], book: dict | None = None, depth_levels: int = 
          "side": "sell" if t["is_buyer_maker"] else "buy", "venue": t.get("venue", "unknown")}
         for t in trades if float(t["qty"]) >= threshold
     ]
-    vwap = pv / total_qty if total_qty else 0.0
-    variance = max(0.0, pv2 / total_qty - vwap * vwap) if total_qty else 0.0
+    vwap, vwap_stddev = _weighted_price_stats(prices, qtys)
     return {
         "trade_count": len(trades), "buy_vol": buy_vol, "sell_vol": sell_vol,
         "buy_notional_usd": buy_usd, "sell_notional_usd": sell_usd,
         "cvd": buy_vol - sell_vol, "cvd_usd": buy_usd - sell_usd,
         "buy_share": buy_vol / total_qty if total_qty else 0.5,
         "buy_sell_ratio": buy_vol / sell_vol if sell_vol else None,
-        "vwap": vwap, "vwap_stddev": math.sqrt(variance),
+        "vwap": vwap, "vwap_stddev": vwap_stddev,
         "last_price": last_price, "last_ts": last_ts,
         "large_trades": large[:10], "large_trade_count": len(large),
         "large_trade_kept": min(len(large), 10), **book_metrics,
@@ -195,7 +211,8 @@ def price_bucketed_flow(
     Buckets trades by price rounded to the nearest ``bucket_size`` and sums
     buy/sell qty, net, and trade count per price level. This exposes level-by-
     level absorption (which price steps are being defended/broken), used by the
-    keystone framework. Only trades within the trailing ``window_s`` are kept.
+    keystone framework. With an explicit ``now_ts``, only trades within the
+    trailing ``window_s``, inclusive of both endpoints, are kept.
 
     Legacy source: spot_fut_assess.bucket_flow / flow5m price-bucket logic.
 
@@ -205,16 +222,15 @@ def price_bucketed_flow(
         raise ValueError("window_s must be positive")
     if bucket_size <= 0:
         raise ValueError("bucket_size must be positive")
-    now_ts = now_ts or 0
-    cutoff = now_ts - window_s * 1000 if now_ts else 0
+    cutoff = now_ts - window_s * 1000 if now_ts is not None else 0
     buckets: dict[float, dict] = defaultdict(lambda: {"buy": 0.0, "sell": 0.0, "trades": 0})
     for trade in trades:
         ts = int(trade.get("ts", 0) or 0)
-        if now_ts and ts < cutoff:
+        if now_ts is not None and not cutoff <= ts <= now_ts:
             continue
         price = float(trade["price"])
         qty = float(trade["qty"])
-        bucket = round(round(price / bucket_size) * bucket_size, 10)
+        bucket = nearest_bucket(price, bucket_size)
         side = "sell" if trade.get("is_buyer_maker") else "buy"
         buckets[bucket][side] += qty
         buckets[bucket]["trades"] += 1

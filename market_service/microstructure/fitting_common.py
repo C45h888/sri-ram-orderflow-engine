@@ -14,7 +14,7 @@ from __future__ import annotations
 import hashlib
 import json
 from dataclasses import replace
-from decimal import Decimal, localcontext
+from decimal import Context, Decimal, localcontext
 from typing import Any
 
 from .contracts import FIT_MODEL_VERSION, OFIInterval, OrderBookEvent
@@ -27,6 +27,8 @@ from .ofi import DEPTH_ESTIMATOR, _event_depth
 MIN_OBSERVATIONS = 30
 MIN_DEPTH_BLOCKS = 3
 PRECISION = 50
+# Use via localcontext so a caller's rounding mode cannot change a replay.
+ARITHMETIC = Context(prec=PRECISION)
 
 # Scenario evaluation — the interaction-plane question "can price hit X?".
 # The fitted model supplies the REQUIREMENT (required horizon flow); the
