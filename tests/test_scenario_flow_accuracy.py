@@ -141,3 +141,42 @@ def test_eviction_keeps_small_flows_and_resets_at_duplicate_and_off_grid_buckets
     assert sums == [Decimal("1e-18"), Decimal("-9999999999999998.999999999999999999"),
                     Decimal("-9999999999999999"), Decimal(3)]
     assert degraded == 4
+
+
+@pytest.mark.parametrize("change", [
+    {"tick_size": Decimal(".1")}, {"sensitivity": True}, {"model_version": "unknown"},
+    {"price_unit": "quote"}, {"interval_seconds": 30}, {"alpha": Decimal("NaN")},
+    {"beta": Decimal("Infinity")}, {"stderr_beta": Decimal("-1")},
+])
+def test_incompatible_price_fit_cannot_drive_flow_exceedance(change):
+    rows = [_interval(i, "1") for i in range(120)]
+    with pytest.raises(ValueError, match="incompatible_price_fit"):
+        evaluate_scenario(Decimal("100.01"), Decimal(100), TICK, _fit(**change), rows,
+                          interval_seconds=10, horizon="15m")
+
+
+def test_foreign_interval_cannot_contribute_to_signed_flow():
+    rows = [_interval(i, "1") for i in range(120)]
+    rows[60] = replace(rows[60], symbol="SOLUSDT")
+    with pytest.raises(ValueError, match="scope"):
+        evaluate_scenario(Decimal("100.01"), Decimal(100), TICK, _fit(), rows,
+                          interval_seconds=10, horizon="15m")
+
+
+@pytest.mark.parametrize("change", [{"model_version": "ofi-depth-v1"}, {"venue": "futures"},
+                                    {"symbol": "SOLUSDT"}, {"depth_estimator": "other"},
+                                    {"c": Decimal("NaN")}])
+def test_mismatched_depth_fit_does_not_block_valid_direct_math(change):
+    from market_service.microstructure.fitting_composer import derive_price_delta
+    from tests.test_fitting import _synthetic_depth_fit
+
+    bad = replace(_synthetic_depth_fit(), **change)
+    rows = [_interval(i, "1") for i in range(120)]
+    out = evaluate_scenario(Decimal("100.01"), Decimal(100), TICK, _fit(), rows,
+                            interval_seconds=10, horizon="15m", depth_fit=bad, average_depth=Decimal(1))
+    assert out["route_b"]["status"] == "unavailable"
+    assert out["n_windows_usable"] == 31
+    price = derive_price_delta(_fit(), ofi=Decimal(1), tick_size=TICK, depth_fit=bad,
+                               average_depth=Decimal(1))
+    assert price["route_b_depth_scaled"]["status"] == "unavailable"
+    assert Decimal(price["route_a_direct"]["delta_ticks"]) == Decimal(".001")

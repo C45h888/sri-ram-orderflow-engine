@@ -35,7 +35,7 @@ from market_service.microstructure.fitting_common import (
 )
 from market_service.microstructure.fitting_composer import derive_price_delta
 from market_service.microstructure.fitting_route_a import build_observations, fit_price_impact
-from market_service.microstructure.fitting_route_b import fit_depth_scaling
+from market_service.microstructure.fitting_route_b import depth_slope, fit_depth_scaling
 from market_service.microstructure.ofi import DEPTH_ESTIMATOR, _event_depth
 
 from .contracts import (
@@ -489,13 +489,8 @@ def implied_depth_beta(fit: DepthScalingFit, depth: Decimal | None) -> tuple[Dec
         return None, "current_depth_unavailable"
     if depth <= 0:
         return None, "current_depth_nonpositive"
-    assert fit.c is not None and fit.lambda_ is not None
-    try:
-        with localcontext(ARITHMETIC):
-            beta = fit.c * (-fit.lambda_ * depth.ln()).exp()
-    except (ArithmeticError, ValueError):
-        return None, "implied_beta_unusable"
-    if beta <= 0 or not _compact(beta):
+    beta = depth_slope(fit, depth, symbol=fit.symbol, venue=fit.venue)
+    if beta is None or not _compact(beta):
         return None, "implied_beta_unusable"
     return beta, None
 

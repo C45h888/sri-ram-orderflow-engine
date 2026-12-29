@@ -39,6 +39,25 @@ def _compatible(block: PriceImpactFit, symbol: str, venue: str) -> bool:
     )
 
 
+def depth_slope(
+    fit: DepthScalingFit, depth: Decimal | None, *, symbol: str, venue: str,
+) -> Decimal | None:
+    """Project only a compatible, estimable depth curve at a positive observed depth."""
+    if (fit.model_version != DEPTH_SCALING_MODEL_VERSION or fit.depth_estimator != DEPTH_ESTIMATOR
+            or (fit.symbol, fit.venue) != (symbol, venue)
+            or fit.status not in ("provisional", "validated")
+            or fit.c is None or not fit.c.is_finite() or fit.c <= 0
+            or fit.lambda_ is None or not fit.lambda_.is_finite()
+            or depth is None or not depth.is_finite() or depth <= 0):
+        return None
+    try:
+        with localcontext(ARITHMETIC):
+            beta = fit.c * (-fit.lambda_ * depth.ln()).exp()
+    except ArithmeticError:
+        return None
+    return beta if beta.is_finite() and beta > 0 else None
+
+
 def _log_log_fit(
     pairs: list[tuple[Decimal, Decimal]],
 ) -> tuple[Decimal, Decimal, Decimal | None, Decimal | None] | None:

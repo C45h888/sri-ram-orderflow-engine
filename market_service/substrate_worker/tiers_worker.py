@@ -19,16 +19,13 @@ import math
 from typing import Any
 
 from market_service.calculations.substrates.tiers import (
-    TierConfig,
+    BIAS_THRESHOLD, TierConfig,
     bid_tier_balance,
     compute_bid_tiers_usd,
 )
 from market_service.substrate_worker.contracts import ArtifactBundle, CadenceProfile, TriggerDecision
 from market_service.substrate_worker.core import SubstrateWorkerCore
 
-# Bias threshold — the institutional verdict edge owned by the
-# bid_tier_balance substrate (ratio > 1.2 bid-heavy, < 1/1.2 ask-heavy).
-BIAS_THRESHOLD = 1.2
 
 
 def _tier_config() -> TierConfig:

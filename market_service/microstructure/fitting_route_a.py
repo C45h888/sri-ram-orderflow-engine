@@ -30,6 +30,18 @@ from .fitting_common import ARITHMETIC, PRECISION, MIN_OBSERVATIONS, input_hash,
 SENSITIVITY_MODEL_VERSION = "ofi-queue-sensitivity-v2"
 
 
+def check_price_fit(fit: PriceImpactFit, tick_size: Decimal, interval_seconds: int | None = None) -> None:
+    """A primary tick regression cannot be substituted with a sensitivity or other grid."""
+    if not isinstance(tick_size, Decimal) or not tick_size.is_finite() or tick_size <= 0:
+        raise ValueError("tick_size must be positive and finite")
+    if (fit.model_version != FIT_MODEL_VERSION or fit.sensitivity or fit.price_unit != "ticks"
+            or not fit.tick_size.is_finite() or fit.tick_size != tick_size
+            or (interval_seconds is not None and fit.interval_seconds != interval_seconds)
+            or not fit.alpha.is_finite() or not fit.beta.is_finite()
+            or (fit.stderr_beta is not None and (not fit.stderr_beta.is_finite() or fit.stderr_beta < 0))):
+        raise ValueError("incompatible_price_fit: method, units or coefficients")
+
+
 def _queue_flows(intervals: list[OFIInterval], events: list[OrderBookEvent]) -> dict[int, Decimal]:
     """Reconcile scored buckets before interpreting an empty queue subset as zero."""
     width = intervals[0].end_ts_ms - intervals[0].start_ts_ms if intervals else 0

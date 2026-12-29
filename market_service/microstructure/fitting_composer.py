@@ -40,18 +40,13 @@ from .contracts import (
 )
 from .fitting_common import (
     ARITHMETIC,
-    PRECISION,
-    SCENARIO_HORIZONS,
-    MIN_SCENARIO_WINDOWS,
     MIN_OBSERVATIONS,
     MIN_DEPTH_BLOCKS,
-    _s,
-    _scenario_required_ofi,
 )
 from .ofi import DEPTH_ESTIMATOR as _DEPTH_ESTIMATOR
-from .fitting_route_a import fit_price_impact
-from .fitting_route_b import fit_depth_scaling
-from .scenario_flow import METHOD_VERSION as OFI_METHOD_VERSION, beta_sensitivity, inclusive_hits, rolling_ofi
+from .fitting_route_a import check_price_fit, fit_price_impact
+from .fitting_route_b import depth_slope, fit_depth_scaling
+from .scenario_flow import evaluate_scenario
 
 
 # ---------------------------------------------------------------------------
@@ -80,10 +75,10 @@ def derive_price_delta(
         raise ValueError(
             f"cannot derive ΔP from {price_fit.status} price fit {price_fit.fit_id}"
         )
-    if tick_size <= 0:
-        raise ValueError("tick_size must be positive")
-    with localcontext() as ctx:
-        ctx.prec = PRECISION
+    check_price_fit(price_fit, tick_size)
+    if not ofi.is_finite():
+        raise ValueError("OFI must be finite")
+    with localcontext(ARITHMETIC):
         delta_a = price_fit.alpha + price_fit.beta * ofi
         band_a = (
             Decimal("1.96") * price_fit.stderr_beta * abs(ofi)
@@ -115,8 +110,8 @@ def derive_price_delta(
                 and depth_fit.c is not None
                 and depth_fit.lambda_ is not None):
             ad = average_depth
-            if ad is not None and ad > 0 and depth_fit.c > 0:
-                beta_implied = depth_fit.c * (-depth_fit.lambda_ * ad.ln()).exp()
+            beta_implied = depth_slope(depth_fit, ad, symbol=price_fit.symbol, venue=price_fit.venue)
+            if beta_implied is not None:
                 delta_b = price_fit.alpha + beta_implied * ofi
                 agreement = str(abs(delta_a - delta_b))
                 route_b = {
@@ -135,7 +130,7 @@ def derive_price_delta(
             else:
                 route_b = {
                     "status": "unavailable",
-                    "reason": "non-positive c or AD: log-log undefined",
+                    "reason": "incompatible or unusable depth scaling",
                 }
     return {
         "route_a_direct": route_a,
@@ -143,142 +138,6 @@ def derive_price_delta(
         "agreement_ticks": agreement,
         "heteroskedasticity_flag": price_fit.heteroskedasticity_flag,
     }
-
-
-# ---------------------------------------------------------------------------
-# Legacy scenario evaluation (Route A/B: OFI exceedance)
-# ---------------------------------------------------------------------------
-
-
-def _depth_exceedance(
-    depth_fit: DepthScalingFit | None, depth: Decimal | None, sums: list[Decimal],
-    delta_ticks: Decimal, drift_ticks: Decimal,
-) -> dict[str, Any]:
-    """Project the optional depth fit onto the same rolling windows as Route A."""
-    if (depth_fit is None or depth_fit.status not in ("validated", "provisional")
-            or depth_fit.c is None or depth_fit.lambda_ is None):
-        return {"status": "unavailable", "reason": "depth scaling insufficient"}
-    if depth is None or depth <= 0 or depth_fit.c <= 0:
-        return {"status": "unavailable", "reason": "non-positive c or AD: log-log undefined"}
-    beta = depth_fit.c * (-depth_fit.lambda_ * depth.ln()).exp()
-    required = _scenario_required_ofi(delta_ticks, drift_ticks, beta)
-    if required is None:
-        return {"status": "unavailable", "reason": "implied β indistinguishable from zero"}
-    hits = inclusive_hits(sums, required, delta_ticks=delta_ticks, beta=beta)
-    return {
-        "status": "derived_ok", "beta_implied": _s(beta), "required_ofi": _s(required),
-        "exceedance": _s(Decimal(hits) / len(sums)), "fit_id": depth_fit.fit_id,
-        "fit_status": depth_fit.status, "uncertainty_status": "not_propagated",
-    }
-
-
-def evaluate_scenario(
-    target_price: Decimal,
-    current_price: Decimal,
-    tick_size: Decimal,
-    price_fit: PriceImpactFit,
-    intervals: list[OFIInterval],
-    *,
-    interval_seconds: int,
-    horizon: str,
-    depth_fit: DepthScalingFit | None = None,
-    average_depth: Decimal | None = None,
-) -> dict[str, Any]:
-    """Evaluate a price-target scenario against FITTED models + tape — pure.
-
-    Requirement from the fit, empirical rate from the tape: required horizon
-    flow ``OFI_req = (Δ_req − n·α)/β`` vs the empirical distribution of
-    rolling ``n``-interval OFI sums (``n = horizon/interval_seconds``).
-    Exceedance is inclusive, with the flow tail reversed for negative beta.
-    The beta sensitivity exercise (β±1.96·SE) reports two endpoint ranges.
-    Raises ValueError on gate-failed fits, degenerate inputs, or thin
-    tapes — deriving from those would be fabrication.
-    """
-    if price_fit.status not in ("validated", "provisional"):
-        raise ValueError(
-            f"cannot evaluate scenario from {price_fit.status} price fit {price_fit.fit_id}"
-        )
-    if tick_size <= 0:
-        raise ValueError("tick_size must be positive")
-    if horizon not in SCENARIO_HORIZONS:
-        raise ValueError(
-            f"bad_horizon: {horizon!r}; expected one of {sorted(SCENARIO_HORIZONS)}"
-        )
-    horizon_s = SCENARIO_HORIZONS[horizon]
-    if type(interval_seconds) is not int or interval_seconds <= 0:
-        raise ValueError("interval_seconds must be a positive integer")
-    if horizon_s % interval_seconds != 0:
-        raise ValueError(
-            f"horizon {horizon} is not a multiple of {interval_seconds}s intervals"
-        )
-    if not intervals:
-        raise ValueError("no_intervals: empty OFI tape")
-    with localcontext(ARITHMETIC):
-        delta_req = (target_price - current_price) / tick_size
-        if delta_req == 0:
-            raise ValueError("target_eq_current: target price equals current price")
-        direction = "up" if delta_req > 0 else "down"
-        n = horizon_s // interval_seconds
-        drift = Decimal(n) * price_fit.alpha
-        required = _scenario_required_ofi(delta_req, drift, price_fit.beta)
-        if required is None:
-            raise ValueError(
-                "beta_zero: fitted β indistinguishable from zero — "
-                "no finite flow reaches the target (H0 holds)"
-            )
-        usable, degraded = rolling_ofi(intervals, horizon_intervals=n, interval_ms=interval_seconds * 1_000)
-        if len(usable) < MIN_SCENARIO_WINDOWS:
-            raise ValueError(
-                f"insufficient_windows: {len(usable)} usable horizon windows "
-                f"(need ≥{MIN_SCENARIO_WINDOWS}, {degraded} degraded excluded)"
-            )
-        hits = inclusive_hits(usable, required, delta_ticks=delta_req, beta=price_fit.beta)
-        exceedance = Decimal(hits) / len(usable)
-        requirements, rates, band_reason = beta_sensitivity(
-            usable, delta_req, drift, price_fit.beta, price_fit.stderr_beta,
-        )
-        band_note = {
-            None: None,
-            "standard_error_unavailable": "stderr_beta null: no band range",
-            "beta_band_crosses_zero": "band edge crosses β=0: requirement range undefined on one side",
-            "beta_band_near_zero": "band edge near β=0: requirement range undefined on one side",
-        }[band_reason]
-        route_b = _depth_exceedance(depth_fit, average_depth, usable, delta_req, drift)
-        return {
-            "method_version": OFI_METHOD_VERSION,
-            "direction": direction,
-            "current_price": str(current_price),
-            "target_price": str(target_price),
-            "delta_req_ticks": _s(delta_req),
-            "horizon": horizon,
-            "n_intervals": n,
-            "drift_ticks": _s(drift),
-            "required_ofi": _s(required),
-            "required_ofi_range": [_s(item) for item in requirements] if requirements is not None else None,
-            "exceedance": _s(exceedance),
-            "exceedance_range": [_s(item) for item in rates] if rates is not None else None,
-            "exceedance_hits": hits,
-            "n_windows_usable": len(usable),
-            "n_windows_degraded": degraded,
-            "band_note": band_note,
-            "route_b": route_b,
-            "fit_id": price_fit.fit_id,
-            "fit_status": price_fit.status,
-            "r2": str(price_fit.r2) if price_fit.r2 is not None else None,
-            "heteroskedasticity_flag": price_fit.heteroskedasticity_flag,
-            "tick_size": str(tick_size),
-            "forecast_type": "scenario_extrapolation",
-            "horizon_regime": "long",
-            "probability_semantics": "empirical_ofi_exceedance",
-            "assumptions": {
-                "linear_impact_scaling": True,
-                "scale_invariance_proven": False,
-                "native_forward_target_used": False,
-            },
-            "scale_assumption": ("β fitted per base interval applied linearly "
-                                   "over the horizon (Δ_req = n·α + β·OFI_total); "
-                                   "impact scale-invariance assumed, not proven"),
-        }
 
 
 # ---------------------------------------------------------------------------

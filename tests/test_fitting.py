@@ -296,13 +296,14 @@ def _synthetic_price_fit(status="provisional"):
 
 def _synthetic_depth_fit(status="validated"):
     from market_service.microstructure.contracts import DepthScalingFit
+    from market_service.microstructure.fitting_route_b import DEPTH_SCALING_MODEL_VERSION
 
     return DepthScalingFit(
         fit_id="depth-test", symbol="BTCUSDT", venue="spot",
         c=Decimal("0.4"), lambda_=Decimal("0.5"),
         stderr_lambda=Decimal("0.05"), n_blocks=4, r2=Decimal("0.9"),
         fit_ids=("beta-test",), depth_estimator=DEPTH_ESTIMATOR,
-        model_version=FIT_MODEL_VERSION, status=status,
+        model_version=DEPTH_SCALING_MODEL_VERSION, status=status,
     )
 
 
