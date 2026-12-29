@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "tools": [
+    {
+      "name": "trade_decision_evaluate",
+      "exposed": "trade_decision_evaluate",
+      "description": "Evaluate one shadow-mode hard-trade-v1 decision (NO_TRADE | WAIT | TRADE) from already-published runtime evidence. Supply only symbol, venue and horizon; the tool acquires a fixed evidence snapshot through the market probe, returns gate results, geometry, reward-to-risk, score, vetoes and expiry, and appends one record to the local shadow journal. Advisory only: it never places, sizes or manages orders.",
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "symbol",
+          "venue",
+          "horizon"
+        ],
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "pattern": "^[A-Z0-9]{5,20}$",
+            "description": "Canonical uppercase symbol, e.g. SOLUSDT."
+          },
+          "venue": {
+            "type": "string",
+            "enum": [
+              "futures",
+              "spot"
+            ],
+            "description": "Venue vocabulary; the runtime currently captures futures only."
+          },
+          "horizon": {
+            "type": "string",
+            "enum": [
+              "15m",
+              "1h",
+              "4h"
+            ],
+            "description": "Decision horizon."
+          }
+        }
+      }
+    }
+  ]
+}

@@ -89,6 +89,20 @@ The typed client for on-demand tape diagnostics. It uses the same calculation
 service as `market_scenario`. Each call returns its own snapshot and coverage.
 See the offered schema and `market-doctrine` for the operation choices.
 
+### `trade_decision_evaluate` (shadow mode)
+
+Routing boundary: published reads → typed calculation → trade decision.
+Published reads (`market_read`) and typed derived calculations
+(`market_scenario`, `market_diagnostics`, `wall_analysis`, `compute`) feed
+reports, while the explicit trade-decision route is
+`trade_decision_evaluate` with the closed fields `symbol`, `venue` and
+`horizon` only; follow the `hard-trade-system` skill. It returns an advisory
+shadow `NO_TRADE`, `WAIT` or `TRADE` decision with gate results, geometry,
+reward-to-risk, score, vetoes, expiry, decision ID and snapshot ID, and
+appends the decision to the local shadow journal. It places no orders and
+sizes no positions; the trader is the only actor that trades. Never derive
+trade direction or levels from published reads, web, memory or `compute`.
+
 ### Other tools
 
 Web search and extraction, memory, and clarifying questions are available.

@@ -35,14 +35,14 @@ plugins:
   # Only the trusted clients and turn middleware run in this process. Model
   # snippets execute separately in hermes-compute, never in a Hermes plugin.
   isolation: in_process
-  enabled: [market, compute]
+  enabled: [market, compute, trade_decision]
 
 platform_toolsets:
   # No terminal, host code execution, or file tools. The CLI and Telegram
   # surfaces may delegate derived arithmetic to the isolated compute service
   # after a read.
-  cli: [market, market_compute, web, memory]
-  telegram: [market, market_compute, web, memory, clarify]
+  cli: [market, market_compute, trade_decision, web, memory]
+  telegram: [market, market_compute, trade_decision, web, memory, clarify]
 
 tool_output:
   max_bytes: 50000

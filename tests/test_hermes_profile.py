@@ -81,13 +81,14 @@ class ShippedProfileTests(unittest.TestCase):
     def test_the_tool_list_is_the_boundary(self):
         config = yaml.safe_load((self.home / "config.yaml").read_text())
         self.assertEqual(config["platform_toolsets"]["cli"],
-                         ["market", "market_compute", "web", "memory"])
+                         ["market", "market_compute", "trade_decision", "web", "memory"])
         self.assertEqual(config["platform_toolsets"]["telegram"],
-                         ["market", "market_compute", "web", "memory", "clarify"])
+                         ["market", "market_compute", "trade_decision", "web", "memory", "clarify"])
         for surface in ("cli", "telegram"):
             toolsets = config["platform_toolsets"][surface]
             self.assertIn("market", toolsets)
             self.assertIn("market_compute", toolsets)
+            self.assertIn("trade_decision", toolsets)
             # No shell, no repository write access, no browser.
             for forbidden in ("code_execution", "terminal", "file",
                               "browser", "delegation"):
@@ -95,7 +96,8 @@ class ShippedProfileTests(unittest.TestCase):
 
     def test_the_plugin_is_enabled_and_installed(self):
         config = yaml.safe_load((self.home / "config.yaml").read_text())
-        self.assertEqual(config["plugins"]["enabled"], ["market", "compute"])
+        self.assertEqual(config["plugins"]["enabled"],
+                         ["market", "compute", "trade_decision"])
         plugin = self.home / "plugins" / "market"
         self.assertTrue((plugin / "plugin.yaml").is_file())
         self.assertTrue((plugin / "__init__.py").is_file())
@@ -103,7 +105,60 @@ class ShippedProfileTests(unittest.TestCase):
         compute = self.home / "plugins" / "compute"
         self.assertTrue((compute / "plugin.yaml").is_file())
         self.assertTrue((compute / "__init__.py").is_file())
+        trade = self.home / "plugins" / "trade_decision"
+        self.assertTrue((trade / "plugin.yaml").is_file())
+        self.assertTrue((trade / "__init__.py").is_file())
+        self.assertTrue((trade / "schemas.json").is_file())
+        self.assertTrue((trade / "contracts.py").is_file())
+        self.assertTrue((trade / "strategy_v1.py").is_file())
+        self.assertTrue((trade / "evaluate.py").is_file())
+        self.assertTrue((trade / "evidence.py").is_file())
+        self.assertTrue((trade / "journal.py").is_file())
         self.assertEqual(config["plugins"]["isolation"], "in_process")
+
+    def test_hard_trade_system_skill_is_installed(self):
+        skill = self.home / "skills" / "hard-trade-system" / "SKILL.md"
+        self.assertTrue(skill.is_file())
+        text = skill.read_text()
+        self.assertIn("name: hard-trade-system", text)
+        for needle in ("trade_decision_evaluate", "decision ID", "snapshot ID",
+                       "tick version", "gate results", "expiry",
+                       "DECISION_UNAVAILABLE", "advisory and shadow-mode"):
+            self.assertIn(needle, text)
+        runtime_map = (self.home / "workspace" / "HERMES.md").read_text()
+        doctrine = (self.home / "skills" / "market-doctrine" / "SKILL.md").read_text()
+        self.assertIn("hard-trade-system", runtime_map)
+        self.assertIn("hard-trade-system", doctrine)
+        self.assertIn("published reads → typed calculation → trade decision", runtime_map)
+        self.assertIn("published reads → typed calculation → trade decision", doctrine)
+
+    def test_trade_decision_plugin_holds_no_store_credentials(self):
+        plugin = self.home / "plugins" / "trade_decision"
+        forbidden = (
+            "DATABASE_URL", "READER_DATABASE_URL", "PROBE_REDIS_URL",
+            "POSTGRES_PASSWORD", "redis://", "postgresql://", "asyncpg",
+            "psycopg", "redis.asyncio", "MARKET_SCENARIO_URL",
+            "HERMES_COMPUTE_URL", "subprocess", "market_service",
+        )
+        env_reads: set[str] = set()
+        for path in sorted(plugin.glob("*.py")):
+            text = path.read_text(encoding="utf-8")
+            for token in forbidden:
+                with self.subTest(path=path.name, token=token):
+                    self.assertNotIn(token.lower(), text.lower())
+            import re
+            env_reads.update(re.findall(
+                r"""(?:os\.environ\.get|os\.getenv)\(\s*["']([A-Z0-9_]+)["']""",
+                text,
+            ))
+        self.assertLessEqual(env_reads, {"MARKET_PROBE_URL", "HERMES_HOME"})
+        self.assertIn("MARKET_PROBE_URL", env_reads)
+        urls = []
+        for path in sorted(plugin.glob("*.py")):
+            text = path.read_text(encoding="utf-8")
+            urls.extend(re.findall(r"https?://[^\s\"']+", text))
+        self.assertTrue(all("MARKET_PROBE_URL" in line or "urllib" in line
+                            for line in urls) or urls == [], urls)
 
     def test_soul_is_installed_at_the_identity_slot(self):
         soul = (self.home / "SOUL.md").read_text()

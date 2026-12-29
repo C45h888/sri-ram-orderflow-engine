@@ -1,0 +1,10 @@
+name: trade_decision
+version: 1.0.0
+description: >
+  Shadow-mode hard-trade-v1 decision tool. One closed tool
+  (trade_decision_evaluate) acquires the fixed published read list through
+  MARKET_PROBE_URL, evaluates deterministic gates/geometry/score/vetoes, and
+  appends every decision to a local JSONL shadow journal. Advisory only: it
+  places no orders, sizes no positions and holds no store credential.
+author: crypto-ai-anal
+kind: standalone

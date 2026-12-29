@@ -101,10 +101,17 @@ when the request is explicit and outside the offered scope.
 | Historical OFI exceedance for the flow implied by an explicit price target at a supported horizon | `market_scenario` with `ofi_exceedance` |
 | Ranked or aggregated walls inside a price band | Same-turn `market_read` receipt, then `wall_analysis` |
 | Percent distance, unit conversion, or other simple arithmetic on published values | Same-turn `market_read` receipt, then `compute` |
+| Explicit hard trade decision request (advisory shadow only) | `trade_decision_evaluate` with `symbol`, `venue`, `horizon` only; follow the `hard-trade-system` skill |
 
 For example, clarify whether “show me beta” means a saved fit or a fresh fit.
 A request for price-touch odds asks for a different measurement. If that
 measurement is unavailable, report the limit.
+
+The routing boundary is: published reads → typed calculation → trade decision.
+`market_read` and derived calculations report evidence; only the explicit
+`trade_decision_evaluate` tool produces a typed `NO_TRADE` / `WAIT` / `TRADE`
+decision, and it is advisory shadow mode — the trader remains the only actor
+that trades. Do not use that tool to bypass the Data-only rules below.
 
 ### Durable Postgres capture continuity data
 
