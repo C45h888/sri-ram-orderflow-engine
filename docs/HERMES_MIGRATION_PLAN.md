@@ -157,11 +157,11 @@ call. Phase 3-1 store access and Phase 3-2 calculator/tool wiring are
 implemented in source and isolated-qualified. Phase 3-3 pinned staging and
 real Hermes CLI/Telegram proof completed on disposable staging on 2026-12-23;
 Phase 3-4 34-0 technical scope and 34-1 fixture matrix were captured on
-disposable staging on 2026-12-24 (`artifacts/hermes-stage34-20261224134310/`);
+disposable staging on 2026-12-24 (`docs/artifacts/hermes-stage34-20261224134310/`);
 34-0 user-authorized role sign-off and 34-1 fixture-contract validation are
 recorded there; 34-2/34-3/34-4 staging measurements and rollback/failure
 evidence were captured on a fresh current-tree candidate in
-`artifacts/hermes-stage34-20261224162049/`. The model-path live `ok`
+`docs/artifacts/hermes-stage34-20261224162049/`. The model-path live `ok`
 credential, recorded residual findings (notably the live status-clock race),
 production deployment and live admission remain open.
 
@@ -233,7 +233,7 @@ the [Phase 3-3 runbook](HERMES_STAGE3_3_STAGING.md). Repository integration
 (`RUNTIME_ENV_FILE` isolation, the Hermes-owned credential fallback, staging
 preflight, and shell-check staging flags) is in place, and the disposable
 staging execution completed all packages 33-0 through 33-9. Sanitized
-evidence is in `artifacts/hermes-stage33-20261223164227/`. Production
+evidence is in `docs/artifacts/hermes-stage33-20261223164227/`. Production
 enablement and cutover remain out of scope.
 
 - Build fresh pinned images for Redis, all four writers, the

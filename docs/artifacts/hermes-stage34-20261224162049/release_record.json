@@ -15,7 +15,7 @@
     "34-1": {
       "status": "fixtures_captured_and_code_validated; model_path_live_ok_credential_open",
       "evidence": "matrix/fixtures/manifest.json, matrix/fixtures/validation.json, matrix/code_validation.json",
-      "fixtures_captured_on": "artifacts/hermes-stage34-20261224134310/ (copied under matrix/)"
+      "fixtures_captured_on": "docs/artifacts/hermes-stage34-20261224134310/ (copied under matrix/)"
     },
     "34-2": {
       "status": "measurements_captured; findings recorded for follow-up",

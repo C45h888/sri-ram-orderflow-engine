@@ -53,6 +53,6 @@
     "sources": [],
     "status": "refused"
   },
-  "source": "artifacts/hermes-stage33-20261223164227/scenario-http-response.json",
+  "source": "docs/artifacts/hermes-stage33-20261223164227/scenario-http-response.json",
   "source_phase": "3-3 disposable staging (2026-12-23)"
 }

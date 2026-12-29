@@ -9,7 +9,7 @@ the probe door is the reader edge and enforces its own identity.
 Run against a toolplane-reachable probe, e.g. from inside the network:
 
     docker run --rm --network <project>_toolplane \
-      -v "$PWD/scripts:/s:ro" -v "$PWD/artifacts:/out" \
+      -v "$PWD/scripts:/s:ro" -v "$PWD/docs/artifacts:/out" \
       --entrypoint python <client-image> -B /s/measure_probe_latency.py \
       --url http://calculation:8050 --samples 120 --out /out/probe_p95_baseline.json
 

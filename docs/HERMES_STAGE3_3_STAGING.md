@@ -30,11 +30,11 @@ on the disposable local project `hermes-stage33-20261223164227`:
 - the authorized Telegram operator reached the staging gateway through a
   distinct staging bot: the gateway discovered the deferred tool, called
   `market_scenario` from the real handler (HTTP 200), and delivered the typed
-  response (see [telegram-proof.txt](../artifacts/hermes-stage33-20261223164227/telegram-proof.txt)).
+  response (see [telegram-proof.txt](artifacts/hermes-stage33-20261223164227/telegram-proof.txt)).
 
 No production volumes or store credentials were used. The disposable staging
 project was torn down after evidence capture. Sanitized evidence is in
-`artifacts/hermes-stage33-20261223164227/`.
+`docs/artifacts/hermes-stage33-20261223164227/`.
 
 ## What Phase 3-3 includes
 

@@ -80,11 +80,11 @@ cron/systemd/CI confirmation — is independent of 33-1…33-9.
   overlay and the qualified candidate `…-1621z-r2`. Engine note: Docker
   Desktop/virtiofs re-resolves renamed file binds, so an un-recreated client
   kept working here; the recreate-mandatory rule is inode semantics on the
-  Linux engine and stays in force. Logs: `artifacts/stage3-peer/rotation_fixture_*.log`.
+  Linux engine and stays in force. Logs: `docs/artifacts/stage3-peer/rotation_fixture_*.log`.
 - **Probe latency sampler added** (`scripts/measure_probe_latency.py`,
   read-only): a loaded-host baseline (120 calls, p95 869.9 ms under
   concurrent staging/build load) is archived in
-  `artifacts/stage3-peer/probe_p95_baseline.json`; re-measure on the pinned
+  `docs/artifacts/stage3-peer/probe_p95_baseline.json`; re-measure on the pinned
   staging stack for the 3-4 matrix rows.
 - `docs/HERMES_STAGE3_1_CALLER_MIGRATION.md` status updated (inventory,
   monitor patch, rotation rehearsal done; VPS-side job confirmation and the
@@ -104,7 +104,7 @@ cron/systemd/CI confirmation — is independent of 33-1…33-9.
   `status:"refused"`; the 16 KiB wall ceiling is exact (16,385 → 413).
 - `scripts/measure_freshness.py` + baseline: five namespaces advancing
   within cadence windows via the live probe.
-- Evidence: `artifacts/stage3-peer/` (EVIDENCE_INDEX.md + raw JSON).
+- Evidence: `docs/artifacts/stage3-peer/` (EVIDENCE_INDEX.md + raw JSON).
 - Still gated on the operator: staging Telegram token (33-5), VPS-side
   cron/systemd/CI confirmation, release window for the cadence run
   (success-path latency/load + continuity-failure cases + host `.env` cut).

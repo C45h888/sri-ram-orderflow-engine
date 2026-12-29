@@ -6,7 +6,7 @@
   "git_dirty": true,
   "env_file": "/private/tmp/hermes-stage34-20261224162049/staging.env",
   "files_policy": {
-    "live_and_pilot_fixtures": "34-0/34-1 evidence captured on the prior disposable staging candidate in artifacts/hermes-stage34-20261224134310/ (copied under matrix/)",
+    "live_and_pilot_fixtures": "34-0/34-1 evidence captured on the prior disposable staging candidate in docs/artifacts/hermes-stage34-20261224134310/ (copied under matrix/)",
     "measurement_candidate": "fresh current-tree staging candidate; all measurements and rollback evidence in this release directory",
     "no_secrets": "staging-only synthetic credentials; no secret values in artifacts"
   },

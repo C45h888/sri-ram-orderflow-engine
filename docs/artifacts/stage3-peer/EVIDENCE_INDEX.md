@@ -58,7 +58,7 @@ Postgres 209 MB with top tables
 {k: v['live_rows'] for k, v in list(s['postgres']['tables'].items())[:3]}. NOTE: the
 live base-stack Redis is still the PRE-AUTH store (probe reports anonymous) —
 the Phase 3-1 host cut has not happened. Raw sample:
-`artifacts/stage3-peer/store_load_baseline.json`.
+`docs/artifacts/stage3-peer/store_load_baseline.json`.
 
 
 ## Live failure/refusal matrix — first execution (Phase 3-4 rows 7/8)

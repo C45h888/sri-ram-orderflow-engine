@@ -16,7 +16,10 @@ from market_service.market_calculation.contracts import parse_request
 from market_service.market_calculation.results import validate_success
 
 ROOT = Path(__file__).resolve().parents[1]
-ARTIFACT = ROOT / "artifacts" / "hermes-stage34-20261224134310"
+# The stage evidence bundles live under docs/artifacts/ (the canonical
+# home of the release-matrix evidence). Keep this path in step with the
+# bundle location — a stale pointer here silently reads no evidence.
+ARTIFACT = ROOT / "docs" / "artifacts" / "hermes-stage34-20261224134310"
 FIXTURES = ARTIFACT / "fixtures"
 
 

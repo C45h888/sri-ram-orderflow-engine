@@ -61,7 +61,7 @@ This is a **staging qualification record only**. It does not authorize productio
 ## Artifact map
 
 - `images.json`, `preflight.json` — fresh current-tree candidate provenance.
-- `matrix/` — validated 34-0/34-1 bundle from `artifacts/hermes-stage34-20261224134310/`.
+- `matrix/` — validated 34-0/34-1 bundle from `docs/artifacts/hermes-stage34-20261224134310/`.
 - `measurements/` — all 34-2/34-3/34-4 JSON/log evidence, `summary.json`, `limit_table.json`, `manifest.sha256`.
 - `measurements/rollback/` — flag rollback, rotation fixture, OOAgent binding, image/volume record.
 - `release_record.json`, `approvals.json` — consolidated record and user-directed sign-offs.

@@ -3,7 +3,7 @@
 **Status:** OPEN / release qualification in progress. Phase 3-3 completed
 on disposable staging on 2026-12-23; see the
 [Phase 3-3 runbook and evidence](HERMES_STAGE3_3_STAGING.md) and
-`artifacts/hermes-stage33-20261223164227/`. Phase 3-4 closes the remaining
+`docs/artifacts/hermes-stage33-20261223164227/`. Phase 3-4 closes the remaining
 Stage 3 evidence package for the single approved `ofi_exceedance` pilot.
 It does not authorize production deployment, Stage 4 cutover, Stage 5
 OOAgent retirement, additional scenario operations/horizons or
@@ -12,12 +12,12 @@ OOAgent retirement, additional scenario operations/horizons or
 **34-0 / 34-1 record (2026-12-24):** technical scope frozen with
 user-authorized role sign-off recorded; fixture matrix captured on
 disposable staging and code-validated in
-`artifacts/hermes-stage34-20261224134310/` (`SCOPE.md`, `scope.json`,
+`docs/artifacts/hermes-stage34-20261224134310/` (`SCOPE.md`, `scope.json`,
 `fixtures/manifest.json`, `fixtures/validation.json`,
 `code_validation.json`). An actual model-path (CLI + authorized Telegram)
 live `ok` proof with a staging-only credential remains open; 34-2
 measurements and failure/rollback evidence were captured on a fresh
-current-tree staging candidate in `artifacts/hermes-stage34-20261224162049/`
+current-tree staging candidate in `docs/artifacts/hermes-stage34-20261224162049/`
 (`README.md`, `release_record.json`, `measurements/summary.json`,
 `measurements/failure_matrix_summary.json`, `measurements/rollback/`).
 Residual findings are recorded there; the live `capture_status_invalid`
@@ -138,7 +138,7 @@ deployment.
 
 ## 34-5 — Evidence and Stage 3 sign-off
 
-Store the consolidated record under `artifacts/hermes-stage34-<release>/`
+Store the consolidated record under `docs/artifacts/hermes-stage34-<release>/`
 with a sanitized summary, exact image IDs, matrix fixtures, measurements,
 failure results, rollback evidence and the named approvals. Sign-off is
 complete only when both the operator and market-method owner approve.

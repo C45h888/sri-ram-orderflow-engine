@@ -120,7 +120,7 @@ on Docker Desktop/virtiofs an un-recreated client transparently re-resolves
 the renamed bind path, so the "recreate so clients see the new inode" rule is
 an inode-semantics (Linux engine) requirement — recreation stays mandatory
 and is exercised by the fixture. Evidence:
-`artifacts/stage3-peer/rotation_fixture_*.log`.
+`docs/artifacts/stage3-peer/rotation_fixture_*.log`.
 
 ## Status
 

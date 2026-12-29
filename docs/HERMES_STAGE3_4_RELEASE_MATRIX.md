@@ -87,7 +87,7 @@ operation-specific limits the release matrix enforces and documents.
 ## Harness pieces already built (runnable before the stack)
 
 - `scripts/measure_probe_latency.py` — probe p95 sampler (read-only); a
-  loaded-host baseline is archived in `artifacts/stage3-peer/`.
+  loaded-host baseline is archived in `docs/artifacts/stage3-peer/`.
 - `scripts/measure_store_load.py` — Redis memory/persistence/keyspace +
   Postgres table/size + engine stats sampler (read-only, in-container probes
   only); loaded-host baseline archived alongside.
@@ -130,7 +130,7 @@ midpoint remain closed.
   `capture_segment_missing` record, pinned Hermes handler proofs, and
   invariant validation plus automated fixture contract tests
   (`tests/test_stage34_fixtures.py`) — see
-  `artifacts/hermes-stage34-20261224134310/` (`scope.json`,
+  `docs/artifacts/hermes-stage34-20261224134310/` (`scope.json`,
   `fixtures/manifest.json`, `fixtures/validation.json`,
   `code_validation.json`). Server-side request deadline/cancellation is
   implemented in `market_service/commands/scenario_server.py` with tests;
@@ -148,7 +148,7 @@ midpoint remain closed.
 - [x] Freshness sampler (`scripts/measure_freshness.py`); loaded-host
   baseline archived
 - [x] Fresh current-tree staging 34-2/34-3/34-4 evidence captured in
-  `artifacts/hermes-stage34-20261224162049/`: probe baseline/load/outage,
+  `docs/artifacts/hermes-stage34-20261224162049/`: probe baseline/load/outage,
   scenario ok/refusal/wall latency, 120s load + freshness/store/resource
   sampling, saturation burst, live deadline cancellation, seeded continuity
   cases, transport/domain/closed/integrity/compute/capped checks, same-volume

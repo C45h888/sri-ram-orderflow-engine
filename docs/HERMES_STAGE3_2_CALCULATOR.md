@@ -5,7 +5,7 @@ completed all packages 33-0 through 33-9: pinned images, migration/grants,
 topology and reader ACLs, real pinned CLI and authorized Telegram handler
 calls, switch/rollback checks, wall routes, shell check and Linux sandbox.
 See the [Phase 3-3 runbook and evidence](HERMES_STAGE3_3_STAGING.md) and
-`artifacts/hermes-stage33-20261223164227/`. Phase 3-4 remains open; its
+`docs/artifacts/hermes-stage33-20261223164227/`. Phase 3-4 remains open; its
 work packages are in the
 [Phase 3-4 release runbook](HERMES_STAGE3_4_RELEASE.md). This is staging
 evidence, not production release authority.
@@ -324,7 +324,7 @@ cutover/removal earlier.
 
 The [Phase 3-3 staging runbook](HERMES_STAGE3_3_STAGING.md) documents the
 implemented disposable-staging preflight and the completed staging proof.
-Sanitized evidence is in `artifacts/hermes-stage33-20261223164227/`.
+Sanitized evidence is in `docs/artifacts/hermes-stage33-20261223164227/`.
 
 - [x] Build fresh pinned candidate images for Redis, `poller`, `calculation`,
   `analysis`, retained `ooagent`/operator paths, `market-scenarios` and
