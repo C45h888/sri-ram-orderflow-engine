@@ -16,8 +16,11 @@ import math
 import statistics
 from collections import defaultdict
 from collections.abc import Iterable
+from decimal import Decimal, InvalidOperation, localcontext
 
-from market_service.microstructure.tick import nearest_bucket
+from market_service.microstructure.microprice import queue_skew_bps
+from market_service.microstructure.fitting_common import ARITHMETIC, paired_correlation
+from market_service.microstructure.trade_flow import TradeTotals, price_totals
 
 
 def _bucket(ts_ms: int, window_s: int) -> int:
@@ -26,11 +29,11 @@ def _bucket(ts_ms: int, window_s: int) -> int:
     return (ts_ms // (window_s * 1000)) * window_s
 
 
-def _weighted_price_stats(prices: list[float], qtys: list[float]) -> tuple[float, float]:
+def _weighted_price_stats(prices: list[float], qtys: list[float]) -> tuple[float | None, float | None]:
     """VWAP and volume-weighted population standard deviation for a nonempty tape."""
     weight = math.fsum(qtys)
     if not weight:
-        return 0.0, 0.0
+        return None, None
     # Work on offsets so a small tick is not lost by subtracting two
     # nearly equal squared prices. A constant tape then has exactly zero spread.
     origin = min(prices)
@@ -49,66 +52,52 @@ def summarize(trades: list[dict], book: dict | None = None, depth_levels: int = 
     book = book or {}
     bids = [(float(p), float(q)) for p, q in book.get("bids", [])[:depth_levels]]
     asks = [(float(p), float(q)) for p, q in book.get("asks", [])[:depth_levels]]
-    bid_notional = sum(p * q for p, q in bids)
-    ask_notional = sum(p * q for p, q in asks)
-    depth_total = bid_notional + ask_notional
+    with localcontext(ARITHMETIC):
+        bid_notional = sum((Decimal(str(p)) * Decimal(str(q)) for p, q in bids), Decimal(0))
+        ask_notional = sum((Decimal(str(p)) * Decimal(str(q)) for p, q in asks), Decimal(0))
+        depth_total = bid_notional + ask_notional
+        obi = float((bid_notional - ask_notional) / depth_total) if depth_total else None
+        spread = bps = None
+        if bids and asks:
+            bid, ask = Decimal(str(bids[0][0])), Decimal(str(asks[0][0]))
+            spread = float(ask - bid)
+            bps = float(20000 * (ask - bid) / (ask + bid)) if ask + bid else None
     book_metrics = {
         "best_bid": bids[0][0] if bids else None,
         "best_ask": asks[0][0] if asks else None,
-        "spread": asks[0][0] - bids[0][0] if bids and asks else None,
-        "spread_bps": ((asks[0][0] - bids[0][0]) / ((asks[0][0] + bids[0][0]) / 2) * 10000)
-        if bids and asks and asks[0][0] + bids[0][0] else None,
-        "obi": (bid_notional - ask_notional) / depth_total if depth_total else None,
+        "spread": spread, "spread_bps": bps, "obi": obi,
         "micro_price_skew_bps": microprice_skew_bps(bids, asks),
         "book_levels": min(len(bids), len(asks)),
-        "book_bid_notional": bid_notional,
-        "book_ask_notional": ask_notional,
+        "book_bid_notional": float(bid_notional),
+        "book_ask_notional": float(ask_notional),
     }
-    if not trades:
-        return {
-            "trade_count": 0, "buy_vol": 0.0, "sell_vol": 0.0,
-            "buy_notional_usd": 0.0, "sell_notional_usd": 0.0,
-            "cvd": 0.0, "cvd_usd": 0.0, "buy_share": 0.5,
-            "buy_sell_ratio": None, "vwap": 0.0, "vwap_stddev": 0.0,
-            "last_price": 0.0, "last_ts": None, "large_trades": [],
-            "large_trade_count": 0, "large_trade_kept": 0, **book_metrics,
-        }
-
-    buy_vol = sell_vol = buy_usd = sell_usd = 0.0
-    prices: list[float] = []
-    qtys: list[float] = []
-    last_price = 0.0
-    last_ts = 0
+    totals = TradeTotals()
+    prices, quantities = [], []
+    last_price = last_ts = None
     for trade in trades:
-        qty, price = float(trade["qty"]), float(trade["price"])
-        notional = price * qty
-        if trade["is_buyer_maker"]:
-            sell_vol += qty
-            sell_usd += notional
-        else:
-            buy_vol += qty
-            buy_usd += notional
-        prices.append(price)
-        qtys.append(qty)
-        if int(trade["ts"]) >= last_ts:
-            last_ts, last_price = int(trade["ts"]), price
+        price, qty = totals.add(trade)
+        prices.append(float(price))
+        quantities.append(qty)
+        ts = int(trade["ts"])
+        if last_ts is None or ts >= last_ts:
+            last_ts, last_price = ts, float(price)
 
-    total_qty = buy_vol + sell_vol
-    median_qty = statistics.median(qtys) if qtys else 0.0
-    threshold = 5 * median_qty if median_qty > 0 else float("inf")
-    large = [
-        {"ts": int(t["ts"]), "price": float(t["price"]), "qty": float(t["qty"]),
-         "notional_usd": float(t["price"]) * float(t["qty"]),
-         "side": "sell" if t["is_buyer_maker"] else "buy", "venue": t.get("venue", "unknown")}
-        for t in trades if float(t["qty"]) >= threshold
-    ]
-    vwap, vwap_stddev = _weighted_price_stats(prices, qtys)
+    with localcontext(ARITHMETIC):
+        median = statistics.median(quantities) if quantities else None
+        threshold = median * 5 if median else None
+        ratio = float(totals.buy / totals.sell) if totals.sell else None
+        large = [
+            {"ts": int(t["ts"]), "price": float(t["price"]), "qty": float(qty),
+             "notional_usd": float(Decimal(str(t["price"])) * qty),
+             "side": "sell" if t["is_buyer_maker"] else "buy", "venue": t.get("venue", "unknown")}
+            for t, qty in zip(trades, quantities) if threshold is not None and qty >= threshold
+        ]
+    vwap, vwap_stddev = _weighted_price_stats(prices, [float(q) for q in quantities])
     return {
-        "trade_count": len(trades), "buy_vol": buy_vol, "sell_vol": sell_vol,
-        "buy_notional_usd": buy_usd, "sell_notional_usd": sell_usd,
-        "cvd": buy_vol - sell_vol, "cvd_usd": buy_usd - sell_usd,
-        "buy_share": buy_vol / total_qty if total_qty else 0.5,
-        "buy_sell_ratio": buy_vol / sell_vol if sell_vol else None,
+        "trade_count": len(trades), "buy_vol": float(totals.buy), "sell_vol": float(totals.sell),
+        "buy_notional_usd": float(totals.buy_quote), "sell_notional_usd": float(totals.sell_quote),
+        "cvd": totals.net, "cvd_usd": totals.net_quote,
+        "buy_share": totals.buy_share, "buy_sell_ratio": ratio,
         "vwap": vwap, "vwap_stddev": vwap_stddev,
         "last_price": last_price, "last_ts": last_ts,
         "large_trades": large[:10], "large_trade_count": len(large),
@@ -117,34 +106,19 @@ def summarize(trades: list[dict], book: dict | None = None, depth_levels: int = 
 
 
 def bucketed_cvd(trades: Iterable[dict], window_s: int = 60) -> list[dict]:
-    buckets: dict[int, dict] = defaultdict(lambda: {"buy": 0.0, "sell": 0.0, "buy_usd": 0.0, "sell_usd": 0.0, "trades": 0})
+    buckets: dict[int, TradeTotals] = defaultdict(TradeTotals)
     for trade in trades:
-        bucket = buckets[_bucket(int(trade["ts"]), window_s)]
-        notional = float(trade["price"]) * float(trade["qty"])
-        side = "sell" if trade["is_buyer_maker"] else "buy"
-        bucket[side] += float(trade["qty"])
-        bucket[f"{side}_usd"] += notional
-        bucket["trades"] += 1
+        buckets[_bucket(int(trade["ts"]), window_s)].add(trade)
     return [{
-        "t": ts, "delta": value["buy"] - value["sell"],
-        "delta_usd": value["buy_usd"] - value["sell_usd"],
-        "buy": value["buy"], "sell": value["sell"],
-        "buy_usd": value["buy_usd"], "sell_usd": value["sell_usd"],
-        "trades": value["trades"],
+        "t": ts, "delta": value.net, "delta_usd": value.net_quote,
+        "buy": float(value.buy), "sell": float(value.sell),
+        "buy_usd": float(value.buy_quote), "sell_usd": float(value.sell_quote),
+        "trades": value.buy_n + value.sell_n,
     } for ts, value in sorted(buckets.items())]
 
 
 def correlate(a: list[float], b: list[float]) -> float | None:
-    n = min(len(a), len(b))
-    if n < 2:
-        return None
-    left, right = [float(x) for x in a[:n]], [float(x) for x in b[:n]]
-    mean_a, mean_b = statistics.fmean(left), statistics.fmean(right)
-    variance_a = sum((x - mean_a) ** 2 for x in left)
-    variance_b = sum((x - mean_b) ** 2 for x in right)
-    if variance_a == 0 or variance_b == 0:
-        return None
-    return sum((x - mean_a) * (y - mean_b) for x, y in zip(left, right)) / math.sqrt(variance_a * variance_b)
+    return paired_correlation(a, b)
 
 
 def cvd_series_corr(spot_buckets: list[dict], fut_buckets: list[dict], window_s: int = 60) -> dict:
@@ -170,17 +144,15 @@ def microprice_skew_bps(bids: Iterable, asks: Iterable) -> float | None:
     Legacy source: continue_monitor.micro_skew_bps.
     ``bids``/``asks`` are iterables of ``(price, qty)`` pairs.
     """
-    bids = list(bids)
-    asks = list(asks)
-    if not bids or not asks:
+    bid, ask = next(iter(bids), None), next(iter(asks), None)
+    if bid is None or ask is None:
         return None
-    bb_p, bb_q = float(bids[0][0]), float(bids[0][1])
-    ba_p, ba_q = float(asks[0][0]), float(asks[0][1])
-    if bb_p <= 0 or ba_p <= 0 or (bb_q + ba_q) == 0:
+    try:
+        value = queue_skew_bps(Decimal(str(bid[0])), Decimal(str(bid[1])),
+                               Decimal(str(ask[0])), Decimal(str(ask[1])))
+    except (InvalidOperation, IndexError, TypeError, ValueError):
         return None
-    mid = 0.5 * (bb_p + ba_p)
-    micro = (ba_p * bb_q + bb_p * ba_q) / (bb_q + ba_q)
-    return (micro / mid - 1.0) * 1e4
+    return float(value) if value is not None else None
 
 
 def spot_turnover_share(spot_notional_usd: float | None, futures_notional_usd: float | None) -> float | None:
@@ -222,22 +194,10 @@ def price_bucketed_flow(
         raise ValueError("window_s must be positive")
     if bucket_size <= 0:
         raise ValueError("bucket_size must be positive")
-    cutoff = now_ts - window_s * 1000 if now_ts is not None else 0
-    buckets: dict[float, dict] = defaultdict(lambda: {"buy": 0.0, "sell": 0.0, "trades": 0})
-    for trade in trades:
-        ts = int(trade.get("ts", 0) or 0)
-        if now_ts is not None and not cutoff <= ts <= now_ts:
-            continue
-        price = float(trade["price"])
-        qty = float(trade["qty"])
-        bucket = nearest_bucket(price, bucket_size)
-        side = "sell" if trade.get("is_buyer_maker") else "buy"
-        buckets[bucket][side] += qty
-        buckets[bucket]["trades"] += 1
+    if now_ts is not None:
+        cutoff = now_ts - window_s * 1000
+        trades = (t for t in trades if cutoff <= int(t["ts"]) <= now_ts)
     return [{
-        "price": price,
-        "buy": value["buy"],
-        "sell": value["sell"],
-        "net": value["buy"] - value["sell"],
-        "trades": value["trades"],
-    } for price, value in sorted(buckets.items())]
+        "price": price, "buy": float(value.buy), "sell": float(value.sell),
+        "net": value.net, "trades": value.buy_n + value.sell_n,
+    } for price, value in sorted(price_totals(trades, bucket_size).items())]

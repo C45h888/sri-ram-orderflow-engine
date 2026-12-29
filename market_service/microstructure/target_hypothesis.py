@@ -17,11 +17,11 @@ from market_service.runtime.horizons import LONG_HORIZONS_MS
 
 from .contracts import OrderBookEvent
 from .microprice import mid
-from .target_replay import ARITHMETIC, score_target
+from .fitting_common import ARITHMETIC
+from .target_replay import MAX_EVENT_GAP_MS, advancing_transition, score_target
 
-TARGET_RULE_VERSION = "mid-touch-flow-v1"
+TARGET_RULE_VERSION = "mid-touch-flow-v2"
 FLOW_WINDOW_MS = 60_000
-MAX_GAP_MS = 15_000
 MIN_PRIOR_PATHS = 4
 
 
@@ -130,8 +130,8 @@ def _build_target_hypothesis(
     if anchor < 0:
         return {**question, "reason": "insufficient 60s flow history"}
     recent = events[anchor:]
-    if (any(e.source_quality != "exact_feed" for e in recent)
-            or any(b - a >= MAX_GAP_MS for a, b in zip(stamps[anchor:-1], stamps[anchor + 1:]))
+    if (any(e.source_quality != "exact_feed" or not advancing_transition(e) for e in recent)
+            or any(b - a >= MAX_EVENT_GAP_MS for a, b in zip(stamps[anchor:-1], stamps[anchor + 1:]))
             or any(s["start_ts_ms"] <= stamp and s["end_ts_ms"] > stamps[anchor]
                    and s.get("quality") != "exact_feed" for s in spans)):
         return {**question, "reason": "interrupted 60s flow history"}

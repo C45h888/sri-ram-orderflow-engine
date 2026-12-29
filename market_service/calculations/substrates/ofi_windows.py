@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from decimal import Decimal, localcontext
 from typing import Any
 
-from market_service.microstructure.fitting_common import ARITHMETIC
+from market_service.microstructure.fitting_common import ARITHMETIC, paired_correlation
 
 WINDOW_BUCKETS: tuple[int, ...] = (1, 3, 6, 12, 30, 60, 120)
 
@@ -40,7 +40,7 @@ def _stamp(value: Any) -> int | None:
 class _Sample:
     end: int
     flow: float | None
-    depth: float | None
+    depth: Decimal | None
     move: float | None
 
 
@@ -51,7 +51,9 @@ def _sample(row: dict, end: int) -> _Sample:
     if start_mid is not None and end_mid is not None:
         with localcontext(ARITHMETIC):
             change = _num(Decimal(str(row["mid_end"])) - Decimal(str(row["mid_start"])))
-    return _Sample(end, _num(row.get("ofi")), _num(row.get("average_depth")), change)
+    depth = row.get("average_depth")
+    depth = Decimal(str(depth)) if _num(depth) is not None else None
+    return _Sample(end, _num(row.get("ofi")), depth if depth is not None and depth >= 0 else None, change)
 
 
 def _eligible(row: dict) -> bool:
@@ -122,10 +124,7 @@ def _correlation(samples: list[_Sample]) -> float | None:
     pairs = [(s.flow, s.move) for s in samples if s.flow is not None and s.move is not None]
     if len(pairs) < 3:
         return None
-    try:
-        return _num(statistics.correlation(*zip(*pairs)))
-    except statistics.StatisticsError:
-        return None
+    return paired_correlation([row[0] for row in pairs], [row[1] for row in pairs])
 
 
 def ofi_windows(
@@ -151,24 +150,26 @@ def ofi_windows(
         if flows and (flows[-1] < 0 < sample.flow or flows[-1] > 0 > sample.flow):
             flips += 1
         flows.append(sample.flow)
-    if not flows and not depths:
+    if not flows and samples[-1].depth is None:
         return None
 
-    median = statistics.median(depths) if depths else None
-    spikes = []
-    if median is not None and median > 0:
-        spikes = [
-            {"ts": s.end, "depth": s.depth, "ratio": s.depth / median,
-             "ofi": s.flow, "mid_move": s.move}
-            for s in samples if s.depth is not None and s.depth >= 1.5 * median
-        ]
+    with localcontext(ARITHMETIC):
+        median = statistics.median(depths) if depths else None
+        spikes = []
+        if median is not None and median > 0:
+            threshold = Decimal("1.5") * median
+            spikes = [
+                {"ts": s.end, "depth": float(s.depth), "ratio": float(s.depth / median),
+                 "ofi": s.flow, "mid_move": s.move}
+                for s in samples if s.depth is not None and s.depth >= threshold
+            ]
     return {
         "count": len(samples), "interval_s": width / 1000,
         "span_s": round(len(samples) * width / 1000),
         "windows": _windows(flows, width), "flips": flips,
         "corr": _correlation(samples),
-        "depth_median": median,
+        "depth_median": _num(median),
         "depth_mean": statistics.fmean(depths) if depths else None,
-        "depth_max": max(depths, default=None), "depth_min": min(depths, default=None),
+        "depth_max": _num(max(depths, default=None)), "depth_min": _num(min(depths, default=None)),
         "spikes": spikes, "last": flows[-12:],
     }

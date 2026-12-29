@@ -39,13 +39,7 @@ from market_service.analysis.demand import (
     demand_verdict,
     macro_climate,
 )
-from market_service.analysis.oi import (
-    find_walls,
-    oi_implied_value,
-    oi_inflow_outflow,
-    oi_weighted_contracts,
-    wall_break_assessment,
-)
+from market_service.analysis.oi import wall_break_assessment
 from market_service.analysis.path_absorption import (
     fuel_ratio as path_fuel_ratio,
 )
@@ -97,6 +91,12 @@ from market_service.calculations.substrates.large_print import (
 from market_service.calculations.substrates.migration import (
     hourly_keystone_migration,
 )
+from market_service.calculations.substrates.positioning import (
+    find_walls,
+    latest_long_share,
+    oi_counts,
+    oi_metrics,
+)
 from market_service.calculations.substrates.signals import deterministic_signals
 from market_service.calculations.substrates.tape import (
     bucketed_cvd,
@@ -108,6 +108,7 @@ from market_service.calculations.substrates.tape import (
 from market_service.calculations.substrates.technicals import (
     atr_pct_from_klines,
     ema_series,
+    trailing_closes,
     trend_drift,
     trend_slope,
 )
@@ -122,6 +123,7 @@ from market_service.calculations.substrates.volume_profile import (
     volume_profile_summary,
 )
 from market_service.config import Settings
+from market_service.microstructure.tick import offset_price
 
 log = logging.getLogger(__name__)
 
@@ -527,7 +529,6 @@ def run_calculations(
     fut_bids = C.require_list_of_pairs(fut_book.get("bids"), function="orderbook.*", where="futures.order_book.bids", max_items=depth)
     fut_asks = C.require_list_of_pairs(fut_book.get("asks"), function="orderbook.*", where="futures.order_book.asks", max_items=depth)
     spot_bids = C.require_list_of_pairs(spot_book.get("bids"), function="orderbook.*", where="spot.order_book.bids", max_items=depth)
-    spot_asks = C.require_list_of_pairs(spot_book.get("asks"), function="orderbook.*", where="spot.order_book.asks", max_items=depth)
     last_price = _safe_last_price(fut_bids, fut_asks)
 
     orderbook: dict[str, Any] = {}
@@ -546,7 +547,7 @@ def run_calculations(
                 "fut_top_density_bids": _strict(top_density_windows, fut_book, 0.5, "bid", 5, name="top_density_windows"),
                 "fut_absorption_ladder": _strict(absorption_ladder, fut_bids, last_price, count=10, name="absorption_ladder"),
                 "fut_significant_levels": _strict(significant_levels, fut_bids + fut_asks, 0.0, name="significant_levels"),
-                "fut_microprice_skew_bps": _strict(microprice_skew_bps, spot_bids, spot_asks, name="microprice_skew_bps"),
+                "fut_microprice_skew_bps": _strict(microprice_skew_bps, fut_bids, fut_asks, name="microprice_skew_bps"),
                 # Legacy port (deep_keystone.py:104-200): cumulative bid stack
                 # around the keystone — below / at / above decomposition.
                 "keystone_bid_stack": (
@@ -595,8 +596,7 @@ def run_calculations(
         # When absent, emit null with an explicit source marker instead of
         # silently computing EMAs on an empty series.
         kline_rows = (evidence.get("futures") or {}).get("klines") or []
-        closes = [float(row[4]) for row in kline_rows
-                  if isinstance(row, (list, tuple)) and len(row) >= 5]
+        closes = trailing_closes(kline_rows)
         return {
             "emas": _strict(ema_series, closes, name="ema_series") if closes else None,
             "emas_source": "derivatives.klines_5m" if closes else None,
@@ -913,42 +913,16 @@ def _adapt_oi(evidence: dict[str, Any], *, depth: int) -> dict[str, Any]:
     asks = C.require_list_of_pairs(fut_book.get("asks"), function="oi.find_walls", where="futures.order_book.asks", max_items=depth)
     bids = C.require_list_of_pairs(fut_book.get("bids"), function="oi.find_walls", where="futures.order_book.bids", max_items=depth)
     last_price = _last_price_e(bids, asks)
-    # Null discipline: a missing/unparseable OI is ``None`` ("source did not
-    # provide / could not compute"), never a fabricated 0.0 — zero OI and
-    # absent OI are different market facts.
-    oi_raw = fut.get("open_interest") or {}
-    oi_value = oi_raw.get("open_interest") if isinstance(oi_raw, dict) else None
-    oi_float = float(oi_value) if isinstance(oi_value, (int, float)) else None
     walls = (
         _strict(find_walls, asks, float(last_price), 0.005, 0.05, name="find_walls")
         if last_price is not None and last_price > 0 else []
     )
 
-    # OI history series — populated by the on-demand derivative fetch.
-    # We extract the per-bar oi_value (USD notional) + oi (contracts) and feed
-    # the deterministic layers that previously ran with [] (always empty).
-    oi_hist = fut.get("oi_history") or []
-    oi_series = _oi_series(oi_hist)
-    oi_value_series = _oi_value_series(oi_hist)
-    top_long_pct = _ls_last_pct(fut.get("top_ls"))
-    glb_long_pct = _ls_last_pct(fut.get("global_ls"))
-    # Weighted contracts need a real OI value — without one the output is an
-    # explicit null-shaped dict, never OI=0 multiplied by long percentages.
-    weighted = (
-        _strict(oi_weighted_contracts, oi_float, top_long_pct, glb_long_pct,
-                name="oi_weighted_contracts")
-        if oi_float is not None
-        else {"oi": None, "top_long_contracts": None, "global_long_contracts": None}
+    metrics = _strict(
+        oi_metrics, fut.get("open_interest"), fut.get("oi_history"),
+        fut.get("top_ls"), fut.get("global_ls"), name="oi_metrics",
     )
-    inflow = _strict(oi_inflow_outflow, oi_series, name="oi_inflow_outflow")
-    implied_rows = [
-        {"bucket": i * 300_000, "oi": v, "oi_value": nv}
-        for i, (v, nv) in enumerate(zip(oi_series, oi_value_series))
-    ]
-    implied = _strict(oi_implied_value, implied_rows, name="oi_implied_value")
-    return {"walls": walls, "weighted_contracts": weighted, "inflow_outflow": inflow,
-            "implied_value": implied, "raw_open_interest": oi_float,
-            "bars_available": len(oi_series)}
+    return {"walls": walls, **metrics}
 
 
 def _adapt_wall_migration(
@@ -1177,7 +1151,7 @@ def _wall_break(fut, asks) -> dict:
 def _wall_zone_grid(fut, keystone_for_mega: Any, price: float) -> list[dict]:
     """Bid/ask ratio grid across the keystone corridor (zone_ratio_grid)."""
     kf = float(keystone_for_mega) if keystone_for_mega is not None else price
-    return _strict(zone_ratio_grid, fut.get("order_book") or {}, kf - 0.40, kf + 0.70,
+    return _strict(zone_ratio_grid, fut.get("order_book") or {}, offset_price(kf, -0.40), offset_price(kf, 0.70),
                    0.05, name="zone_ratio_grid")
 
 
@@ -1185,7 +1159,7 @@ def _wall_zone_intensity(fut, keystone_for_mega: Any, price: float) -> list[dict
     """Taker buy/sell intensity per price zone near the keystone (zone_buy_sell)."""
     kf = float(keystone_for_mega) if keystone_for_mega is not None else price
     return _strict(zone_buy_sell, fut.get("trades_normalized") or [],
-                   kf - 0.40, kf + 0.70, 0.05, name="zone_buy_sell")
+                   offset_price(kf, -0.40), offset_price(kf, 0.70), 0.05, name="zone_buy_sell")
 
 def _taker_buy_series(taker_bs: list[dict[str, Any]] | None) -> list[float]:
     """Per-bar taker-buy share (0..1) from a taker_buy_sell series.
@@ -1242,7 +1216,7 @@ def _oi_change_trend(oi_hist: list[dict[str, Any]] | None, n: int = 3) -> dict[s
     the legacy single-bar semantics survive (the scorecard's ``> 0``
     threshold still triggers on the latest bar).
     """
-    series = _oi_series(oi_hist)
+    series = oi_counts(oi_hist)
     if len(series) < 2:
         return {"last_pct": None, "slope_per_bar": None, "drift": None, "n": n, "n_used": 0}
     pcts: list[float] = []
@@ -1608,10 +1582,10 @@ def _adapt_stage(evidence: dict[str, Any]) -> dict[str, Any]:
             funding_bps = float(funding.get("lastFundingRate") or funding.get("last_funding_rate") or 0) * 10000
         except (TypeError, ValueError):
             funding_bps = None
-    top_long_pct = _ls_last_pct(fut.get("top_ls"))
-    glb_long_pct = _ls_last_pct(fut.get("global_ls"))
+    top_long_pct = latest_long_share(fut.get("top_ls"))
+    glb_long_pct = latest_long_share(fut.get("global_ls"))
     # OI 4h change approximated from the history series if available.
-    oi_series = _oi_series(fut.get("oi_history") or [])
+    oi_series = oi_counts(fut.get("oi_history") or [])
     if len(oi_series) >= 2 and oi_series[0] > 0:
         oi_chg_4h = (oi_series[-1] - oi_series[0]) / oi_series[0] * 100
     else:
@@ -1656,56 +1630,6 @@ def _accumulate_prior_walls(
             except (TypeError, ValueError):
                 continue
     return prior_walls, prior_cycle_ts
-
-
-def _oi_series(oi_hist: list[dict[str, Any]] | None) -> list[float]:
-    """Extract the per-bar OI contract count from a raw OI history list."""
-    out: list[float] = []
-    for row in oi_hist or []:
-        if not isinstance(row, dict):
-            continue
-        v = row.get("sumOpenInterest") or row.get("sum_open_interest") \
-            or row.get("openInterest") or row.get("open_interest")
-        if v is None:
-            continue
-        try:
-            out.append(float(v))
-        except (TypeError, ValueError):
-            continue
-    return out
-
-
-def _oi_value_series(oi_hist: list[dict[str, Any]] | None) -> list[float]:
-    """Extract the per-bar OI USD-notional from a raw OI history list."""
-    out: list[float] = []
-    for row in oi_hist or []:
-        if not isinstance(row, dict):
-            continue
-        v = row.get("sumOpenInterestValue") or row.get("sum_open_interest_value")
-        if v is None:
-            continue
-        try:
-            out.append(float(v))
-        except (TypeError, ValueError):
-            continue
-    return out
-
-
-def _ls_last_pct(series: list[dict[str, Any]] | None) -> float | None:
-    """Extract the latest long-account proportion from a topL/S or globalL/S series."""
-    if not series:
-        return None
-    last = series[-1] if isinstance(series[-1], dict) else None
-    if not last:
-        return None
-    for k in ("longAccount", "long_account"):
-        if k in last and last[k] is not None:
-            try:
-                return float(last[k])
-            except (TypeError, ValueError):
-                continue
-    return None
-
 
 
 # ---------------------------------------------------------------------------

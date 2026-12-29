@@ -26,6 +26,16 @@ def decimal(value: Any) -> Decimal:
     return value if isinstance(value, Decimal) else Decimal(str(value))
 
 
+def decimal_text(value: Decimal) -> str:
+    """Canonical numeric identity shared by fit digests and typed responses."""
+    if not value.is_finite():
+        raise ValueError("non-finite decimal")
+    if value.is_zero():
+        return "0"
+    text = format(value, "f")
+    return text.rstrip("0").rstrip(".") if "." in text else text
+
+
 def _d(value: Decimal) -> str:
     return format(value, "f")
 
@@ -589,7 +599,7 @@ class MicrostructureEvidence:
 # ---------------------------------------------------------------------------
 
 FEATURE_VECTOR_VERSION = "xt-v2"
-FORWARD_MODEL_VERSION = "forward-ols-v4"
+FORWARD_MODEL_VERSION = "forward-ols-v5"
 HYPOTHESIS_VERSION = "hyp-v2"
 EVIDENCE_V2_VERSION = "evidence-v2"
 
@@ -821,7 +831,7 @@ class ForwardFit:
             oos_skill=payload.get("oos_skill"),
             comparator={str(k): str(v) for k, v in (payload.get("comparator") or {}).items()},
             input_hash=str(payload["input_hash"]),
-            model_version=str(payload.get("model_version", FORWARD_MODEL_VERSION)),
+            model_version=str(payload.get("model_version", "")),
             status=str(payload.get("status", "insufficient")),
             schema_version=int(payload.get("schema_version", MICROSTRUCTURE_SCHEMA_VERSION)),
             feature_keys=tuple(str(k) for k in (payload.get("feature_keys") or ())),
@@ -929,7 +939,7 @@ class HypothesisEvidence:
             oos_skill=payload.get("oos_skill"),
             multiplicity_adj=str(payload.get("multiplicity_adj", "")),
             m_tests=int(payload.get("m_tests", 1)),
-            model_version=str(payload.get("model_version", FORWARD_MODEL_VERSION)),
+            model_version=str(payload.get("model_version", "")),
             input_hash=str(payload["input_hash"]),
             status=str(payload.get("status", "insufficient")),
             schema_version=int(payload.get("schema_version", MICROSTRUCTURE_SCHEMA_VERSION)),

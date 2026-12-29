@@ -232,10 +232,33 @@ def _s(value: Decimal) -> str:
     return format(value, "f")
 
 
+def paired_correlation(left: list[float], right: list[float]) -> float | None:
+    """Pearson correlation for paired finite samples with nonzero variance.
+
+    Decimal centering avoids overflow or underflow in the product of the
+    squared norms. Caller-owned eligibility determines which rows are paired.
+    """
+    n = len(left)
+    if n < 2 or n != len(right):
+        return None
+    with localcontext(ARITHMETIC):
+        x = [Decimal(str(value)) for value in left]
+        y = [Decimal(str(value)) for value in right]
+        if not all(v.is_finite() for v in x + y):
+            return None
+        if min(x) == max(x) or min(y) == max(y):
+            return None
+        x0, y0 = sum(x) / n, sum(y) / n
+        xx = sum((v - x0) ** 2 for v in x)
+        yy = sum((v - y0) ** 2 for v in y)
+        xy = sum((a - x0) * (b - y0) for a, b in zip(x, y))
+        return float(xy / (xx * yy).sqrt())
+
+
 def _norm_cdf(z: float) -> float:
-    """Standard normal CDF via math.erf."""
-    from math import erf, sqrt as _sqrt
-    return 0.5 * (1.0 + erf(z / _sqrt(2.0)))
+    """Standard normal CDF without cancellation in the negative tail."""
+    from math import erfc, sqrt
+    return 0.5 * erfc(-z / sqrt(2.0))
 
 
 def _scenario_required_ofi(

@@ -17,6 +17,7 @@ from typing import Literal
 from market_service.microstructure.contracts import (
     MICROSTRUCTURE_SCHEMA_VERSION, BestQuoteState, OrderBookEvent,
 )
+from market_service.microstructure.continuity import DEFAULT_POLICY
 from market_service.microstructure.fitting_common import ARITHMETIC
 from market_service.microstructure.ofi import event_contribution
 from market_service.microstructure.target_replay import MAX_EVENT_GAP_MS
@@ -24,7 +25,16 @@ from market_service.runtime.scope import Scope
 
 from .contracts import decimal_text
 
-FRAME_VERSION = "best-quote-frame-v1"
+# v2: the quote clock rule now uses the capture-continuity policy bound
+# instead of zero tolerance. A v1 frame document is not loadable under v2;
+# recompute and re-tag historical frames rather than reloading them.
+FRAME_VERSION = "best-quote-frame-v2"
+# Admissible skew between two independent capture clocks (exchange event time
+# vs local receive time). One owner: the versioned continuity policy that
+# already admits the same evidence — `verify_continuity` degrades only below
+# `-max_clock_skew_ms`. A zero-tolerance frame rejected windows its own policy
+# had proven, so ordinary sub-second receive jitter failed a whole evaluation.
+CLOCK_SKEW_MS = DEFAULT_POLICY.max_clock_skew_ms
 MAX_ROWS = 50_000
 MAX_SPANS = 512
 MAX_SPAN_MS = 24 * 60 * 60_000
@@ -158,7 +168,11 @@ def _checked_quote(
     if (type(quote.schema_version) is not int
             or quote.schema_version != MICROSTRUCTURE_SCHEMA_VERSION):
         raise FrameError("invalid_quote_schema")
-    if quote.received_ts_ms < quote.exchange_ts_ms:
+    # Exchange and local-receive clocks are independent, so only skew beyond
+    # the policy bound means the two sources are not comparable. Intra-writer
+    # ordering (previous -> current) and availability (published before
+    # received) stay exact: both are single-clock causality guards, not skew.
+    if quote.exchange_ts_ms - quote.received_ts_ms > CLOCK_SKEW_MS:
         raise FrameError("incompatible_source_clocks")
     values = {field: getattr(quote, field) for field in _QUOTE_VALUES}
     if not all(_bounded_decimal(value) for value in values.values()):

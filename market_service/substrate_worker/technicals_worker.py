@@ -22,6 +22,7 @@ from market_service.calculations.substrates.technicals import (
     atr_pct_from_klines,
     ema_position,
     ema_series,
+    trailing_closes,
     trend_drift,
     trend_slope,
     wick_rejections,
@@ -35,17 +36,6 @@ EMA_SHORT_KEY = "ema21"  # the watched EMA leg (price vs ema21)
 # segments, so only the SHORT EMA leg can resolve there; the horizon
 # predicates watch ema9 while the base path keeps ema21 on klines.
 EMA_HORIZON_LEG = "ema9"
-
-
-def _closes(klines: Any) -> list[float]:
-    out: list[float] = []
-    for row in klines or []:
-        if isinstance(row, (list, tuple)) and len(row) >= 5:
-            try:
-                out.append(float(row[4]))
-            except (TypeError, ValueError):
-                continue
-    return out
 
 
 class TechnicalsWorker(SubstrateWorkerCore):
@@ -89,7 +79,7 @@ class TechnicalsWorker(SubstrateWorkerCore):
         seed: dict[str, Any] | None = None,
     ) -> TriggerDecision:
         klines = (window.get("futures") or {}).get("klines") or []
-        closes = _closes(klines)
+        closes = trailing_closes(klines)
         if not closes:
             return TriggerDecision(fired=False, source="probe",
                                    predicates={"reason": "no_klines"})
@@ -112,7 +102,7 @@ class TechnicalsWorker(SubstrateWorkerCore):
         prev_horizons = (last_state or {}).get("horizons") or {}
         for hz in self.horizons:
             candles = fold_candles(self._horizon_folds[hz], include_partial=True)
-            hz_closes = _closes(candles)
+            hz_closes = trailing_closes(candles)
             if not hz_closes:
                 continue
             hz_pos = ema_position(hz_closes).get(EMA_HORIZON_LEG)
@@ -134,7 +124,7 @@ class TechnicalsWorker(SubstrateWorkerCore):
     def compute(self, evidence: dict[str, Any], depth: int,
                 artifacts: ArtifactBundle | None = None) -> dict[str, Any]:
         klines = (evidence.get("futures") or {}).get("klines") or []
-        closes = _closes(klines)
+        closes = trailing_closes(klines)
         if not closes:
             # Null discipline: no klines means no time-series math.
             return {}
@@ -173,7 +163,7 @@ class TechnicalsWorker(SubstrateWorkerCore):
             candles = fold_candles(self._horizon_folds[hz], include_partial=True)
             if not candles:
                 continue
-            hz_closes = _closes(candles)
+            hz_closes = trailing_closes(candles)
             hz_outputs[hz] = {
                 "ema_position": ema_position(hz_closes),
                 "trend_slope": trend_slope(hz_closes),

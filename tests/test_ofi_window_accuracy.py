@@ -72,3 +72,11 @@ def test_nonfinite_values_break_flow_windows_without_erasing_independent_depth(m
     assert result["corr"] is None
     assert result["depth_mean"] == 10
     assert result["flips"] == 0
+
+
+def test_decimal_depth_spike_includes_boundary_and_retains_null_mids():
+    rows = [_row(1, 1, 1, average_depth="0.1"), _row(2, -1, 1, average_depth="0.1")]
+    edge = _row(3, 0, 0, average_depth="0.15")
+    assert ofi_windows(rows + [edge])["spikes"][0]["ratio"] == 1.5
+    assert ofi_windows(rows + [edge | {"average_depth": "0.14999999999999999"}])["spikes"] == []
+    assert ofi_windows(rows + [edge | {"average_depth": None, "ofi": None}]) is None

@@ -14,23 +14,48 @@ reusable across assets instead of being hard-coded to one SOL session.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Sequence
+from decimal import Decimal, localcontext
+
+from market_service.microstructure.fitting_common import ARITHMETIC
 
 EMA_PERIODS_DEFAULT = (9, 21, 50, 200)
 
 
-def ema(values: Sequence[float], period: int) -> float | None:
-    """Exponential moving average. Seeded with the SMA of the first ``period`` values.
+def _finite(value: object) -> float | None:
+    if isinstance(value, bool):
+        return None
+    try:
+        result = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return result if math.isfinite(result) else None
 
-    Returns None if fewer than ``period`` values are available (so callers can
-    distinguish "no signal yet" from a real value).
-    """
-    if not values or len(values) < period:
+
+def trailing_closes(klines: Sequence[Sequence[float]]) -> list[float]:
+    """Consecutive supplied closes through the latest bar, never across a missing close."""
+    closes = []
+    for row in klines:
+        close = _finite(row[4]) if isinstance(row, (list, tuple)) and len(row) >= 5 else None
+        if close is None or close <= 0:
+            closes.clear()
+        else:
+            closes.append(close)
+    return closes
+
+
+def ema(values: Sequence[float], period: int) -> float | None:
+    """SMA-seeded exponential moving average of a complete finite sequence."""
+    if type(period) is not int or period <= 0 or not values or len(values) < period:
+        return None
+    series = [_finite(v) for v in values]
+    if None in series:
         return None
     k = 2 / (period + 1)
-    value = sum(values[:period]) / period
-    for v in values[period:]:
-        value = v * k + value * (1 - k)
+    value = math.fsum(series[:period]) / period
+    for v in series[period:]:
+        value += (v - value) * k
     return value
 
 
@@ -51,33 +76,33 @@ def atr_pct_from_klines(
     and price regimes (used by ``default_wall_band`` in the wall adapter
     to scale band widths with volatility).
     """
-    if not klines or period <= 0:
+    if type(period) is not int or period <= 0 or not klines or len(klines) <= period:
         return None
-    candles = [k for k in klines if isinstance(k, (list, tuple)) and len(k) >= 5]
-    if len(candles) < period + 1:
+    # True range needs a preceding close for every one of the period bars.
+    # Filtering first can splice non-adjacent bars and hide a missing close.
+    candles = klines[-period - 1:]
+    ranges = []
+    previous = None
+    for row in candles:
+        if not isinstance(row, (list, tuple)) or len(row) < 5:
+            return None
+        opening, high, low, close = map(_finite, row[1:5])
+        if (None in (opening, high, low, close) or low <= 0
+                or not low <= opening <= high or not low <= close <= high):
+            return None
+        if previous is not None:
+            ranges.append(max(high - low, abs(high - previous), abs(low - previous)))
+        previous = close
+    return math.fsum(ranges) / period / previous * 100.0
+
+
+def _trailing_values(values: Sequence[float], n: int) -> list[Decimal] | None:
+    if not values or len(values) < n:
         return None
-    prev_close = None
-    trs: list[float] = []
-    for k in candles:
-        try:
-            _o = float(k[1]); h = float(k[2]); l = float(k[3]); c = float(k[4])
-        except (TypeError, ValueError):
-            prev_close = None
-            trs.clear()
-            continue
-        if prev_close is None:
-            tr = h - l
-        else:
-            tr = max(h - l, abs(h - prev_close), abs(l - prev_close))
-        trs.append(tr)
-        prev_close = c
-    if len(trs) < period:
+    window = [_finite(v) for v in values[-n:]]
+    if None in window:
         return None
-    atr = sum(trs[-period:]) / period
-    last_close = float(candles[-1][4])
-    if last_close <= 0:
-        return None
-    return atr / last_close * 100.0
+    return [Decimal(str(v)) for v in window]
 
 
 def trend_slope(values: Sequence[float], n: int = 3) -> float | None:
@@ -93,53 +118,27 @@ def trend_slope(values: Sequence[float], n: int = 3) -> float | None:
     ``+0.06`` over the 3-bar window). Callers wanting window-total
     change should multiply by ``n - 1``.
     """
-    if n < 2:
+    if type(n) is not int or n < 2:
         raise ValueError("n must be >= 2 for OLS slope")
-    if not values:
+    y = _trailing_values(values, n)
+    if y is None:
         return None
-    finite: list[float] = []
-    for v in values:
-        if v is None:
-            continue
-        try:
-            finite.append(float(v))
-        except (TypeError, ValueError):
-            continue
-    if len(finite) < n:
-        return None
-    y = finite[-n:]
-    # x = 0..n-1 (n points). Mean center for OLS slope = sum((x - x̄)(y - ȳ)) / sum((x - x̄)^2)
-    xs = list(range(n))
-    mean_x = (n - 1) / 2.0
-    mean_y = sum(y) / n
-    num = sum((x - mean_x) * (yv - mean_y) for x, yv in zip(xs, y))
-    den = sum((x - mean_x) ** 2 for x in xs)
-    if den == 0:
-        return None
-    return num / den
+    # Twice-centered integer indices sum to zero, so the intercept cancels.
+    with localcontext(ARITHMETIC):
+        weights = [2 * i - (n - 1) for i in range(n)]
+        numerator = sum(w * (v - y[0]) for w, v in zip(weights, y))
+        return float(2 * numerator / sum(w * w for w in weights))
 
 
 def trend_drift(values: Sequence[float], n: int = 3) -> float | None:
-    """Last minus first of the trailing ``n`` values (simple drift).
-
-    Cheaper and more interpretable than ``trend_slope`` for binary
-    "is this rising or falling" classification. Returns None if
-    fewer than ``n`` finite values are available.
-    """
-    if n <= 1 or not values:
+    """Last minus first of the trailing n bars, withheld on incomplete windows."""
+    if type(n) is not int or n <= 1:
         return None
-    finite: list[float] = []
-    for v in values:
-        if v is None:
-            continue
-        try:
-            finite.append(float(v))
-        except (TypeError, ValueError):
-            continue
-    if len(finite) < n:
+    window = _trailing_values(values, n)
+    if window is None:
         return None
-    window = finite[-n:]
-    return window[-1] - window[0]
+    with localcontext(ARITHMETIC):
+        return float(window[-1] - window[0])
 
 
 def ema_series(values: Sequence[float], periods: Sequence[int] = EMA_PERIODS_DEFAULT) -> dict[str, float]:

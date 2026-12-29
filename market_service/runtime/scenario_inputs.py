@@ -55,6 +55,24 @@ STATUS_STALE_MS = 12_000
 CONTINUITY_TRANSITION_LIMIT = 512
 CONTINUITY_SEGMENT_LIMIT = 32
 
+# Evidence-integrity failures are domain gates, not operational faults: the
+# requested work is not admissible on this evidence, so the typed answer is a
+# refusal carrying the stable code. Budget, bound and configuration faults
+# stay operational errors.
+_EVIDENCE_REFUSAL_CODES = frozenset({
+    "conflicting_tape_rows",
+    "incompatible_source_clocks",
+    "invalid_contribution",
+    "invalid_event",
+    "invalid_event_schema",
+    "invalid_quote",
+    "invalid_quote_order",
+    "invalid_quote_quality",
+    "invalid_quote_schema",
+    "scope_mismatch",
+    "tick_grid_mismatch",
+})
+
 
 class ScenarioInputError(Exception):
     """A source problem safe to expose as a typed reason code."""
@@ -64,6 +82,12 @@ class ScenarioInputError(Exception):
         self.code = code
         self.source = source
         self.detail = detail
+
+
+def _integrity_problem(request: ScopedRequest, exc: FrameError) -> CalculationEnvelope:
+    """Classify one frozen-frame failure without exposing source detail."""
+    status = "refused" if exc.code in _EVIDENCE_REFUSAL_CODES else "error"
+    return input_problem(request, status, "tape_integrity_failed", detail=exc.code)
 
 
 def pilot_request_problem(request: ScopedRequest) -> tuple[NonOK, str, dict[str, Any]] | None:
@@ -601,9 +625,7 @@ class LiveScenarioEvaluator:
                 tick=tick, slices=(pg_slice, redis_slice), offline_fixture=False,
             )
         except FrameError as exc:
-            return input_problem(
-                request, "error", "tape_integrity_failed", detail=exc.code,
-            )
+            return _integrity_problem(request, exc)
         except (ValueError, ArithmeticError):
             return input_problem(request, "error", "tape_integrity_failed")
         if frame.anchor is None or _event_key(frame.anchor) != proven_key:

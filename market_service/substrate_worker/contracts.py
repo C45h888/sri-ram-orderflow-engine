@@ -16,6 +16,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
+from market_service.calculations.substrates import METHOD_VERSIONS
 from market_service.runtime.contracts import SCHEMA_VERSION_REGISTRY
 
 # Phase S-4: the substrate state contract's version resolves to the tree
@@ -280,6 +281,9 @@ class SubstrateStatePayload:
         horizons: dict[str, Any] | None = None,
     ) -> SubstrateStatePayload:
         observed = observed_at_ms if observed_at_ms is not None else (freshness or {}).get("observed_at_ms")
+        provenance: dict[str, Any] = {"substrates": [substrate.lower()]}
+        if method := METHOD_VERSIONS.get(substrate.lower()):
+            provenance["method_version"] = method
         return cls(
             schema_version=SUBSTRATE_STATE_SCHEMA_VERSION,
             substrate=substrate.lower(),
@@ -291,7 +295,7 @@ class SubstrateStatePayload:
             freshness=dict(freshness or {}),
             output=bound_arrays(dict(output)),
             missing_inputs=tuple(missing_inputs),
-            provenance={"substrates": [substrate.lower()]},
+            provenance=provenance,
             horizons=bound_arrays(dict(horizons or {})),
         )
 

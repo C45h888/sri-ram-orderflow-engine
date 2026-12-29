@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Iterable, Sequence
-from decimal import Decimal, localcontext
+from decimal import Decimal, InvalidOperation, localcontext
 from typing import Any
 
 from market_service.microstructure.fitting_common import ARITHMETIC
@@ -121,55 +121,36 @@ def seller_aggression_classify(
     """
     trades, now_ms = _anchored_tape(trades, now_ms)
     cutoff_ms = now_ms - window_min * 60 * 1000
-
-    big_buys = 0
-    big_sells = 0
-    qty_buy = 0.0
-    qty_sell = 0.0
-    trades_in_window = 0
-    for t in trades:
-        try:
-            ts = int(t["ts"])
-            qty = float(t["qty"])
-        except (TypeError, ValueError, KeyError):
-            continue
-        if not cutoff_ms <= ts <= now_ms:
-            continue
-        trades_in_window += 1
-        if qty >= min_print_qty:
+    big_buys = big_sells = trades_in_window = 0
+    qty_buy = qty_sell = Decimal(0)
+    with localcontext(ARITHMETIC):
+        threshold = Decimal(str(min_print_qty))
+        for t in trades:
+            try:
+                ts = int(t["ts"])
+                qty = Decimal(str(t["qty"]))
+            except (InvalidOperation, TypeError, ValueError, KeyError, OverflowError):
+                continue
+            if not cutoff_ms <= ts <= now_ms or not qty.is_finite() or qty < 0:
+                continue
+            trades_in_window += 1
+            if qty < threshold:
+                continue
             if t.get("is_buyer_maker"):
                 big_sells += 1
                 qty_sell += qty
             else:
                 big_buys += 1
                 qty_buy += qty
-
-    if trades_in_window == 0:
-        return {
-            "window_min": window_min,
-            "min_print_qty": min_print_qty,
-            "trades_in_window": 0,
-            "big_buys": 0,
-            "big_sells": 0,
-            "taker_buy_qty": 0.0,
-            "taker_sell_qty": 0.0,
-            "sell_ratio": None,
-            "classification": None,
-        }
-
-    if qty_buy > 0:
-        sell_ratio: float | None = qty_sell / qty_buy
-    else:
-        sell_ratio = None
-
-    if sell_ratio is None:
-        classification = "HIGH" if qty_sell > 0 else None
-    elif sell_ratio > 1.5:
-        classification = "HIGH"
-    elif sell_ratio > 0.8:
-        classification = "MEDIUM"
-    else:
-        classification = "LOW"
+        sell_ratio = float(qty_sell / qty_buy) if qty_buy else None
+        if not qty_buy:
+            classification = "HIGH" if qty_sell > 0 else None
+        elif qty_sell > Decimal("1.5") * qty_buy:
+            classification = "HIGH"
+        elif qty_sell > Decimal("0.8") * qty_buy:
+            classification = "MEDIUM"
+        else:
+            classification = "LOW"
 
     return {
         "window_min": window_min,
@@ -177,8 +158,8 @@ def seller_aggression_classify(
         "trades_in_window": trades_in_window,
         "big_buys": big_buys,
         "big_sells": big_sells,
-        "taker_buy_qty": qty_buy,
-        "taker_sell_qty": qty_sell,
+        "taker_buy_qty": float(qty_buy),
+        "taker_sell_qty": float(qty_sell),
         "sell_ratio": sell_ratio,
         "classification": classification,
     }

@@ -68,7 +68,7 @@ def _delta_of(window: dict[str, Any]) -> dict[str, Any] | None:
         payload = multi_timeframe_delta(
             book, tbr_series, mid,
             half_range=0.75, band_step=0.10,
-            ws_deltas=ws_deltas or None,
+            ws_deltas=ws_deltas or None, now_ms=window.get("observed_at_ms"),
         )
     except (ValueError, TypeError):
         return None

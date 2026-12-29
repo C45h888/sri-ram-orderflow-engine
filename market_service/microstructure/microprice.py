@@ -12,11 +12,13 @@ validation must treat a None return as not-provided.
 
 from __future__ import annotations
 
-from decimal import Decimal
+from decimal import Decimal, localcontext
 
 from .contracts import BestQuoteState
+from .fitting_common import ARITHMETIC
 
 MICROPRICE_ESTIMATOR = "microprice-v1"
+SKEW_VERSION = "skew-v2"
 _BPS = Decimal(10000)
 
 
@@ -42,13 +44,25 @@ def displacement(quote: BestQuoteState) -> Decimal | None:
     return mu - mid(quote)
 
 
+def queue_skew_bps(
+    bid: Decimal, bid_qty: Decimal, ask: Decimal, ask_qty: Decimal,
+) -> Decimal | None:
+    """Basis-point displacement from best prices and sizes, or null if unusable.
+
+    Factoring the spread and queue difference avoids subtracting nearly equal
+    prices. A measured balanced queue has zero skew. An empty book has none.
+    """
+    if (not all(v.is_finite() for v in (bid, bid_qty, ask, ask_qty))
+            or not 0 < bid < ask or bid_qty < 0 or ask_qty < 0):
+        return None
+    with localcontext(ARITHMETIC):
+        total = bid_qty + ask_qty
+        if not total:
+            return None
+        return _BPS * (ask - bid) * (bid_qty - ask_qty) / ((ask + bid) * total)
+
+
 def displacement_bps(quote: BestQuoteState) -> Decimal | None:
     """D_mu expressed in basis points of mid, or None when undefined."""
     quote.validate()
-    mu = microprice(quote)
-    if mu is None:
-        return None
-    m = mid(quote)
-    if m == 0:
-        return None
-    return (mu / m - Decimal(1)) * _BPS
+    return queue_skew_bps(quote.bid_price, quote.bid_qty, quote.ask_price, quote.ask_qty)

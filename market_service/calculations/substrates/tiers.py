@@ -14,7 +14,12 @@ compatibility; new code MUST use ``TierConfig`` via
 from __future__ import annotations
 
 from dataclasses import dataclass
+from decimal import Decimal, InvalidOperation, localcontext
 from typing import Any
+
+from market_service.microstructure.fitting_common import ARITHMETIC
+
+BIAS_THRESHOLD = 1.2
 
 # Tier thresholds lifted from legacy institutional_buyers.py:100-108.
 # Mega: institutional-sized; Large: notable size; Medium: standard; Small: thin.
@@ -77,49 +82,51 @@ class TierConfig:
         }
 
 
+def _levels(rows) -> list[tuple[Decimal, Decimal]]:
+    """Read positive, finite levels without rounding the price or quantity."""
+    levels = []
+    for row in rows or ():
+        if not isinstance(row, (list, tuple)) or len(row) < 2:
+            continue
+        try:
+            price, qty = Decimal(str(row[0])), Decimal(str(row[1]))
+        except InvalidOperation:
+            continue
+        if price.is_finite() and qty.is_finite() and price > 0 and qty > 0:
+            levels.append((price, qty))
+    return levels
+
+
 def _bid_tiers_impl(
     bids: list[list[float]] | list[tuple[float, float]],
     thresholds: tuple[tuple[str, float, float | None], ...],
 ) -> dict[str, Any]:
-    """Shared engine for the legacy (raw qty) and USD-aware paths."""
-    total_qty = 0.0
-    total_notional = 0.0
-    tier_qty: dict[str, float] = {name: 0.0 for name, _, _ in thresholds}
-    tier_count: dict[str, int] = {name: 0 for name, _, _ in thresholds}
-    tier_notional: dict[str, float] = {name: 0.0 for name, _, _ in thresholds}
-
-    for row in bids:
-        if not isinstance(row, (list, tuple)) or len(row) < 2:
-            continue
-        try:
-            p, q = float(row[0]), float(row[1])
-        except (TypeError, ValueError):
-            continue
-        if q <= 0 or p <= 0:
-            continue
-        notional = p * q
-        total_qty += q
-        total_notional += notional
-        for name, lo, hi in thresholds:
-            in_lo = (lo is None) or (notional >= lo)
-            in_hi = (hi is None) or (notional < hi)
-            if in_lo and in_hi:
-                tier_qty[name] += q
-                tier_count[name] += 1
-                tier_notional[name] += notional
-                break
-
-    out: dict[str, Any] = {
-        "total_qty": total_qty,
-        "total_notional": total_notional,
-    }
-    for name, _, _ in thresholds:
-        out[name] = {
-            "count": tier_count[name],
-            "qty": tier_qty[name],
-            "notional": tier_notional[name],
-            "pct": (tier_qty[name] / total_qty * 100.0) if total_qty > 0 else 0.0,
-        }
+    """Apply inclusive lower and exclusive upper USD limits before float conversion."""
+    zero = Decimal(0)
+    bands = [(name, Decimal(str(lo)) if lo is not None else None,
+              Decimal(str(hi)) if hi is not None else None) for name, lo, hi in thresholds]
+    total_qty = total_notional = zero
+    tier_qty = {name: zero for name, _, _ in bands}
+    tier_count = {name: 0 for name, _, _ in bands}
+    tier_notional = {name: zero for name, _, _ in bands}
+    with localcontext(ARITHMETIC):
+        for price, qty in _levels(bids):
+            notional = price * qty
+            total_qty += qty
+            total_notional += notional
+            for name, lo, hi in bands:
+                if (lo is None or notional >= lo) and (hi is None or notional < hi):
+                    tier_qty[name] += qty
+                    tier_count[name] += 1
+                    tier_notional[name] += notional
+                    break
+        out: dict[str, Any] = {"total_qty": float(total_qty), "total_notional": float(total_notional)}
+        for name, _, _ in bands:
+            out[name] = {
+                "count": tier_count[name], "qty": float(tier_qty[name]),
+                "notional": float(tier_notional[name]),
+                "pct": float(100 * tier_qty[name] / total_qty) if total_qty else 0.0,
+            }
     return out
 
 
@@ -196,16 +203,15 @@ def bid_tier_balance(
     bids: list[list[float]] | list[tuple[float, float]],
     asks: list[list[float]] | list[tuple[float, float]],
     mega_threshold: float | None = None,
-    bias_threshold: float = 1.2,
+    bias_threshold: float = BIAS_THRESHOLD,
     tier_config: TierConfig | None = None,
 ) -> dict[str, Any]:
     """Compare mega-tier bid qty vs mega-tier ask qty.
 
     Returns ``{mega_bids, mega_asks, delta, ratio, verdict, total_bids, total_asks}``.
     ``verdict`` is INSTITUTIONAL-BID-HEAVY / -ASK-HEAVY / BALANCED based on a
-    20% bias threshold (configurable via ``bias_threshold``). When one side is
-    empty the ratio is None and the verdict is BALANCED unless the other side
-    dominates absolutely (5x).
+    strict 20% bias threshold (configurable via ``bias_threshold``). A single
+    nonempty mega side dominates. Two empty mega sides have no ratio.
 
     Mega-tier classification is by USD notional when ``tier_config`` is
     provided (price-aware: a 5 BTC bid at $65k is mega, a 5 SOL bid at
@@ -223,65 +229,34 @@ def bid_tier_balance(
 
     Legacy source: institutional_buyers.py:167-171 (institutional bid vs ask balance).
     """
-    def _pairs(rows):
-        out = []
-        for row in rows or []:
-            if not isinstance(row, (list, tuple)) or len(row) < 2:
-                continue
-            try:
-                out.append((float(row[0]), float(row[1])))
-            except (TypeError, ValueError):
-                continue
-        return out
+    bids_p, asks_p = _levels(bids), _levels(asks)
+    usd = tier_config.mega_usd if tier_config is not None else None
+    limit = Decimal(str(usd if usd is not None else
+                        _BID_TIER_THRESHOLDS[0][1] if mega_threshold is None else mega_threshold))
+    bias = Decimal(str(bias_threshold))
+    if not bias.is_finite() or bias <= 0:
+        raise ValueError("bias threshold must be finite and positive")
 
-    bids_p = _pairs(bids)
-    asks_p = _pairs(asks)
+    def _mega(levels: list[tuple[Decimal, Decimal]]) -> Decimal:
+        return sum((q for p, q in levels if (p * q if usd is not None else q) >= limit), Decimal(0))
 
-    if tier_config is not None:
-        mega_usd = tier_config.mega_usd
-        threshold_used_usd = mega_usd
-        # Mirror field: mega_threshold carries the USD threshold so the
-        # legacy field is never NULL on the USD path (NULL coerced to 0
-        # downstream reads as "everything is MEGA"). Units: USD — see
-        # the docstring. Classification stays USD-notional.
-        legacy_qty = mega_usd
-        mega_bids = sum(q for p, q in bids_p if p * q >= mega_usd)
-        mega_asks = sum(q for p, q in asks_p if p * q >= mega_usd)
-        one_sided_threshold = float("inf")  # USD path is always bidirectional
-    else:
-        legacy_qty = 5000.0 if mega_threshold is None else float(mega_threshold)
-        mega_bids = sum(q for _, q in bids_p if q >= legacy_qty)
-        mega_asks = sum(q for _, q in asks_p if q >= legacy_qty)
-        threshold_used_usd = None
-        one_sided_threshold = legacy_qty
-
-    delta = mega_bids - mega_asks
-
-    ratio = (mega_bids / mega_asks) if mega_asks > 0 else (None if mega_bids == 0 else float("inf"))
-    if mega_asks == 0 and mega_bids > 0:
-        verdict = "INSTITUTIONAL-BID-HEAVY"
-    elif mega_bids == 0 and mega_asks > 0:
-        verdict = "INSTITUTIONAL-ASK-HEAVY"
-    elif ratio is None:
-        verdict = "BALANCED"
-    elif ratio > bias_threshold:
-        verdict = "INSTITUTIONAL-BID-HEAVY"
-    elif ratio < 1.0 / bias_threshold:
-        verdict = "INSTITUTIONAL-ASK-HEAVY"
-    else:
-        verdict = "BALANCED"
-    return {
-        "mega_threshold": legacy_qty,
-        "mega_threshold_usd": threshold_used_usd,
-        "mega_bids": mega_bids,
-        "mega_asks": mega_asks,
-        "delta": delta,
-        "ratio": ratio,
-        "verdict": verdict,
-        "total_bids": sum(q for _, q in bids_p),
-        "total_asks": sum(q for _, q in asks_p),
-        "one_sided_threshold": one_sided_threshold,
-    }
+    with localcontext(ARITHMETIC):
+        buy, sell = _mega(bids_p), _mega(asks_p)
+        ratio = float(buy / sell) if sell else (float("inf") if buy else None)
+        if buy > bias * sell:
+            verdict = "INSTITUTIONAL-BID-HEAVY"
+        elif sell > bias * buy:
+            verdict = "INSTITUTIONAL-ASK-HEAVY"
+        else:
+            verdict = "BALANCED"
+        return {
+            "mega_threshold": float(limit), "mega_threshold_usd": usd,
+            "mega_bids": float(buy), "mega_asks": float(sell), "delta": float(buy - sell),
+            "ratio": ratio, "verdict": verdict,
+            "total_bids": float(sum(q for _, q in bids_p)),
+            "total_asks": float(sum(q for _, q in asks_p)),
+            "one_sided_threshold": float("inf") if usd is not None else float(limit),
+        }
 
 
 def mega_at_keystone(
@@ -305,34 +280,18 @@ def mega_at_keystone(
     """
     if tol < 0:
         raise ValueError("tol must be non-negative")
-    lo = keystone_price - tol
-    hi = keystone_price + tol
-    parsed: list[tuple[float, float]] = []
-    for row in bids or []:
-        if not isinstance(row, (list, tuple)) or len(row) < 2:
-            continue
-        try:
-            p, q = float(row[0]), float(row[1])
-        except (TypeError, ValueError):
-            continue
-        if not (lo <= p <= hi):
-            continue
-        if tier_config is not None:
-            if p * q < tier_config.mega_usd:
-                continue
-        else:
-            legacy_qty = 5000.0 if threshold is None else float(threshold)
-            if q < legacy_qty:
-                continue
-        parsed.append((p, q))
-    parsed.sort(key=lambda x: x[0])
-    return {
-        "keystone_price": keystone_price,
-        "threshold": threshold,
-        "threshold_usd": tier_config.mega_usd if tier_config is not None else None,
-        "tol": tol,
-        "count": len(parsed),
-        "qty": sum(q for _, q in parsed),
-        "notional": sum(p * q for p, q in parsed),
-        "levels": [{"price": p, "qty": q} for p, q in parsed],
-    }
+    usd = tier_config.mega_usd if tier_config is not None else None
+    limit = Decimal(str(usd if usd is not None else
+                        _BID_TIER_THRESHOLDS[0][1] if threshold is None else threshold))
+    center, width = Decimal(str(keystone_price)), Decimal(str(tol))
+    with localcontext(ARITHMETIC):
+        parsed = [(p, q) for p, q in _levels(bids) if abs(p - center) <= width
+                  and (p * q if usd is not None else q) >= limit]
+        parsed.sort(key=lambda x: x[0])
+        return {
+            "keystone_price": keystone_price, "threshold": threshold,
+            "threshold_usd": usd, "tol": tol, "count": len(parsed),
+            "qty": float(sum(q for _, q in parsed)),
+            "notional": float(sum(p * q for p, q in parsed)),
+            "levels": [{"price": float(p), "qty": float(q)} for p, q in parsed],
+        }

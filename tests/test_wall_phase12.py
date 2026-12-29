@@ -93,10 +93,14 @@ class DeriveRoundAnchorsTests(unittest.TestCase):
         anchors = derive_round_anchors(price=100.0, tick_size=0.01,
                                        step=0.10,
                                        depth_below=1, depth_above=1, tol=0.02)
-        for a in anchors:
-            self.assertEqual(a["lo"], a["level"] - 0.02)
-            self.assertEqual(a["hi"], a["level"] + 0.02)
-            self.assertEqual(a["tolerance"], 0.02)
+        # anchor-grid-v2 measures cents. Computing the expectation as
+        # 99.90 - 0.02 in binary floats would exclude the literal 99.88 bid.
+        self.assertEqual([(a["lo"], a["level"], a["hi"], a["tolerance"]) for a in anchors],
+                         [(99.88, 99.90, 99.92, 0.02), (99.98, 100, 100.02, 0.02),
+                          (100.08, 100.10, 100.12, 0.02)])
+        bids = [(99.87, 7), (99.88, 2), (99.92, 3), (100.08, 4), (100.12, 5), (100.13, 8)]
+        result = compute_round_anchors(bids, anchors=anchors)
+        self.assertEqual([a["qty"] for a in result["anchors"]], [5, 0, 9])
 
 
 # ---------------------------------------------------------------------------

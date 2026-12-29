@@ -74,6 +74,17 @@ def nearest_bucket(price: float, step: float) -> float:
     return result
 
 
+def offset_price(price: float, offset: float) -> float:
+    """Shift a price on its decimal scale before returning to float comparisons."""
+    if any(isinstance(v, bool) or not math.isfinite(v) for v in (price, offset)):
+        raise ValueError("price and offset must be finite")
+    with localcontext(ARITHMETIC):
+        result = float(Decimal(str(price)) + Decimal(str(offset)))
+    if not math.isfinite(result):
+        raise ValueError("shifted price outside finite range")
+    return result
+
+
 def band_edges(start: Decimal, last_start: Decimal, step: Decimal) -> list[float]:
     """Half-open band edges from start through the last allowed band start.
 

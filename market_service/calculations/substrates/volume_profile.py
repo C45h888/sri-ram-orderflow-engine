@@ -8,10 +8,12 @@ primitive. Pure math over normalized trades (``ts``, ``price``, ``qty``,
 
 from __future__ import annotations
 
-from collections import defaultdict
 from collections.abc import Iterable
 
-from market_service.microstructure.tick import nearest_bucket
+from decimal import Decimal, localcontext
+
+from market_service.microstructure.fitting_common import ARITHMETIC
+from market_service.microstructure.trade_flow import price_totals
 
 VALUE_AREA_RATIO = 0.70  # share of total volume that defines the value area
 
@@ -23,63 +25,42 @@ def build_volume_profile(trades: Iterable[dict], bucket_size: float = 0.05) -> d
     nearest ``bucket_size`` multiple (rounded, not floored — the same bucketing
     the legacy profile used).
     """
-    if bucket_size <= 0:
-        raise ValueError("bucket_size must be positive")
-    buckets: dict[str, dict] = defaultdict(
-        lambda: {"price": 0.0, "buy": 0.0, "sell": 0.0, "n": 0, "buy_n": 0, "sell_n": 0})
-    for t in trades:
-        b = nearest_bucket(float(t["price"]), bucket_size)
-        d = buckets[repr(b)]
-        d["price"] = b
-        d["n"] += 1
-        if t.get("is_buyer_maker"):
-            d["sell"] += float(t["qty"])
-            d["sell_n"] += 1
-        else:
-            d["buy"] += float(t["qty"])
-            d["buy_n"] += 1
-        buckets[repr(b)] = d
-    return buckets
+    return {
+        repr(price): {"price": price, "buy": float(t.buy), "sell": float(t.sell),
+                      "n": t.buy_n + t.sell_n, "buy_n": t.buy_n, "sell_n": t.sell_n}
+        for price, t in price_totals(trades, bucket_size).items()
+    }
 
 
 def volume_profile_summary(buckets: dict[str, dict]) -> dict | None:
-    """Compute POC, VAH/VAL, HVN/LVN and price range from a volume profile."""
+    """Rank by observed volume, retaining input order on ties and price precision at cutoffs."""
     if not buckets:
         return None
-    prices = sorted(float(d["price"]) for d in buckets.values())
-    total_vol = sum(d["buy"] + d["sell"] for d in buckets.values())
-    if total_vol <= 0:
-        return None
-    # POC = bucket with max total volume
-    poc = max(buckets.values(), key=lambda d: d["buy"] + d["sell"])["price"]
-    # Value area = the densest buckets covering VALUE_AREA_RATIO of volume
-    sorted_by_vol = sorted(buckets.values(), key=lambda d: d["buy"] + d["sell"], reverse=True)
-    cum = 0.0
-    va_prices: list[float] = []
-    for d in sorted_by_vol:
-        cum += d["buy"] + d["sell"]
-        va_prices.append(float(d["price"]))
-        if cum >= total_vol * VALUE_AREA_RATIO:
-            break
-    vah, val = max(va_prices), min(va_prices)
-    # HVN = top-decile volume buckets; LVN = sparse (gap) buckets.
-    # Take at least the largest bucket and retain every tie at the cutoff.
-    boundary = sorted_by_vol[max(1, len(sorted_by_vol) // 10) - 1]
-    hvn_threshold = boundary["buy"] + boundary["sell"]
-    hvn = sorted(float(d["price"]) for d in buckets.values() if (d["buy"] + d["sell"]) >= hvn_threshold)
-    mean_vol = total_vol / len(buckets)
-    lvn = sorted(float(d["price"]) for d in buckets.values() if (d["buy"] + d["sell"]) < mean_vol * 0.3)
-    return {
-        "total_volume": total_vol,
-        "poc": poc,
-        "vah": vah,
-        "val": val,
-        "low": prices[0],
-        "high": prices[-1],
-        "hvn": hvn,
-        "lvn": lvn,
-        "bucket_count": len(buckets),
-    }
+    with localcontext(ARITHMETIC):
+        levels = [(float(d["price"]), Decimal(str(d["buy"])) + Decimal(str(d["sell"])))
+                  for d in buckets.values()]
+        total = sum(volume for _, volume in levels)
+        if total <= 0:
+            return None
+        levels.sort(key=lambda level: level[1], reverse=True)
+        cumulative = Decimal(0)
+        area = []
+        for price, volume in levels:
+            area.append(price)
+            cumulative += volume
+            if cumulative >= total * Decimal(str(VALUE_AREA_RATIO)):
+                break
+        # Include every tie at the top-decile boundary.
+        high = levels[max(1, len(levels) // 10) - 1][1]
+        low = total * Decimal("0.3")
+        prices = [price for price, _ in levels]
+        return {
+            "total_volume": float(total), "poc": levels[0][0],
+            "vah": max(area), "val": min(area), "low": min(prices), "high": max(prices),
+            "hvn": sorted(p for p, volume in levels if volume >= high),
+            "lvn": sorted(p for p, volume in levels if volume * len(levels) < low),
+            "bucket_count": len(levels),
+        }
 
 
 def side_split(buckets: dict[str, dict], top_n: int = 8) -> dict:

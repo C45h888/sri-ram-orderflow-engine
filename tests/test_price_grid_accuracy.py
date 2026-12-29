@@ -84,3 +84,64 @@ def test_latest_eligible_delta_obeys_as_of_clock_and_same_grid():
 def test_invalid_grid_inputs_are_rejected(bad):
     with pytest.raises(ValueError):
         range_imbalance({}, bad)
+
+
+def test_keystone_derived_limit_retains_exact_last_zone():
+    zone = find_keystone([(100.05, 5)], 100.10)["wide"]
+    assert zone == {"lo": 99.95, "hi": 100.15}
+    grid = zone_ratio_grid({"asks": [(100.15, 10)]}, zone["lo"], zone["hi"])
+    assert len(grid) == 5 and grid[-1]["ask_qty"] == 10
+    # A measured value just below the edge remains below it.
+    earlier = zone_ratio_grid({}, 99.95, math.nextafter(100.15, -math.inf))
+    assert len(earlier) == 4
+
+
+def test_ws_delta_requires_as_of_and_filters_late_receipts():
+    def row(ts, receive, bid, ask):
+        return dict(exchange_ts_ms=ts, received_ts_ms=receive, bids=[(99.9, bid)], asks=[(100.1, ask)])
+
+    ws = [row(998, 999, 1, 1), row(998, 1000, 3, 1), row(999, 1001, 1, 10)]
+    for series in (ws, ws[::-1]):
+        result = multi_timeframe_delta({}, None, 100, ws_deltas=series, now_ms=1000)
+        assert result["deltas"][5]["deltas_in_window"] == 2
+        assert result["deltas"][5]["wall_imbalance"] == .5
+    with pytest.raises(ValueError, match="now_ms"):
+        multi_timeframe_delta({}, None, 100, ws_deltas=ws)
+    assert multi_timeframe_delta({}, None, 100)["now_ms"] is None
+
+
+def test_balanced_book_qty_across_separate_price_bands_and_exact_cluster_gap():
+    from market_service.calculations.substrates.density import cluster_price_levels
+
+    book = {"bids": [(99.8, .1), (99.9, .2)], "asks": [(100.1, .3)]}
+    assert delta_variable(book, None, 100)["wall_imbalance"] == 0
+    assert cluster_price_levels([99.07, 99.12])["clusters"] == [[99.07, 99.12]]
+    assert cluster_price_levels([99.07, math.nextafter(99.12, math.inf)])["count"] == 2
+
+
+def test_usd_tier_exact_cutoff_uses_the_same_product_in_every_view():
+    from market_service.calculations.substrates.tiers import (
+        TierConfig, bid_tier_balance, compute_bid_tiers_usd, mega_at_keystone,
+    )
+
+    # 99 times 10.02 is exactly 991.98, a cent-denominated threshold.
+    cfg = TierConfig(mega_usd=991.98, large_usd=900, medium_usd=500)
+    at = [(99, 10.02)]
+    below = [(99, math.nextafter(10.02, 0))]
+    for rows, expected in [(at, 1), (below, 0)]:
+        tier = compute_bid_tiers_usd(rows, cfg)["mega"]
+        center = mega_at_keystone(rows, 99.10, tier_config=cfg)
+        balance = bid_tier_balance(rows, [], tier_config=cfg)
+        assert tier["count"] == center["count"] == expected
+        assert tier["qty"] == center["qty"] == balance["mega_bids"]
+        assert tier["notional"] == center["notional"] == expected * 991.98
+
+
+def test_exact_twenty_percent_bias_is_balanced_from_either_direction():
+    from market_service.calculations.substrates.tiers import TierConfig, bid_tier_balance
+
+    cfg = TierConfig(mega_usd=1, large_usd=.5, medium_usd=.1)
+    larger = [(99, .1), (98, .2)]
+    smaller = [(101, .25)]
+    for bids, asks in ((larger, smaller), (smaller, larger)):
+        assert bid_tier_balance(bids, asks, tier_config=cfg)["verdict"] == "BALANCED"

@@ -29,7 +29,6 @@ common utilities.
 
 from __future__ import annotations
 
-import bisect
 import hashlib
 import json
 from dataclasses import dataclass
@@ -46,7 +45,12 @@ from .contracts import (
     OFIInterval,
     OrderBookEvent,
 )
-from .fitting_common import PRECISION, MIN_OBSERVATIONS, _fit_id, replay_interval_prefixes
+from .fitting_common import ARITHMETIC, MIN_OBSERVATIONS, _fit_id, replay_interval_prefixes
+from .microprice import MICROPRICE_ESTIMATOR, SKEW_VERSION, displacement_bps, mid as quote_mid
+from .forward_labels import build_forward_observations
+from .forward_probability import (
+    calibrated_scale, gaussian_tail, matching_receipt, mean_ticks, score_holdout,
+)
 from .ofi import _mid
 from market_service.runtime.horizons import NATIVE_HORIZON_ORDER
 
@@ -76,11 +80,11 @@ _SOLVER = "centered-scaled-reorthogonalized-qr-v1"
 FEATURE_DEF_VERSIONS: dict[str, str] = {
     "ofi_10s": "interval_ofi_prefix_reset-v3",
     "ad_10s": "event_mean_best_bid_ask_prefix_reset_v2",
-    "dmu": "microprice-v1",
+    "dmu": MICROPRICE_ESTIMATOR,
     "spread_bps": "spread-v1",
     "obi_top": "obi-top-v1",
     "cvd_slope_60s": "cvd-slope-v1",
-    "skew_bps": "skew-v1",
+    "skew_bps": SKEW_VERSION,
 }
 
 
@@ -170,29 +174,19 @@ def build_feature_vector(
 
     _put("ofi_10s", ofi)
     _put("ad_10s", average_depth)
-    dmu = displacement
-    if dmu is None and quote is not None:
-        from .microprice import displacement as _dmu
-        try:
-            dmu = _dmu(quote)
-        except ValueError:
-            dmu = None
-    _put("dmu", dmu)
-    if quote is not None:
-        quote.validate()
-        with localcontext() as ctx:
-            ctx.prec = PRECISION
-            mid = (quote.bid_price + quote.ask_price) / Decimal(2)
-            if mid > 0:
-                _put("spread_bps", (quote.ask_price - quote.bid_price) / mid * Decimal(10000))
-        queue = quote.bid_qty + quote.ask_qty
-        _put("obi_top", (quote.bid_qty - quote.ask_qty) / queue if queue != 0 else None)
-        with localcontext() as ctx:
-            ctx.prec = PRECISION
-            mu = ((quote.ask_price * quote.bid_qty + quote.bid_price * quote.ask_qty)
-                  / queue) if queue != 0 else None
-            if mu is not None and mid > 0:
-                _put("skew_bps", (mu / mid - Decimal(1)) * Decimal(10000))
+    with localcontext(ARITHMETIC):
+        if quote is not None:
+            from .microprice import displacement as quote_displacement
+            quote.validate()
+            if displacement is None:
+                displacement = quote_displacement(quote)
+        _put("dmu", displacement)
+        if quote is not None:
+            midpoint = quote_mid(quote)
+            _put("spread_bps", (quote.ask_price - quote.bid_price) / midpoint * Decimal(10000))
+            queue = quote.bid_qty + quote.ask_qty
+            _put("obi_top", (quote.bid_qty - quote.ask_qty) / queue if queue != 0 else None)
+            _put("skew_bps", displacement_bps(quote))
     _put("cvd_slope_60s", cvd_slope)
     keys = tuple(sorted(fields))
     schema_digest = feature_schema_hash(
@@ -208,101 +202,6 @@ def build_feature_vector(
         quality=quality, input_hash=digest,
         feature_keys=keys, feature_schema_hash=schema_digest,
     )
-
-
-# ---------------------------------------------------------------------------
-# Forward observation builder
-# ---------------------------------------------------------------------------
-
-
-def build_forward_observations(
-    vectors: list[FeatureVector],
-    mids: list[tuple[int, Decimal]],
-    *,
-    tick_size: Decimal,
-    venue: str,
-    quality_spans: list[dict[str, Any]] | None = None,
-) -> tuple[list[ForwardObservation], dict[str, int]]:
-    """Join event-grain X_t to forward mid changes Y_t(h) (pure, no lookahead).
-
-    ``mids`` is a sorted (ts_ms, mid) series from microstructure events.
-    Each horizon resolves independently: gaps/halts/end-of-window/venue
-    mismatch yield NULL + a counted reason, never a bridged value.
-    """
-    if tick_size <= 0:
-        raise ValueError("tick_size must be positive")
-    if isinstance(tick_size, float):
-        raise TypeError("tick_size must be Decimal, not float")
-    if not vectors:
-        return [], {"excluded_total": 0}
-    series = sorted(mids, key=lambda row: row[0])
-    stamps = [ts for ts, _ in series]
-
-    def _at_or_after(t: int) -> tuple[int, Decimal] | None:
-        """Return both the mid and the timestamp that made it observable."""
-        i = bisect.bisect_left(stamps, t)
-        return series[i] if i < len(series) else None
-    log: dict[str, int] = {"excluded_total": 0}
-    out: list[ForwardObservation] = []
-    for vec in vectors:
-        if vec.venue != venue:
-            y_t = {h: None for h in FORWARD_HORIZONS_MS}
-            y_q = {h: None for h in FORWARD_HORIZONS_MS}
-            exc = {h: "venue_mismatch" for h in FORWARD_HORIZONS_MS}
-            for h in FORWARD_HORIZONS_MS:
-                log[f"excluded_{h}"] = log.get(f"excluded_{h}", 0) + 1
-            log["excluded_total"] += len(FORWARD_HORIZONS_MS)
-            out.append(ForwardObservation(x=vec, y_ticks=y_t, y_quote=y_q,
-                                          price_source="microstructure_mid", excluded=exc))
-            continue
-        base = _at_or_after(vec.ts_ms)
-        y_t: dict[int, str | None] = {}
-        y_q: dict[int, str | None] = {}
-        exc2: dict[int, str] = {}
-        resolved: dict[int, int] = {}
-        for h in FORWARD_HORIZONS_MS:
-            target = vec.ts_ms + h
-            fwd = _at_or_after(target)
-            # Sparse quotes can resolve after the nominal horizon, across a gap
-            # that would go unnoticed if we only checked through t+h.
-            endpoint = fwd[0] if fwd else target
-            bad_span = None
-            for span in quality_spans or ():
-                try:
-                    span_lo = int(span["start_ts_ms"])
-                    span_hi = int(span["end_ts_ms"])
-                    span_quality = str(span.get("quality") or "")
-                    if span_quality != "exact_feed" and span_lo < endpoint and span_hi > vec.ts_ms:
-                        bad_span = str(span.get("reason") or span_quality or "invalid_quality")
-                        break
-                except (KeyError, TypeError, ValueError):
-                    bad_span = "invalid_quality_span"
-                    break
-            if bad_span is not None:
-                y_t[h], y_q[h], exc2[h] = None, None, bad_span
-                log[f"excluded_{h}"] = log.get(f"excluded_{h}", 0) + 1
-                log["excluded_total"] += 1
-                continue
-            if base is None or fwd is None:
-                y_t[h], y_q[h], exc2[h] = None, None, "end_of_window"
-                log[f"excluded_{h}"] = log.get(f"excluded_{h}", 0) + 1
-                log["excluded_total"] += 1
-                continue
-            if base[0] != vec.ts_ms:
-                y_t[h], y_q[h], exc2[h] = None, None, "missing_anchor_quote"
-                log[f"excluded_{h}"] = log.get(f"excluded_{h}", 0) + 1
-                log["excluded_total"] += 1
-                continue
-            resolved[h] = fwd[0]
-            with localcontext() as ctx:
-                ctx.prec = PRECISION
-                dq = fwd[1] - base[1]
-                y_q[h] = format(dq, "f")
-                y_t[h] = format(dq / tick_size, "f")
-        out.append(ForwardObservation(x=vec, y_ticks=y_t, y_quote=y_q,
-                                      price_source="microstructure_mid", excluded=exc2,
-                                      resolved_target_ts_ms=resolved))
-    return out, log
 
 
 # ---------------------------------------------------------------------------
@@ -370,8 +269,7 @@ def _ranked_ols(X: list[list[Decimal]], y: list[Decimal]) -> _RankedOLS | None:
     k = len(X[0])
     if any(len(row) != k for row in X):
         return None
-    with localcontext() as ctx:
-        ctx.prec = PRECISION
+    with localcontext(ARITHMETIC):
         intercept = all(row[0] == 1 for row in X)
         active: list[int] = []
         orthogonal: list[list[Decimal]] = []
@@ -483,8 +381,9 @@ def _prediction_metrics(actual: list[Decimal], predicted: list[Decimal],
 def _supported(row: list[Decimal], basis: list[list[Decimal]],
                dependencies: list[list[Decimal]], limit: Decimal) -> bool:
     """The live vector must lie on the fitted subspace and within its leverage support."""
-    return (all(abs(_dot(row, null)) <= _RANK_TOL for null in dependencies)
-            and sum(_dot(row, t) ** 2 for t in basis) <= limit)
+    with localcontext(ARITHMETIC):
+        return (all(abs(_dot(row, null)) <= _RANK_TOL for null in dependencies)
+                and sum(_dot(row, t) ** 2 for t in basis) <= limit)
 
 
 def _disjoint_indices(rows: list[ForwardObservation], horizon_ms: int) -> list[int]:
@@ -635,11 +534,12 @@ def fit_forward_ols(
     split = _purged_split(usable, horizon_ms)
     n_excluded = len(pairs) - len(usable)
     definition_versions: dict[str, str] = {}
-    for p in usable:
-        for key in requested_keys:
-            value = p.x.def_versions.get(key)
-            if value is not None:
-                definition_versions.setdefault(key, value)
+    for key in requested_keys:
+        definitions = {p.x.def_versions.get(key) for p in usable}
+        if len(definitions) > 1:
+            raise ValueError(f"mixed feature definitions for {key}")
+        if definitions and None not in definitions:
+            definition_versions[key] = definitions.pop()
     schema_digest = feature_schema_hash(
         vector_version=FEATURE_VECTOR_VERSION,
         feature_keys=requested_keys, def_versions=definition_versions,
@@ -705,8 +605,7 @@ def fit_forward_ols(
         )
 
     keys = list(requested_keys)
-    with localcontext() as ctx:
-        ctx.prec = PRECISION
+    with localcontext(ARITHMETIC):
         if len(usable) < 2:
             return _make({"intercept": Decimal(0)}, {"intercept": None},
                           None, None, False, None, {}, "insufficient", len(usable)), usable
@@ -895,10 +794,7 @@ def predict_distribution(
             raise ValueError("prediction_input_outside_fitted_support")
     except (KeyError, TypeError, ArithmeticError, InvalidOperation) as exc:
         raise ValueError("prediction_input_outside_fitted_support") from exc
-    try:
-        calibration_theta = Decimal(str((calibration or {}).get("theta_ticks")))
-    except ArithmeticError:
-        calibration_theta = None
+    train_mean, train_sigma = calibrated_scale(fit, x)
     if fit.bridge:
         probability_reason = "long_horizon_calibration_not_tested"
     elif fit.validation_status != "validated":
@@ -910,22 +806,18 @@ def predict_distribution(
         probability_reason = "calibration_not_provided"
     elif calibration.get("status") != "passed":
         probability_reason = str(calibration.get("reason") or "calibration_not_passed")
-    elif (calibration.get("fit_id"), calibration.get("horizon_ms"), calibration.get("split_method"),
-          calibration.get("oos_cutoff_ts_ms"), calibration.get("n"), calibration_theta) != (
-            fit.fit_id, fit.horizon_ms, fit.split_method, fit.oos_cutoff_ts_ms, fit.n_oos, threshold):
+    elif not matching_receipt(fit, calibration, threshold):
         probability_reason = "calibration_scope_mismatch"
+    elif train_mean is None or train_sigma is None:
+        probability_reason = "train_only_oos_predictions_unavailable"
     elif fit.resid_std is None or Decimal(fit.resid_std) <= 0:
         probability_reason = "forecast_residual_scale_unavailable"
     else:
         probability_reason = None
     probability_allowed = probability_reason is None
-    with localcontext() as ctx:
-        ctx.prec = PRECISION
+    with localcontext(ARITHMETIC):
         betas = {kk: Decimal(vv) for kk, vv in fit.betas.items()}
-        exp = betas.get("intercept", Decimal(0)) + sum(
-            betas.get(kk, Decimal(0)) * Decimal(x.fields[kk])
-            for kk in x.fields if kk in betas
-        )
+        exp = mean_ticks(betas, x)
         resid = Decimal(fit.resid_std) if fit.resid_std is not None else None
         if not exp.is_finite() or abs(exp) > max(Decimal(1), max_abs_y * Decimal(10)):
             raise ValueError("prediction_estimate_outside_fitted_scale")
@@ -973,14 +865,12 @@ def predict_distribution(
                 "supported": True,
             },
         }
-        if probability_allowed and resid is not None and resid > 0:
-            from math import erf, sqrt as _sqrt
+        if probability_allowed and train_mean is not None and train_sigma is not None:
+            probability = str(gaussian_tail(train_mean, train_sigma, threshold, "gt"))
             if threshold == 0:
-                z = float(exp / resid)
-                out["p_positive"] = str(0.5 * (1.0 + erf(z / _sqrt(2.0))))
+                out["p_positive"] = probability
             if theta_ticks is not None:
-                zt = float((exp - theta_ticks) / resid)
-                out["p_above_theta"] = str(0.5 * (1.0 + erf(zt / _sqrt(2.0))))
+                out["p_above_theta"] = probability
         return out
 
 
@@ -1001,89 +891,12 @@ def calibration_report(
     realized binary event ``Y > theta``. A failed or thin report refuses the
     probability; it does not change the underlying mean forecast.
     """
-    if n_bins < 2:
-        raise ValueError("n_bins must be >= 2")
-    if max_bin_error < 0 or min_bin_observations < 1:
-        raise ValueError("invalid calibration gate configuration")
-    threshold = theta_ticks if theta_ticks is not None else Decimal(0)
-    receipt = {
-        "fit_id": fit.fit_id, "horizon_ms": fit.horizon_ms,
-        "split_method": fit.split_method, "oos_cutoff_ts_ms": fit.oos_cutoff_ts_ms,
-        "theta_ticks": format(threshold, "f"),
-    }
-    oos_pairs = verified_oos_pairs(fit, pairs)
-    if oos_pairs is None:
-        return {
-            **receipt, "n": 0, "n_bins": n_bins, "bins": [],
-            "status": "insufficient", "calibrated": False,
-            "reason": "purged_oos_population_unverified",
-            "refusal": "probability refused: the purged OOS population could not be verified",
-        }
-    keys = fit.feature_keys
-    sigma_raw = fit.oos_resid_std
-    if not fit.oos_betas or sigma_raw is None:
-        return {
-            **receipt, "n": 0, "n_bins": n_bins, "bins": [],
-            "status": "insufficient", "calibrated": False,
-            "reason": "train_only_oos_predictions_unavailable",
-            "refusal": "probability refused: OOS prediction population unavailable",
-        }
-    sigma = Decimal(str(sigma_raw))
-    if sigma <= 0 or len(oos_pairs) < min_observations:
-        return {
-            **receipt, "n": len(oos_pairs), "n_bins": n_bins, "bins": [],
-            "status": "insufficient", "calibrated": False,
-            "reason": "insufficient_oos_probability_observations",
-            "refusal": "probability refused: insufficient OOS calibration sample",
-        }
-    from math import erf, sqrt as _sqrt
-    scored: list[tuple[Decimal, int]] = []
-    betas = {key: Decimal(value) for key, value in fit.oos_betas.items()}
-    for pair in oos_pairs:
-        expected = betas.get("intercept", Decimal(0)) + sum(
-            betas.get(key, Decimal(0)) * Decimal(pair.x.fields[key])
-            for key in keys
-        )
-        z = float((expected - threshold) / sigma)
-        probability = Decimal(str(0.5 * (1.0 + erf(z / _sqrt(2.0)))))
-        realized = int(Decimal(str(pair.y_ticks[fit.horizon_ms])) > threshold)
-        scored.append((probability, realized))
-    bins: list[dict[str, Any]] = []
-    max_error = Decimal(0)
-    min_bin_ok = True
-    for b in range(n_bins):
-        lo = Decimal(b) / Decimal(n_bins)
-        hi = Decimal(b + 1) / Decimal(n_bins)
-        chunk = [row for row in scored if (lo <= row[0] < hi) or
-                 (b == n_bins - 1 and row[0] == hi)]
-        if not chunk:
-            bins.append({"bin": b, "n": 0, "predicted": None,
-                         "realized": None, "absolute_error": None})
-            min_bin_ok = False
-            continue
-        predicted = sum((row[0] for row in chunk), Decimal(0)) / Decimal(len(chunk))
-        realized = Decimal(sum(row[1] for row in chunk)) / Decimal(len(chunk))
-        error = abs(predicted - realized)
-        max_error = max(max_error, error)
-        if len(chunk) < min_bin_observations:
-            min_bin_ok = False
-        bins.append({
-            "bin": b, "n": len(chunk),
-            "predicted": format(predicted, "f"),
-            "realized": format(realized, "f"),
-            "absolute_error": format(error, "f"),
-        })
-    passed = min_bin_ok and max_error <= max_bin_error
-    return {
-        **receipt, "n": len(scored),
-        "n_bins": n_bins, "bins": bins,
-        "max_bin_error": format(max_error, "f"),
-        "max_allowed_bin_error": format(max_bin_error, "f"),
-        "status": "passed" if passed else "failed",
-        "calibrated": passed,
-        "reason": None if passed else "reliability_gate_failed",
-        "refusal": None if passed else "probability refused: OOS calibration gate failed",
-    }
+    return score_holdout(
+        fit, verified_oos_pairs(fit, pairs), n_bins=n_bins,
+        threshold=theta_ticks if theta_ticks is not None else Decimal(0),
+        min_observations=min_observations, max_bin_error=max_bin_error,
+        min_bin_observations=min_bin_observations,
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -1139,51 +952,32 @@ def evaluate_forward_scenario(
     mu = Decimal(str(dist["expected_ticks"]))
     sig_raw = dist.get("resid_std")
     sig = Decimal(str(sig_raw)) if sig_raw is not None else None
-    null_probs = (not calibrated or dist["probability_status"] != "model_implied")
-    # Per-coefficient SEs ignore covariance; do not manufacture confidence
-    # bands from them. A target-specific reliability report is required for
-    # its own threshold (a zero-threshold sign report is not transferable).
+    train_mean, train_sigma = calibrated_scale(fit, x)
+    # The strict upper-tail event and the inclusive lower tail are complements.
+    # Inclusive upper tails require the same labels on the scored population.
+    allowed = calibrated and dist["probability_status"] == "model_implied"
     band_method = "null-no-joint-uncertainty"
-    se_mu: Decimal | None = None
-    calibration_ok = (
-        isinstance(calibration, dict) and calibration.get("status") == "passed"
-        and calibration.get("fit_id") == fit.fit_id
-        and calibration.get("horizon_ms") == fit.horizon_ms
-        and calibration.get("split_method") == fit.split_method
-        and calibration.get("oos_cutoff_ts_ms") == fit.oos_cutoff_ts_ms
-        and calibration.get("n") == fit.n_oos
-    )
-    def _threshold_allowed(d_req: Decimal) -> bool:
-        if null_probs or not calibration_ok or fit.validation_status != "validated" or fit.bridge:
-            return False
-        try:
-            return Decimal(str(calibration.get("theta_ticks"))) == d_req
-        except (ArithmeticError, ValueError, TypeError):
-            return False
 
-    threshold_reasons = []
-    for value in list(targets) + list(invalidations):
-        if isinstance(value, float):
-            raise TypeError("targets and invalidations must be Decimal, not float")
-        if not _threshold_allowed((value - spot_price) / tick_size):
-            threshold_reasons.append("threshold_calibration_not_provided")
-            break
-    probability_status = "refused" if threshold_reasons else "model_implied"
-    probability_reason = None if not threshold_reasons else (
-        calibration_refusal or dist.get("probability_reason")
-        or "target_threshold_calibration_not_provided; zero-threshold calibration is not transferable"
-    )
+    def _probability(delta: Decimal, *, upper: bool) -> str | None:
+        if (not allowed or train_mean is None or train_sigma is None
+                or calibration is None or calibration_theta != delta
+                or (upper and calibration.get("n_equal") != 0)):
+            return None
+        return str(gaussian_tail(train_mean, train_sigma, delta, "gte" if upper else "lte"))
+
+    with localcontext(ARITHMETIC):
+        expected_quote = spot_price + mu * tick_size
     out: dict[str, Any] = {
         "scenario_version": FORWARD_SCENARIO_VERSION,
         "fit_id": fit.fit_id, "horizon_ms": fit.horizon_ms,
         "vector_version": x.vector_version,
         "expected_ticks": format(mu, "f"),
-        "expected_quote": format(spot_price + mu * tick_size, "f"),
+        "expected_quote": format(expected_quote, "f"),
         "resid_std_ticks": format(sig, "f") if sig is not None else None,
         "spot_price": format(spot_price, "f"),
         "tick_size": format(tick_size, "f"),
         "band_method": band_method,
-        "band_note": None if se_mu is not None else "stderr null: no band range",
+        "band_note": "stderr null: no band range",
         "assumption": "normal-approx from D5 residual std; stated, not proven",
         "calibration": calibration or {
             "status": "not_run", "calibrated": False,
@@ -1196,22 +990,18 @@ def evaluate_forward_scenario(
             "linear_impact_scaling": False,
             **({"bridge": dict(fit.bridge)} if fit.bridge else {}),
         },
-        "probability_status": probability_status,
-        "probability_reason": probability_reason,
         "probability_note": "Threshold probabilities require a matching threshold calibration; zero-threshold sign calibration is not transferable. Bands require joint covariance and are withheld.",
         "kind": "forward-conditional (horizon-native)",
         "targets": [], "invalidations": [],
     }
-    with localcontext() as ctx:
-        ctx.prec = PRECISION
+    with localcontext(ARITHMETIC):
         for T in targets:
             if isinstance(T, float):
                 raise TypeError("targets must be Decimal, not float")
             d_req = (T - spot_price) / tick_size
             row: dict[str, Any] = {"T": format(T, "f"), "d_req_ticks": format(d_req, "f"),
                                    "p_ge": None, "p_lo": None, "p_hi": None}
-            if _threshold_allowed(d_req) and sig is not None and sig > 0:
-                row["p_ge"] = str(1.0 - _norm_cdf(float((d_req - mu) / sig)))
+            row["p_ge"] = _probability(d_req, upper=True)
             out["targets"].append(row)
         for S in invalidations:
             if isinstance(S, float):
@@ -1219,9 +1009,15 @@ def evaluate_forward_scenario(
             d_req = (S - spot_price) / tick_size
             row2: dict[str, Any] = {"S": format(S, "f"), "d_req_ticks": format(d_req, "f"),
                                     "p_le": None, "p_lo": None, "p_hi": None}
-            if _threshold_allowed(d_req) and sig is not None and sig > 0:
-                row2["p_le"] = str(_norm_cdf(float((d_req - mu) / sig)))
+            row2["p_le"] = _probability(d_req, upper=False)
             out["invalidations"].append(row2)
+    refused = (any(row["p_ge"] is None for row in out["targets"])
+               or any(row["p_le"] is None for row in out["invalidations"]))
+    out["probability_status"] = "refused" if refused else "model_implied"
+    out["probability_reason"] = None if not refused else (
+        calibration_refusal or dist.get("probability_reason")
+        or "target_threshold_calibration_not_provided; zero-threshold calibration is not transferable"
+    )
     return out
 
 
@@ -1302,11 +1098,6 @@ def skill_decay_report(
         "null_results": nulls,
     }
 
-
-# Re-export _norm_cdf from common to avoid breaking import chains.
-# (fitting_common._norm_cdf is the canonical source; this alias is for
-#  callers that resolved from fitting_route_c in the old single-file setup.)
-from .fitting_common import _norm_cdf  # noqa: E402, F401
 
 # ---------------------------------------------------------------------------
 # Forward window replay (pure — owns the point-in-time feature math)

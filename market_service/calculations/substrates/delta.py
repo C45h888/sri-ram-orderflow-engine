@@ -9,7 +9,6 @@ list); deterministic and bias-free.
 from __future__ import annotations
 
 import math
-import time
 from bisect import bisect_right
 from collections.abc import Iterable, Sequence
 from decimal import Decimal, ROUND_FLOOR, localcontext
@@ -33,25 +32,27 @@ def _pairs(levels: Iterable[Sequence[float]] | None) -> list[tuple[float, float]
 
 
 def wall_imbalance(levels: Iterable[Sequence[float]], lo: float, hi: float) -> float:
-    """Signed (qty_in_lo_hi - 0) on a one-sided book slice.
-
-    Range: -1..+1 (positive = more qty than zero, negative = same). Returns 0
-    on an empty slice. Caller decides whether the slice is bids or asks.
-    """
-    s = 0.0
-    for p, q in _pairs(levels):
-        if lo <= p <= hi:
-            s += q
-    return s  # range -1..+1 won't apply — qty is unbounded; see range_imbalance()
+    """Unnormalized one-sided quantity in the closed price interval."""
+    return math.fsum(q for p, q in _pairs(levels) if lo <= p <= hi)
 
 
 def _band_quantities(levels: Iterable, edges: list[float]) -> list[float]:
-    amounts = [0.0] * (len(edges) - 1)
-    for price, qty in _pairs(levels):
-        index = bisect_right(edges, price) - 1
-        if 0 <= index < len(amounts):
-            amounts[index] += qty
-    return amounts
+    amounts = [Decimal(0)] * (len(edges) - 1)
+    with localcontext(ARITHMETIC):
+        for price, qty in _pairs(levels):
+            index = bisect_right(edges, price) - 1
+            if 0 <= index < len(amounts):
+                amounts[index] += Decimal(str(qty))
+    return [float(q) for q in amounts]
+
+
+def _range_totals(grid: dict) -> tuple[float, float, float]:
+    """Reduce live and WS bands identically, including an exactly balanced book."""
+    with localcontext(ARITHMETIC):
+        bid = sum(Decimal(str(b["bid_qty"])) for b in grid["bands"])
+        ask = sum(Decimal(str(b["ask_qty"])) for b in grid["bands"])
+        imbalance = float((bid - ask) / (bid + ask)) if bid + ask > 0 else 0.0
+        return float(bid), float(ask), imbalance
 
 
 def range_imbalance(
@@ -191,10 +192,7 @@ def delta_variable(
     grid = range_imbalance(book, price, half_range=half_range, band_step=band_step)
     fa = flow_alignment(taker_buy_sell)
 
-    sum_b = math.fsum(band["bid_qty"] for band in grid["bands"])
-    sum_a = math.fsum(band["ask_qty"] for band in grid["bands"])
-    s = sum_b + sum_a
-    wall_imb = (sum_b - sum_a) / s if s > 0 else 0.0  # -1..+1
+    sum_b, sum_a, wall_imb = _range_totals(grid)
 
     delta = wall_imb + fa  # -2..+2
     raw = grid["sum_imbalance"] + fa
@@ -245,9 +243,11 @@ def multi_timeframe_delta(
 
     If no slice falls within [cutoff, now_ms], retain the live single-book
     diagnostic with deltas_in_window=0. Horizons can select the same slice.
+    WS evidence requires an explicit as-of clock. A live-only calculation
+    without that clock carries a null now_ms.
     """
-    if now_ms is None:
-        now_ms = int(time.time() * 1000)
+    if (ws_deltas or now_ms is not None) and (type(now_ms) is not int or now_ms < 0):
+        raise ValueError("WS windows require an explicit nonnegative now_ms")
     live = delta_variable(
         book, taker_buy_sell, price,
         half_range=half_range, band_step=band_step,
@@ -259,13 +259,14 @@ def multi_timeframe_delta(
     # alone is not evidence of cumulative book depth or horizon movement.
     deltas: dict[int, dict[str, Any]] = {}
     ws = [row for row in ws_deltas or ()
-          if type(row.get("exchange_ts_ms")) is int and 0 < row["exchange_ts_ms"] <= now_ms]
+          if isinstance(row, dict) and type(row.get("exchange_ts_ms")) is int
+          and 0 < row["exchange_ts_ms"] <= now_ms
+          and (row.get("received_ts_ms") is None
+               or (type(row["received_ts_ms"]) is int and 0 < row["received_ts_ms"] <= now_ms))]
     if ws:
-        newest = max(ws, key=lambda row: row["exchange_ts_ms"])
+        newest = max(ws, key=lambda row: (row["exchange_ts_ms"], row.get("received_ts_ms") or 0))
         grid = range_imbalance(newest, price, half_range=half_range, band_step=band_step)
-        bid = math.fsum(b["bid_qty"] for b in grid["bands"])
-        ask = math.fsum(b["ask_qty"] for b in grid["bands"])
-        imbalance = (bid - ask) / (bid + ask) if bid + ask > 0 else 0.0
+        _, _, imbalance = _range_totals(grid)
         for h in horizons_min:
             cutoff = now_ms - h * 60 * 1000
             if newest["exchange_ts_ms"] < cutoff:

@@ -30,3 +30,23 @@ The legacy module paths (``calculations.flow``, ``calculations.orderbook``,
 ...) remain as thin re-export seams for backward-compatible imports; new code
 imports from this package.
 """
+
+# Added to the existing worker provenance on computation only. Historical
+# projections without a tag retain their original, unversioned identity.
+from types import MappingProxyType
+
+METHOD_VERSIONS = MappingProxyType({
+    "anchors": "anchor-grid-v2",
+    "delta": "delta-grid-v2",
+    "density": "density-zones-v2",
+    "ladders": "book-ladders-v2",
+    "large_print": "large-print-v2",
+    "migration": "keystone-migration-v2",
+    "ofi_windows": "ofi-windows-v2",
+    "oi": "positioning-v2",
+    "signals": "signal-comparisons-v2",
+    "tape": "trade-tape-v2",
+    "technicals": "technical-series-v2",
+    "tiers": "usd-tiers-v2",
+    "volume_profile": "volume-profile-v2",
+})

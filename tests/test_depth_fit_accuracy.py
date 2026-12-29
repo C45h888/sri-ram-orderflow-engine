@@ -139,3 +139,73 @@ def test_queue_only_identity_binds_consumed_flow_without_changing_primary_identi
     # The unscored tail cannot change a fit on the same frozen intervals.
     replay, _ = fit_price_impact(intervals, **args, sensitivity=True, events=left[:-3] + right[-3:])
     assert replay == a
+
+
+def test_numeric_duplicate_has_one_depth_identity_regardless_of_scale():
+    a, b, c = _block(1, "2"), _block(2, "1"), _block(3, "0.5")
+    equivalent = replace(a, beta=Decimal("2.00"), mean_ad=Decimal("1.00"))
+    expected = fit_depth_scaling([a, b, c], **_MARKET)
+    assert fit_depth_scaling([equivalent, b, c], **_MARKET) == expected
+    assert fit_depth_scaling([a, equivalent, b, c], **_MARKET) == expected
+
+
+def test_wire_round_trip_does_not_change_depth_result_for_scaled_beta():
+    from market_service.market_calculation.inputs import FrozenInputs, inputs_from_bytes, inputs_to_bytes
+    from tests.test_stage2b_impact import _alternating, _history, _priors, _scenario
+
+    frame = _alternating()
+    first, *remaining = _priors()
+    first = replace(first, price_impact_fit=replace(first.price_impact_fit, beta=Decimal("0.2500")))
+    original = FrozenInputs(frame, _history(frame, [first, *remaining]))
+    restored = inputs_from_bytes(inputs_to_bytes(original))
+    before, after = _scenario(original), _scenario(restored)
+    assert before.result["route_b"]["status"] == "ok"
+    assert before.to_bytes() == after.to_bytes()
+
+
+@pytest.mark.parametrize("changes", [
+    {"symbol": "SOLUSDT"}, {"venue": "futures"}, {"price_unit": "quote"},
+    {"model_version": "obsolete"}, {"tick_size": Decimal("0.1")},
+    {"interval_seconds": 15}, {"interval_seconds": True}, {"beta": Decimal("Infinity")},
+    {"mean_ad": Decimal("NaN")}, {"tick_size": Decimal("NaN")},
+])
+def test_depth_fit_refuses_mixed_units_or_invalid_inputs_even_when_other_blocks_suffice(changes):
+    blocks = [_block(i, str(i)) for i in range(1, 6)]
+    blocks[-1] = replace(blocks[-1], **changes)
+    fit = fit_depth_scaling(blocks, **_MARKET)
+    assert fit.status == "insufficient"
+    assert (fit.c, fit.lambda_, fit.r2, fit.stderr_lambda) == (None,) * 4
+    assert fit.fit_id == fit_depth_scaling(blocks[::-1], **_MARKET).fit_id
+
+
+def test_depth_fit_identity_binds_units_even_when_external_ids_are_reused():
+    blocks = [_block(i, str(i)) for i in range(1, 6)]
+    fit = fit_depth_scaling(blocks, **_MARKET)
+    scaled = [replace(row, tick_size=Decimal("0.1")) for row in blocks]
+    assert fit.fit_id != fit_depth_scaling(scaled, **_MARKET).fit_id
+
+
+@pytest.mark.parametrize("changes", [{"symbol": "SOLUSDT"}, {"venue": "futures"},
+                                     {"end_ts_ms": 30_001}, {"start_ts_ms": 10_000, "end_ts_ms": 20_000}])
+def test_price_fit_checks_every_interval_scope_and_grid(changes):
+    intervals = replay_intervals(_queue_tape(1), interval_ms=10_000)
+    intervals[1] = replace(intervals[1], **changes)
+    with pytest.raises(ValueError):
+        fit_price_impact(intervals, **_MARKET, tick_size=_TICK, interval_seconds=10)
+
+
+@pytest.mark.parametrize("problem", ["absent", "foreign", "duplicate", "degraded"])
+def test_missing_or_unrelated_queue_events_cannot_be_measured_as_zero_flow(problem):
+    events = _queue_tape(1)
+    intervals = replay_intervals(events, interval_ms=10_000)
+    if problem == "absent":
+        events = []
+    elif problem == "foreign":
+        events[1] = replace(events[1], current=replace(events[1].current, symbol="SOLUSDT"))
+    elif problem == "duplicate":
+        events[1] = events[0]
+    else:
+        events[1] = replace(events[1], source_quality="sequence_gap")
+    with pytest.raises(ValueError):
+        fit_price_impact(intervals, **_MARKET, tick_size=_TICK, interval_seconds=10,
+                         sensitivity=True, events=events)

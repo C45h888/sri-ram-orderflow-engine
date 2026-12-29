@@ -1,4 +1,4 @@
-"""Route A — Direct OFI model (single-factor OLS baseline).
+r"""Route A — Direct OFI model (single-factor OLS baseline).
 
 Statistical inference: Y_t(h) = alpha + beta * OFI_t + epsilon_t
 
@@ -25,9 +25,41 @@ from .contracts import (
     PriceImpactObservation,
 )
 from .ofi import DEPTH_ESTIMATOR
-from .fitting_common import PRECISION, MIN_OBSERVATIONS, input_hash, _fit_id
+from .fitting_common import ARITHMETIC, PRECISION, MIN_OBSERVATIONS, input_hash, _fit_id
 
 SENSITIVITY_MODEL_VERSION = "ofi-queue-sensitivity-v2"
+
+
+def _queue_flows(intervals: list[OFIInterval], events: list[OrderBookEvent]) -> dict[int, Decimal]:
+    """Reconcile scored buckets before interpreting an empty queue subset as zero."""
+    width = intervals[0].end_ts_ms - intervals[0].start_ts_ms if intervals else 0
+    if width <= 0:
+        raise ValueError("cannot derive interval length for sensitivity OFI")
+    scored = {i.start_ts_ms: i for i in intervals
+              if i.quality == "exact_feed" and i.mid_start is not None and i.mid_end is not None}
+    buckets: dict[int, list[OrderBookEvent]] = {start: [] for start in scored}
+    for event in events:
+        start = event.current.exchange_ts_ms // width * width
+        if start in scored:
+            buckets[start].append(event)
+    flows: dict[int, Decimal] = {}
+    with localcontext(ARITHMETIC):
+        for start, rows in buckets.items():
+            interval = scored[start]
+            market = interval.symbol, interval.venue
+            if not rows or len(rows) != interval.event_count:
+                raise ValueError("incomplete sensitivity event coverage")
+            rows.sort(key=lambda event: event.current.exchange_ts_ms)
+            ids = [row.current.update_id for row in rows]
+            if (ids[0] != interval.first_update_id or ids[-1] != interval.last_update_id
+                    or any(a >= b for a, b in zip(ids, ids[1:]))
+                    or any(row.source_quality != "exact_feed"
+                           or (row.current.symbol, row.current.venue) != market
+                           or (row.previous.symbol, row.previous.venue) != market for row in rows)
+                    or sum((row.contribution for row in rows), Decimal(0)) != interval.ofi):
+                raise ValueError("sensitivity events disagree with the scored interval")
+            flows[start] = sum((row.contribution for row in rows if not row.price_changed), Decimal(0))
+    return flows
 
 
 def build_observations(
@@ -45,22 +77,14 @@ def build_observations(
     raw ``events`` so contributions can be re-summed; ΔP_k keeps the full
     price change because the interval mid boundaries are unchanged.
     """
-    if tick_size <= 0:
+    if not tick_size.is_finite() or tick_size <= 0:
         raise ValueError("tick_size must be positive")
 
     sens_ofi: dict[int, Decimal] | None = None
     if sensitivity:
         if events is None:
             raise ValueError("sensitivity observations require the raw events")
-        interval_ms = (intervals[0].end_ts_ms - intervals[0].start_ts_ms) if intervals else 0
-        if interval_ms <= 0:
-            raise ValueError("cannot derive interval length for sensitivity OFI")
-        sens_ofi = {}
-        for event in events:
-            if event.price_changed:
-                continue
-            bucket = (event.current.exchange_ts_ms // interval_ms) * interval_ms
-            sens_ofi[bucket] = sens_ofi.get(bucket, Decimal(0)) + event.contribution
+        sens_ofi = _queue_flows(intervals, events)
 
     observations: list[PriceImpactObservation] = []
     excluded = 0
@@ -68,7 +92,7 @@ def build_observations(
         if interval.quality != "exact_feed" or interval.mid_start is None or interval.mid_end is None:
             excluded += 1
             continue
-        ofi = interval.ofi if sens_ofi is None else sens_ofi.get(interval.start_ts_ms, Decimal(0))
+        ofi = interval.ofi if sens_ofi is None else sens_ofi[interval.start_ts_ms]
         delta_quote = interval.mid_end - interval.mid_start
         with localcontext() as ctx:
             ctx.prec = PRECISION
@@ -113,10 +137,16 @@ def fit_price_impact(
     if not intervals:
         raise ValueError("fit_price_impact requires at least one interval")
     first, last = intervals[0], intervals[-1]
-    if (first.symbol, first.venue) != (symbol.upper(), venue):
+    if any((i.symbol, i.venue) != (symbol.upper(), venue) for i in intervals):
         raise ValueError("intervals belong to a different instrument")
     if any(i.depth_estimator not in ("", DEPTH_ESTIMATOR) for i in intervals):
         raise ValueError(f"interval depth_estimator differs from frozen {DEPTH_ESTIMATOR}")
+    if type(interval_seconds) is not int or interval_seconds <= 0:
+        raise ValueError("interval_seconds must be a positive integer")
+    width = interval_seconds * 1_000
+    if (any(i.end_ts_ms - i.start_ts_ms != width or i.start_ts_ms % width for i in intervals)
+            or any(a.end_ts_ms > b.start_ts_ms for a, b in zip(intervals, intervals[1:]))):
+        raise ValueError("expected ordered non-overlapping intervals on the declared time grid")
 
     observations, excluded = build_observations(
         intervals, tick_size=tick_size, sensitivity=sensitivity, events=events,

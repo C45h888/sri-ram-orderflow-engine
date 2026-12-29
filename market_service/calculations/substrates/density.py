@@ -11,12 +11,12 @@ asks (Binance depth shape). All functions are pure and deterministic.
 from __future__ import annotations
 
 import statistics
-from collections import defaultdict
 from collections.abc import Iterable, Sequence
 from decimal import Decimal
 from typing import Any
 
-from market_service.microstructure.tick import band_edges, nearest_bucket
+from market_service.microstructure.trade_flow import price_totals
+from market_service.microstructure.tick import band_edges, nearest_bucket, offset_price
 
 
 def rolling_density(levels: Iterable[Sequence[float]], width: float, side: str) -> list[dict]:
@@ -35,9 +35,10 @@ def rolling_density(levels: Iterable[Sequence[float]], width: float, side: str) 
     rows: list[dict] = []
     for price, qty in levels:
         if side == "bid":
-            window = [(p, q) for p, q in levels if price - width <= p <= price]
+            lo, hi = offset_price(price, -width), price
         else:
-            window = [(p, q) for p, q in levels if price <= p <= price + width]
+            lo, hi = price, offset_price(price, width)
+        window = [(p, q) for p, q in levels if lo <= p <= hi]
         rows.append({
             "price": price, "qty": qty,
             "window_qty": sum(q for _, q in window),
@@ -75,7 +76,7 @@ def find_keystone(
     Legacy sources: deep_keystone (band ``[px-0.50, px-0.05]``), keystone_scan.
     """
     bids = [(float(p), float(q)) for p, q in bids]
-    lo, hi = price + lo_offset, price + hi_offset
+    lo, hi = offset_price(price, lo_offset), offset_price(price, hi_offset)
     seen: set[float] = set()
     candidates: list[dict] = []
     for p, q in bids:
@@ -86,10 +87,11 @@ def find_keystone(
         if c_round in seen:
             continue
         seen.add(c_round)
-        window_qty = sum(bq for bp, bq in bids if center - width <= float(bp) <= center)
+        lower = offset_price(center, -width)
+        window_qty = sum(bq for bp, bq in bids if lower <= bp <= center)
         candidates.append({"price": center, "window_qty": window_qty})
     if not candidates:
-        center = fallback if fallback is not None else (price + lo_offset)
+        center = fallback if fallback is not None else lo
     else:
         candidates.sort(key=lambda c: c["window_qty"], reverse=True)
         center = candidates[0]["price"]
@@ -100,8 +102,8 @@ def find_keystone(
         "keystone": center,
         "bid": center,
         "window_qty": max((c["window_qty"] for c in candidates), default=0.0),
-        "tight": {"lo": center - 0.05, "hi": center + 0.05},
-        "wide": {"lo": center - 0.10, "hi": center + 0.10},
+        "tight": {"lo": offset_price(center, -0.05), "hi": offset_price(center, 0.05)},
+        "wide": {"lo": offset_price(center, -0.10), "hi": offset_price(center, 0.10)},
     }
 
 
@@ -153,23 +155,11 @@ def zone_buy_sell(trades: Iterable[dict], lo: float, hi: float, step: float = 0.
     """Per-sub-zone buyer/seller taker qty + notional + counts inside a band."""
     if step <= 0:
         raise ValueError("step must be positive")
-    zones: dict[float, dict] = defaultdict(lambda: {"buy": 0.0, "sell": 0.0, "buy_n": 0, "sell_n": 0})
-    for t in trades:
-        price = float(t["price"])
-        if not (lo <= price <= hi):
-            continue
-        bucket = nearest_bucket(price, step)
-        qty = float(t["qty"])
-        if t.get("is_buyer_maker"):
-            zones[bucket]["sell"] += qty
-            zones[bucket]["sell_n"] += 1
-        else:
-            zones[bucket]["buy"] += qty
-            zones[bucket]["buy_n"] += 1
+    selected = (trade for trade in trades if lo <= float(trade["price"]) <= hi)
     return [{
-        "price": p, "buy": d["buy"], "sell": d["sell"], "net": d["buy"] - d["sell"],
-        "buy_n": d["buy_n"], "sell_n": d["sell_n"],
-    } for p, d in sorted(zones.items())]
+        "price": p, "buy": float(t.buy), "sell": float(t.sell), "net": t.net,
+        "buy_n": t.buy_n, "sell_n": t.sell_n,
+    } for p, t in sorted(price_totals(selected, step).items())]
 
 
 def keystone_trade_intensity(
@@ -247,7 +237,7 @@ def cluster_price_levels(
     values = sorted({float(p) for p in prices if p is not None})
     clusters: list[list[float]] = []
     for price in values:
-        if clusters and abs(price - clusters[-1][-1]) <= gap:
+        if clusters and price <= offset_price(clusters[-1][-1], gap):
             clusters[-1].append(price)
         else:
             clusters.append([price])
@@ -256,7 +246,7 @@ def cluster_price_levels(
         "clusters": clusters,
         "count": len(clusters),
         "band": {"lo": band[0], "hi": band[1]},
-        "spread": (max(values) - min(values)) if len(values) >= 2 else None,
+        "spread": offset_price(max(values), -min(values)) if len(values) >= 2 else None,
         "centre": statistics.fmean(values) if values else None,
     }
 

@@ -27,15 +27,14 @@ from typing import Any
 from market_service.calculations.substrates.tape import (
     bucketed_cvd,
     cvd_series_corr,
-    microprice_skew_bps,
     price_bucketed_flow,
     spot_turnover_share,
     summarize,
 )
+from market_service.microstructure.trade_flow import TradeTotals
 from market_service.runtime.horizons import fold_venue_totals
 from market_service.substrate_worker.contracts import ArtifactBundle, CadenceProfile, TriggerDecision
 from market_service.substrate_worker.core import SubstrateWorkerCore
-from market_service.worker_plane.books import pairs as _book_pairs
 
 # Probe bands — the demand/auction verdict convention used across the
 # interpretation plane (buy_share >= 0.55 demand-dominated,
@@ -52,28 +51,16 @@ def _cvd_multiple() -> float:
         return CVD_MULTIPLE_DEFAULT
 
 
-def _pairs(levels: Any, depth: int) -> list[tuple[float, float]]:
-    return _book_pairs(levels, depth=depth)
-
-
 def _buy_share(trades: Any) -> float | None:
-    buy = sell = 0.0
-    n = 0
-    for t in trades or []:
-        if not isinstance(t, dict):
+    totals = TradeTotals()
+    for trade in trades or ():
+        if not isinstance(trade, dict):
             continue
         try:
-            qty = float(t["qty"])
-        except (KeyError, TypeError, ValueError):
-            continue
-        n += 1
-        if t.get("is_buyer_maker"):
-            sell += qty
-        else:
-            buy += qty
-    if n == 0 or buy + sell <= 0:
-        return None
-    return buy / (buy + sell)
+            totals.add(trade)
+        except ValueError:
+            return None
+    return totals.buy_share
 
 
 def _window_s(evidence: dict[str, Any]) -> int:
@@ -233,10 +220,6 @@ class TapeWorker(SubstrateWorkerCore):
             spot_flow.get("sell_notional_usd") or 0.0)
         fut_notional = (futures_flow.get("buy_notional_usd") or 0.0) + (
             futures_flow.get("sell_notional_usd") or 0.0)
-        # Adapter-level marshalling (mirrors composition.run_calculations):
-        # the skew field is named fut_* but computed over the SPOT book.
-        spot_bids = _pairs(spot_book.get("bids"), depth)
-        spot_asks = _pairs(spot_book.get("asks"), depth)
         out = {
             "spot_flow": spot_flow,
             "futures_flow": futures_flow,
@@ -245,7 +228,7 @@ class TapeWorker(SubstrateWorkerCore):
             "cvd_series_corr": cvd_series_corr(spot_buckets, futures_buckets,
                                                window_s=window_s),
             "spot_turnover_share": spot_turnover_share(spot_notional, fut_notional),
-            "fut_microprice_skew_bps": microprice_skew_bps(spot_bids, spot_asks),
+            "fut_microprice_skew_bps": futures_flow["micro_price_skew_bps"],
             # Awakened substrate function (gold decomposition, phase 1):
             # level-by-level absorption — which price steps are defended or
             # broken, per venue. Same substrate module; purity unchanged.

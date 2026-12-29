@@ -14,7 +14,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any
 
-from market_service.microstructure.tick import nearest_bucket
+from market_service.microstructure.tick import nearest_bucket, offset_price
 
 _ROUND_ANCHOR_TOL = 0.02
 
@@ -70,7 +70,7 @@ def derive_round_anchors(
     is a round anchor; usually too dense but always valid).
 
     Each entry carries ``{name, level, lo, hi, tolerance}``. ``lo``/``hi``
-    are the half-open scan band used to attribute bids to the anchor;
+    are the inclusive decimal limits used to attribute bids to the anchor;
     callers pass the list straight into ``compute_round_anchors``.
     """
     if price <= 0:
@@ -98,8 +98,8 @@ def derive_round_anchors(
         anchors.append({
             "name": name,
             "level": level,
-            "lo": level - tol,
-            "hi": level + tol,
+            "lo": offset_price(level, -tol),
+            "hi": offset_price(level, tol),
             "tolerance": tol,
         })
     return anchors
@@ -138,13 +138,13 @@ def compute_round_anchors(
         anchor_specs = [
             (a.get("name") or f"anchor_{a.get('level'):.4f}",
              float(a["level"]),
-             float(a.get("lo", a["level"] - tol)),
-             float(a.get("hi", a["level"] + tol)))
+             float(a["lo"]) if "lo" in a else offset_price(float(a["level"]), -tol),
+             float(a["hi"]) if "hi" in a else offset_price(float(a["level"]), tol))
             for a in anchors if isinstance(a, dict) and "level" in a
         ]
     else:
         anchor_specs = [
-            (name, level, level - tol, level + tol)
+            (name, level, offset_price(level, -tol), offset_price(level, tol))
             for name, level in _ROUND_ANCHORS
         ]
 

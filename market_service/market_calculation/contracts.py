@@ -8,6 +8,7 @@ from dataclasses import dataclass, fields, is_dataclass
 from decimal import Decimal
 from typing import Any, ClassVar, Collection, Literal
 
+from market_service.microstructure.contracts import decimal_text
 from market_service.runtime.horizons import LONG_HORIZONS_MS
 from market_service.runtime.scope import Scope
 
@@ -28,15 +29,6 @@ _SYMBOL = re.compile(r"[A-Z0-9]{1,32}")
 _TOKEN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:@-]*")
 _IDENTITY_FIELDS = ("schema_version", "operation", "symbol", "venue")
 Status = Literal["ok", "insufficient", "refused", "error"]
-
-
-def decimal_text(value: Decimal) -> str:
-    if not value.is_finite():
-        raise ValueError("non-finite decimal")
-    if value.is_zero():
-        return "0"
-    text = format(value, "f")
-    return text.rstrip("0").rstrip(".") if "." in text else text
 
 
 def wire_value(value: Any) -> Any:

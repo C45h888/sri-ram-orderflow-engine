@@ -115,3 +115,80 @@ class BookAndProfileTests(unittest.TestCase):
                 trades = [_trade(i, price=100 + i, qty=q) for i, q in enumerate(quantities)]
                 result = volume_profile_summary(build_volume_profile(trades))
                 self.assertEqual(result["hvn"], expected)
+
+
+def test_aggression_exact_thresholds_are_strict_and_use_source_quantities():
+    rows = [_trade(1, qty="100.10"), _trade(2, qty="150.15", sell=True)]
+    assert seller_aggression_classify(rows)["classification"] == "MEDIUM"
+    rows[-1]["qty"] = "150.150000000000001"
+    assert seller_aggression_classify(rows)["classification"] == "HIGH"
+    rows = [_trade(1, qty="200"), _trade(2, qty="160", sell=True)]
+    assert seller_aggression_classify(rows)["classification"] == "LOW"
+
+
+def test_signed_volume_is_exact_across_time_and_price_aggregations():
+    from market_service.calculations.substrates.density import zone_buy_sell
+    from market_service.calculations.substrates.tape import bucketed_cvd
+
+    rows = [_trade(1, qty=.1), _trade(2, qty=.2), _trade(3, qty=.3, sell=True)]
+    with localcontext(prec=3, rounding=ROUND_UP):
+        for trades in [rows, rows[::-1]]:
+            summary = summarize(trades)
+            timing = bucketed_cvd(trades)[0]
+            price = price_bucketed_flow(trades)[0]
+            level = zone_buy_sell(trades, 99, 101)[0]
+            profile = build_volume_profile(trades)["100.0"]
+            assert summary["cvd"] == timing["delta"] == price["net"] == level["net"] == 0
+            assert summary["cvd_usd"] == timing["delta_usd"] == 0
+            assert summary["buy_vol"] == price["buy"] == timing["buy"] == profile["buy"] == .3
+            assert summary["buy_share"] == .5
+
+
+def test_exact_large_trade_boundary_and_decimal_spread():
+    trades = [_trade(i, qty=q) for i, q in enumerate((.07, .07, .35))]
+    out = summarize(trades, {"bids": [(65000, 2)], "asks": [(65000.01, 1)]})
+    assert out["spread"] == .01
+    assert out["large_trade_count"] == 1 and out["large_trades"][0]["qty"] == .35
+
+
+def test_value_area_stops_at_exact_seventy_percent_and_ties_are_retained():
+    trades = [_trade(1, 100, 5.81), _trade(2, 102, 2.49)]
+    review = volume_profile_summary(build_volume_profile(trades))
+    assert review["val"] == review["vah"] == 100
+    ties = [_trade(1, 99, .1), _trade(2, 99, .2), _trade(3, 100, .3)]
+    assert volume_profile_summary(build_volume_profile(ties))["hvn"] == [99, 100]
+
+
+def test_correlation_does_not_overflow_or_underflow_and_requires_complete_pairs():
+    from market_service.calculations.substrates.tape import correlate
+
+    for scale in (1e-140, 1.0, 1e130):
+        x = [scale, 2 * scale, 3 * scale]
+        assert correlate(x, x) == 1
+        assert correlate(x, [-n for n in x]) == -1
+        assert correlate(x, x[:-1]) is None
+        assert correlate(x, [scale] * 3) is None
+
+
+def test_missing_trade_denominators_cannot_create_signals():
+    from market_service.calculations.substrates.signals import deterministic_signals
+
+    empty = summarize([])
+    assert empty["trade_count"] == 0 and empty["buy_vol"] == empty["sell_vol"] == 0
+    assert empty["buy_share"] is empty["vwap"] is empty["vwap_stddev"] is empty["last_price"] is None
+    unknown = {"spot_buy_share": None, "futures_buy_share": .90, "spot_obi_top_n": None}
+    assert deterministic_signals(unknown, unknown) == []
+    assert deterministic_signals({**unknown, "spot_obi_top_n": .7}, unknown) == []
+
+
+def test_open_interest_signal_is_inclusive_at_one_percent_and_rejects_invalid_values():
+    from market_service.calculations.substrates.signals import deterministic_signals
+
+    def changes(current, previous):
+        return deterministic_signals({"open_interest": current}, {"open_interest": previous})
+    assert changes(10.1, 10)[0]["evidence"]["oi_change"] == .01
+    assert changes(9.9, 10)[0]["evidence"]["oi_change"] == -.01
+    assert not changes(10.099999999999, 10)
+    assert not changes(10, 0)
+    assert not changes(float("inf"), 10)
+    assert not changes(-1, 10)

@@ -12,9 +12,12 @@ from decimal import Decimal, localcontext
 from typing import Any, ClassVar, Literal
 
 from market_service.microstructure.contracts import FeatureVector, ForwardFit
-from market_service.microstructure.fitting_common import MIN_OBSERVATIONS, _norm_cdf
+from market_service.microstructure.fitting_common import MIN_OBSERVATIONS
 from market_service.microstructure.fitting_route_c import (
     MIN_OOS_OBSERVATIONS, predict_distribution, verified_oos_pairs,
+)
+from market_service.microstructure.forward_probability import (
+    calibrated_scale, gaussian_tail as _tail, mean_ticks,
 )
 from market_service.microstructure.horizon_bridge import SOURCE_HORIZON_MS, bridge_forward_fit
 from market_service.microstructure.microprice import mid
@@ -35,7 +38,7 @@ PAIR_DETAIL_LIMIT = 8
 _HORIZONS = {**NATIVE_HORIZONS_MS, **LONG_HORIZONS_MS}
 _TERMINAL_COMPARISONS = ("gte", "lte")
 _ESTIMAND = "conditional_terminal_midpoint_displacement"
-_CALIBRATION_METHOD = "purged-oos-gaussian-reliability-by-comparison-v2"
+_CALIBRATION_METHOD = "purged-oos-gaussian-reliability-by-comparison-v3"
 _OOS_POPULATION_ROLE = "shared_with_model_validation_and_requested_thresholds"
 _N_BINS = 5
 _MIN_BIN_N = 5
@@ -288,31 +291,6 @@ class _ReliabilityDesign:
         )
 
 
-def _mean_ticks(betas: dict[str, Decimal], x: FeatureVector) -> Decimal:
-    # Match the primitive's feature order, but keep the arithmetic value.
-    # Its display serialization zeroes sub-1e-40 values, which is safe for
-    # presentation but not as an input when the residual scale is also tiny.
-    return betas["intercept"] + sum(betas[key] * Decimal(x.fields[key]) for key in x.fields if key in betas)
-
-
-def _calibrated_scale(fit: ForwardFit, x: FeatureVector) -> tuple[Decimal | None, Decimal | None]:
-    """The train-only OOS model and residual scale the reliability gate scored."""
-    if not fit.oos_betas or fit.oos_resid_std is None:
-        return None, None
-    try:
-        sigma = Decimal(fit.oos_resid_std)
-        if not sigma.is_finite() or sigma <= 0:
-            return None, None
-        with localcontext(ARITHMETIC):
-            betas = {key: Decimal(value) for key, value in fit.oos_betas.items()}
-            mean = _mean_ticks(betas, x)
-        if not mean.is_finite():
-            return None, None
-    except (ArithmeticError, TypeError, ValueError, KeyError):
-        return None, None
-    return mean, sigma
-
-
 def _reliability_design(population: ForwardPopulation, fit: ForwardFit) -> _ReliabilityDesign:
     if fit.bridge:
         return _ReliabilityDesign(fit, None, None, None, "long_horizon_calibration_not_tested")
@@ -357,13 +335,8 @@ def _reliability_design(population: ForwardPopulation, fit: ForwardFit) -> _Reli
             y_quote = pair.y_quote.get(fit.horizon_ms)
             if y_quote is None or not Decimal(y_quote).is_finite():
                 return _ReliabilityDesign(fit, None, None, None, "purged_oos_population_unverified")
-            rows.append((_mean_ticks(betas, pair.x), Decimal(y_quote)))
+            rows.append((mean_ticks(betas, pair.x), Decimal(y_quote)))
     return _ReliabilityDesign(fit, oos_id, sigma, rows, None, len(disjoint))
-
-
-def _tail(mean: Decimal, sigma: Decimal, threshold: Decimal, comparison: _Comparison) -> Decimal:
-    z = (threshold - mean) if comparison == "lte" else (mean - threshold)
-    return Decimal(str(_norm_cdf(float(z / sigma))))
 
 
 def _score_reliability(design: _ReliabilityDesign, key: _CalibrationKey) -> _CalibrationReceipt:
@@ -455,7 +428,7 @@ def _prediction(request: _HorizonRequest, ctx: RunContext) -> _Prediction:
             raise insufficient("prediction_unusable", reason="fitted_support_or_scale_unavailable",
                                fit_id=fit.fit_id) from exc
         reference_mid = mid(ctx.anchor.current)
-        mean = _mean_ticks({key: Decimal(value) for key, value in fit.betas.items()}, x)
+        mean = mean_ticks({key: Decimal(value) for key, value in fit.betas.items()}, x)
         interval = [raw["interval_lo_95"], raw["interval_hi_95"]] if raw["interval_lo_95"] is not None else None
         bridge = None
         if fit.bridge:
@@ -485,7 +458,7 @@ def _prediction(request: _HorizonRequest, ctx: RunContext) -> _Prediction:
             "prediction_interval_semantics": "normal_residual_model_not_parameter_confidence",
             "probability_assumption": "continuous_normal_approximation_checked_against_exact_observed_comparison",
         }
-    probability_mean, probability_sigma = _calibrated_scale(fit, x)
+    probability_mean, probability_sigma = calibrated_scale(fit, x)
     if probability_mean is None or probability_sigma is None:
         probability_mean, probability_sigma = mean, None
     return _Prediction(body, _reliability_design(population, fit), probability_mean, probability_sigma)
@@ -541,13 +514,13 @@ def _run_terminal(request: TerminalThresholdRequest, ctx: RunContext) -> dict[st
 
 
 OPERATIONS: tuple[Operation, ...] = (
-    Operation(ForwardFeaturesRequest, _parse_features, _run_features, "forward-features-v1", MAX_FORWARD_ROWS),
+    Operation(ForwardFeaturesRequest, _parse_features, _run_features, "forward-features-v2", MAX_FORWARD_ROWS),
     Operation(ForwardPairsRequest, lambda body: _parse_horizon(body, ForwardPairsRequest, native=True),
-              _run_pairs, "forward-pairs-v1", MAX_FORWARD_ROWS),
+              _run_pairs, "forward-pairs-v2", MAX_FORWARD_ROWS),
     Operation(ForwardFitRequest, lambda body: _parse_horizon(body, ForwardFitRequest, native=True),
-              _run_fit, "forward-fit-v1", MAX_FORWARD_ROWS),
+              _run_fit, "forward-fit-v2", MAX_FORWARD_ROWS),
     Operation(ForwardDistributionRequest, lambda body: _parse_horizon(body, ForwardDistributionRequest, native=False),
-              _run_distribution, "forward-distribution-v1", MAX_FORWARD_ROWS),
-    Operation(ForwardForecastRequest, _parse_forecast, _run_forecast, "forward-forecast-v1", MAX_FORWARD_ROWS),
-    Operation(TerminalThresholdRequest, _parse_terminal, _run_terminal, "terminal-threshold-v1", MAX_FORWARD_ROWS),
+              _run_distribution, "forward-distribution-v2", MAX_FORWARD_ROWS),
+    Operation(ForwardForecastRequest, _parse_forecast, _run_forecast, "forward-forecast-v2", MAX_FORWARD_ROWS),
+    Operation(TerminalThresholdRequest, _parse_terminal, _run_terminal, "terminal-threshold-v2", MAX_FORWARD_ROWS),
 )

@@ -630,6 +630,6 @@ OPERATIONS: tuple[Operation, ...] = (
     Operation(ObservationsRequest, _parse_observations, run_observations, "ofi-observations-v1"),
     Operation(FitEvidenceRequest, _parse_fit_evidence, run_fit_evidence, "ledger-fit-evidence-v1"),
     Operation(PriceImpactFitRequest, _parse_price_impact_fit, run_price_impact_fit, "price-impact-fit-v1"),
-    Operation(DepthScalingFitRequest, _parse_depth_scaling_fit, run_depth_scaling_fit, "depth-scaling-fit-v1"),
-    Operation(ImpactDiagnosticRequest, _parse_impact_diagnostic, run_impact_diagnostic, "impact-diagnostic-v1"),
+    Operation(DepthScalingFitRequest, _parse_depth_scaling_fit, run_depth_scaling_fit, "depth-scaling-fit-v2"),
+    Operation(ImpactDiagnosticRequest, _parse_impact_diagnostic, run_impact_diagnostic, "impact-diagnostic-v2"),
 )

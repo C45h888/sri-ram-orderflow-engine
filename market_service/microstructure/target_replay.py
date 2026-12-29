@@ -12,21 +12,20 @@ from __future__ import annotations
 import re
 from bisect import bisect_left, bisect_right
 from collections import Counter, defaultdict
-from decimal import Context, Decimal, InvalidOperation, localcontext
+from decimal import Decimal, InvalidOperation, localcontext
 from itertools import accumulate
 
 from market_service.runtime.horizons import LONG_HORIZONS_MS
 
 from .contracts import MICROSTRUCTURE_SCHEMA_VERSION, BestQuoteState, OrderBookEvent
-from .fitting_common import PRECISION
+from .fitting_common import ARITHMETIC
 from .microprice import mid
 
-TARGET_REPLAY_VERSION = "target-before-invalidation-v2"
+TARGET_REPLAY_VERSION = "target-before-invalidation-v3"
 # Same discontinuity backstop as replay_adapter; no dependency on the I/O plane.
 MAX_EVENT_GAP_MS = 15_000
 _BLOCK = 64
 _INF = Decimal("Infinity")
-ARITHMETIC = Context(prec=PRECISION)
 _NUMBER = re.compile(r"-?[0-9]{1,64}(?:\.[0-9]{1,64})?(?:[eE][+-]?[0-9]{1,4})?")
 
 
@@ -98,6 +97,16 @@ def _spans(spans: list[dict], symbol: str, venue: str) -> list[tuple[int, int, s
     return gaps
 
 
+def advancing_transition(event: OrderBookEvent) -> bool:
+    """Check the update and receive order inside one observed transition."""
+    prev, current = event.previous, event.current
+    return (all(type(v) is int and v >= 0 for q in (prev, current)
+                for v in (q.update_id, q.received_ts_ms, q.exchange_ts_ms))
+            and current.update_id > prev.update_id
+            and current.received_ts_ms >= prev.received_ts_ms
+            and current.exchange_ts_ms >= prev.exchange_ts_ms)
+
+
 class _Tape:
     """One market, indexed once for all horizons and overlapping hypotheses."""
 
@@ -124,7 +133,8 @@ class _Tape:
             if prior is not None:
                 last = prior.exchange_ts_ms
                 # A discontinuity starts *after* the last good observation.
-                if (prev.update_id < prior.update_id or prev.exchange_ts_ms < last
+                if (not advancing_transition(event)
+                        or prev.update_id < prior.update_id or prev.exchange_ts_ms < last
                         or prev.received_ts_ms < prior.received_ts_ms):
                     gaps.append((min(last + 1, ts), ts + 1, "incompatible_transition_order"))
                 elif ts - last >= MAX_EVENT_GAP_MS:

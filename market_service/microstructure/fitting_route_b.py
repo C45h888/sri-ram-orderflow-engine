@@ -21,11 +21,22 @@ import hashlib
 import json
 from decimal import Decimal, localcontext
 
-from .contracts import DepthScalingFit, PriceImpactFit
+from .contracts import FIT_MODEL_VERSION, DepthScalingFit, PriceImpactFit, decimal_text
 from .ofi import DEPTH_ESTIMATOR
 from .fitting_common import ARITHMETIC, MIN_DEPTH_BLOCKS, _fit_id
 
 DEPTH_SCALING_MODEL_VERSION = "ofi-depth-scaling-v2"
+
+
+def _compatible(block: PriceImpactFit, symbol: str, venue: str) -> bool:
+    """Only primary tick slopes from the same market can share a depth curve."""
+    return (
+        (block.symbol, block.venue) == (symbol, venue)
+        and block.model_version == FIT_MODEL_VERSION and block.price_unit == "ticks"
+        and type(block.interval_seconds) is int and block.interval_seconds > 0
+        and block.tick_size.is_finite() and block.tick_size > 0
+        and block.beta.is_finite() and (block.mean_ad is None or block.mean_ad.is_finite())
+    )
 
 
 def _log_log_fit(
@@ -76,35 +87,45 @@ def fit_depth_scaling(
     from one point. At least ``min_blocks`` distinct fits with positive β, positive
     AD, and at least two distinct AD values are required; otherwise the fit
     is returned with status ``insufficient`` and null coefficients. Repeated
-    identities count once. Conflicting records for one ID invalidate the fit.
+    identities count once. Conflicts, mixed price grids, interval widths or
+    instruments invalidate the fit even if enough other blocks remain.
     """
     by_id: dict[str, PriceImpactFit] = {}
     conflicts: set[str] = set()
     for block in block_fits:
         prior = by_id.setdefault(block.fit_id, block)
-        if prior is not block and prior.to_dict() != block.to_dict():
+        if prior != block:
             conflicts.add(block.fit_id)
 
     # Keep evidence references in caller order, but use the same canonical
     # order for the digest and all finite-precision reductions.
     fit_ids = tuple(by_id)
     pairs: dict[str, tuple[Decimal, Decimal]] = {}
+    incompatible: list[str] = []
+    units: set[tuple[str, int]] = set()
     for key in sorted(by_id.keys() - conflicts):
         fit = by_id[key]
-        if (fit.mean_ad is not None and fit.mean_ad > 0 and fit.beta > 0
-                and fit.status in ("validated", "provisional") and not fit.sensitivity):
-            pairs[key] = (fit.mean_ad, fit.beta)
+        if fit.sensitivity or fit.status not in ("validated", "provisional"):
+            continue
+        if not _compatible(fit, symbol.upper(), venue):
+            incompatible.append(key)
+            continue
+        units.add((decimal_text(fit.tick_size), fit.interval_seconds))
+        if fit.mean_ad is not None and fit.mean_ad > 0 and fit.beta > 0:
+            pairs[key] = (Decimal(decimal_text(fit.mean_ad)), Decimal(decimal_text(fit.beta)))
     digest = hashlib.sha256(json.dumps({
         "fit_ids": sorted(fit_ids), "model_version": DEPTH_SCALING_MODEL_VERSION,
         "symbol": symbol.upper(), "venue": venue, "depth_estimator": DEPTH_ESTIMATOR,
         "min_blocks": min_blocks, "conflicting_fit_ids": sorted(conflicts),
+        "incompatible_fit_ids": incompatible, "tick_and_interval_seconds": sorted(units),
         "depth_beta": [
-            (key, format(ad, "f"), format(beta, "f")) for key, (ad, beta) in pairs.items()
+            (key, decimal_text(ad), decimal_text(beta)) for key, (ad, beta) in pairs.items()
         ],
     }, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
 
     n = len(pairs)
-    estimate = None if conflicts or n < min_blocks else _log_log_fit(list(pairs.values()))
+    usable = not conflicts and not incompatible and len(units) == 1 and n >= min_blocks
+    estimate = _log_log_fit(list(pairs.values())) if usable else None
     if estimate is None:
         c = lam = stderr_lambda = r2 = None
         status = "insufficient"
