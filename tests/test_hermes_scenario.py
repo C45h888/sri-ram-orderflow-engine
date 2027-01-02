@@ -107,9 +107,33 @@ class ScenarioSchemaTests(unittest.TestCase):
         )
         self.assertEqual(shipped, SCENARIO_TOOL_SCHEMA)
         tools = {tool["exposed"]: tool for tool in SCENARIO_TOOL_SCHEMA["tools"]}
-        self.assertEqual(set(tools), {"market_scenario", "market_diagnostics"})
+        # Contract change: the opt-in forward surface is a third tool. It stays
+        # behind its own flag, so the model-facing inventory still only grows
+        # when an operator enables it.
+        self.assertEqual(
+            set(tools), {"market_scenario", "market_diagnostics", "market_forward"},
+        )
         self.assertEqual(tools["market_scenario"]["enabled_by"], "MARKET_SCENARIO_ENABLED")
         self.assertEqual(tools["market_diagnostics"]["enabled_by"], "MARKET_DIAGNOSTICS_ENABLED")
+        self.assertEqual(tools["market_forward"]["enabled_by"], "MARKET_FORWARD_ENABLED")
+        self.assertEqual(
+            len({tool["enabled_by"] for tool in tools.values()}), len(tools),
+        )
+        forward_params = tools["market_forward"]["parameters"]
+        self.assertFalse(forward_params["additionalProperties"])
+        self.assertEqual(
+            set(forward_params["properties"]),
+            {"operation", "symbol", "venue", "thresholds"},
+        )
+        # thresholds belongs to terminal_threshold only, so it must stay optional.
+        self.assertEqual(
+            set(forward_params["required"]), {"operation", "symbol", "venue"},
+        )
+        self.assertEqual(
+            forward_params["properties"]["operation"]["enum"],
+            ["forward_features", "forward_pairs", "forward_fit", "forward_distribution",
+             "forward_forecast", "terminal_threshold"],
+        )
         params = tools["market_scenario"]["parameters"]
         self.assertFalse(params["additionalProperties"])
         self.assertEqual(params["properties"]["operation"]["enum"], ["ofi_exceedance"])

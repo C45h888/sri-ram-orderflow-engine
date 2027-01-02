@@ -369,13 +369,18 @@ class ScenarioServerTests(unittest.TestCase):
         )
         self.assertEqual(bad_status, 400)
         self.assertEqual(bad["error"]["code"], "invalid_json")
-        wrong_status, wrong_op = self._post(
+        # Contract change: a *registered* operation this route does not admit is
+        # a domain disposition, not a validation error — the evaluator owns
+        # admission and answers with a typed envelope and the request echoed.
+        # Unknown operations still fail parsing with HTTP 400.
+        admitted_status, admitted = self._post(
             _FakeEvaluator(), "/v1/market/calculate",
             json.dumps({**request, "operation": "midpoint_target"}),
             env={"SCENARIO_SERVICE_ENABLED": "true"},
         )
-        self.assertEqual(wrong_status, 400)
-        self.assertEqual(wrong_op["error"]["code"], "unknown_operation")
+        self.assertEqual(admitted_status, 200)
+        self.assertEqual(admitted["operation"], "midpoint_target")
+        self.assertEqual(admitted["request"]["operation"], "midpoint_target")
         failed_status, payload = self._post(
             _FakeEvaluator(status="raise"), "/v1/market/calculate",
             json.dumps(request), env={"SCENARIO_SERVICE_ENABLED": "true"},

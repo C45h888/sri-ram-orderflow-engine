@@ -360,6 +360,412 @@
           ]
         }
       }
+    },
+    {
+      "name": "market.forward",
+      "exposed": "market_forward",
+      "enabled_by": "MARKET_FORWARD_ENABLED",
+      "description": "Typed forward-fitting operations over server-selected, continuity-proven tape. forward_features returns causal as-of feature vectors; forward_pairs returns aligned observations with their forward labels; forward_fit returns the native-horizon fit; forward_distribution returns the native-horizon displacement distribution together with the probability of a positive terminal displacement; forward_forecast returns the composite gated forecast; terminal_threshold returns one probability per requested price/comparison pair. Every operation uses the pinned native 30s horizon and the proven 60-minute window, and no fit is admitted without at least 30 independent out-of-sample labels. A probability is returned in the same call only when the exact comparison has a matching calibration receipt; otherwise the typed result withholds it with a reason. Cite snapshot, coverage, fit status, validation status and the independent-label count, and never substitute another method for a refused or insufficient result.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "operation": {
+            "type": "string",
+            "enum": [
+              "forward_features",
+              "forward_pairs",
+              "forward_fit",
+              "forward_distribution",
+              "forward_forecast",
+              "terminal_threshold"
+            ]
+          },
+          "symbol": {
+            "type": "string",
+            "enum": [
+              "SOLUSDT"
+            ]
+          },
+          "venue": {
+            "type": "string",
+            "enum": [
+              "futures"
+            ]
+          },
+          "thresholds": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 8,
+            "description": "Required only for terminal_threshold: explicit price/comparison pairs.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "price",
+                "comparison"
+              ],
+              "properties": {
+                "price": {
+                  "type": "string",
+                  "pattern": "^[0-9]{1,12}(\\.[0-9]{1,12})?$",
+                  "description": "Finite positive price as a decimal string."
+                },
+                "comparison": {
+                  "type": "string",
+                  "enum": [
+                    "gte",
+                    "lte"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "required": [
+          "operation",
+          "symbol",
+          "venue"
+        ],
+        "additionalProperties": false
+      },
+      "wire_version": 1,
+      "arguments": {
+        "forward_features": {
+          "lookback_minutes": 60
+        },
+        "forward_pairs": {
+          "horizon": "30s",
+          "lookback_minutes": 60
+        },
+        "forward_fit": {
+          "horizon": "30s",
+          "lookback_minutes": 60
+        },
+        "forward_distribution": {
+          "horizon": "30s",
+          "lookback_minutes": 60
+        },
+        "forward_forecast": {
+          "horizon": "30s",
+          "interval_seconds": 10,
+          "fit_window_minutes": 20,
+          "lookback_minutes": 60
+        },
+        "terminal_threshold": {
+          "horizon": "30s",
+          "lookback_minutes": 60
+        }
+      },
+      "result_fields": {
+        "forward_features": {
+          "reference_mid": [
+            "string"
+          ],
+          "price_unit": [
+            "string"
+          ],
+          "tick_size": [
+            "string"
+          ],
+          "anchor_ts_ms": [
+            "integer"
+          ],
+          "anchor_update_id": [
+            "integer"
+          ],
+          "candidate_vectors": [
+            "integer"
+          ],
+          "exact_vectors": [
+            "integer"
+          ],
+          "excluded_vectors": [
+            "integer"
+          ],
+          "feature": [
+            "object"
+          ]
+        },
+        "forward_pairs": {
+          "reference_mid": [
+            "string"
+          ],
+          "price_unit": [
+            "string"
+          ],
+          "tick_size": [
+            "string"
+          ],
+          "anchor_ts_ms": [
+            "integer"
+          ],
+          "anchor_update_id": [
+            "integer"
+          ],
+          "horizon_ms": [
+            "integer"
+          ],
+          "labels": [
+            "object"
+          ],
+          "pairs": [
+            "object"
+          ]
+        },
+        "forward_fit": {
+          "reference_mid": [
+            "string"
+          ],
+          "price_unit": [
+            "string"
+          ],
+          "tick_size": [
+            "string"
+          ],
+          "anchor_ts_ms": [
+            "integer"
+          ],
+          "anchor_update_id": [
+            "integer"
+          ],
+          "horizon_ms": [
+            "integer"
+          ],
+          "labels": [
+            "object"
+          ],
+          "fit": [
+            "object"
+          ]
+        },
+        "forward_distribution": {
+          "reference_mid": [
+            "string"
+          ],
+          "price_unit": [
+            "string"
+          ],
+          "tick_size": [
+            "string"
+          ],
+          "anchor_ts_ms": [
+            "integer"
+          ],
+          "anchor_update_id": [
+            "integer"
+          ],
+          "estimand": [
+            "string"
+          ],
+          "forecast_type": [
+            "string"
+          ],
+          "horizon_regime": [
+            "string"
+          ],
+          "fit_id": [
+            "string"
+          ],
+          "model_version": [
+            "string"
+          ],
+          "fit_status": [
+            "string"
+          ],
+          "estimation_status": [
+            "string"
+          ],
+          "validation_status": [
+            "string"
+          ],
+          "feature_input_hash": [
+            "string"
+          ],
+          "expected_ticks": [
+            "string"
+          ],
+          "expected_terminal_mid": [
+            "string"
+          ],
+          "expected_value_semantics": [
+            "string"
+          ],
+          "prediction_interval_status": [
+            "string"
+          ],
+          "prediction_interval_semantics": [
+            "string"
+          ],
+          "probability_assumption": [
+            "string"
+          ],
+          "horizon_ms": [
+            "integer"
+          ],
+          "expires_at_ms": [
+            "integer"
+          ],
+          "expected_value_source_horizon_ms": [
+            "integer"
+          ],
+          "native_fit": [
+            "object"
+          ],
+          "labels": [
+            "object"
+          ],
+          "resid_std_ticks": [
+            "string",
+            "null"
+          ],
+          "prediction_interval_reason": [
+            "string",
+            "null"
+          ],
+          "bridge": [
+            "object",
+            "null"
+          ],
+          "prediction_interval_ticks": [
+            "array",
+            "null"
+          ],
+          "positive_terminal_displacement": [
+            "object"
+          ]
+        },
+        "forward_forecast": {
+          "composition": [
+            "string"
+          ],
+          "impact_estimand": [
+            "string"
+          ],
+          "horizon_ms": [
+            "integer"
+          ],
+          "expires_at_ms": [
+            "integer"
+          ],
+          "route_a": [
+            "object"
+          ],
+          "route_b": [
+            "object"
+          ],
+          "route_c": [
+            "object"
+          ],
+          "impact_ofi_input": [
+            "object"
+          ],
+          "agreement": [
+            "object"
+          ],
+          "impact_assumptions": [
+            "array"
+          ]
+        },
+        "terminal_threshold": {
+          "reference_mid": [
+            "string"
+          ],
+          "price_unit": [
+            "string"
+          ],
+          "tick_size": [
+            "string"
+          ],
+          "anchor_ts_ms": [
+            "integer"
+          ],
+          "anchor_update_id": [
+            "integer"
+          ],
+          "estimand": [
+            "string"
+          ],
+          "forecast_type": [
+            "string"
+          ],
+          "horizon_regime": [
+            "string"
+          ],
+          "fit_id": [
+            "string"
+          ],
+          "model_version": [
+            "string"
+          ],
+          "fit_status": [
+            "string"
+          ],
+          "estimation_status": [
+            "string"
+          ],
+          "validation_status": [
+            "string"
+          ],
+          "feature_input_hash": [
+            "string"
+          ],
+          "expected_ticks": [
+            "string"
+          ],
+          "expected_terminal_mid": [
+            "string"
+          ],
+          "expected_value_semantics": [
+            "string"
+          ],
+          "prediction_interval_status": [
+            "string"
+          ],
+          "prediction_interval_semantics": [
+            "string"
+          ],
+          "probability_assumption": [
+            "string"
+          ],
+          "horizon_ms": [
+            "integer"
+          ],
+          "expires_at_ms": [
+            "integer"
+          ],
+          "expected_value_source_horizon_ms": [
+            "integer"
+          ],
+          "native_fit": [
+            "object"
+          ],
+          "labels": [
+            "object"
+          ],
+          "resid_std_ticks": [
+            "string",
+            "null"
+          ],
+          "prediction_interval_reason": [
+            "string",
+            "null"
+          ],
+          "bridge": [
+            "object",
+            "null"
+          ],
+          "prediction_interval_ticks": [
+            "array",
+            "null"
+          ],
+          "semantics": [
+            "string"
+          ],
+          "thresholds": [
+            "array"
+          ]
+        }
+      }
     }
   ]
 }

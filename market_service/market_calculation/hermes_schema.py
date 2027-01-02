@@ -12,7 +12,8 @@ from typing import Any
 
 from .contracts import SCHEMA_VERSION
 from .live_tools import (
-    DIAGNOSTIC_ARGUMENTS, PILOT_ARGUMENTS, PILOT_HORIZON, PILOT_OPERATION, PILOT_SCOPE,
+    DIAGNOSTIC_ARGUMENTS, FORWARD_ARGUMENTS, PILOT_ARGUMENTS, PILOT_HORIZON, PILOT_OPERATION,
+    PILOT_SCOPE,
 )
 from .results import RESULT_SHAPES
 
@@ -23,7 +24,7 @@ _WIRE_TYPES = {str: "string", int: "integer", bool: "boolean",
 
 def _tool(
     name: str, flag: str, description: str, arguments: dict,
-    *, extra_properties: dict | None = None,
+    *, extra_properties: dict | None = None, optional_properties: dict | None = None,
 ) -> dict[str, Any]:
     properties = {
         "operation": {"type": "string", "enum": list(arguments)},
@@ -31,6 +32,8 @@ def _tool(
         "venue": {"type": "string", "enum": [PILOT_SCOPE.venue]},
         **(extra_properties or {}),
     }
+    required = list(properties)
+    properties.update(optional_properties or {})
     return {
         "name": f"market.{name}",
         "exposed": f"market_{name}",
@@ -38,7 +41,7 @@ def _tool(
         "description": description,
         "parameters": {
             "type": "object", "properties": properties,
-            "required": list(properties), "additionalProperties": False,
+            "required": required, "additionalProperties": False,
         },
         "wire_version": SCHEMA_VERSION,
         "arguments": arguments,
@@ -79,6 +82,41 @@ SCENARIO_TOOL_SCHEMA: dict[str, Any] = {
             "windows or saved fit evidence with market_read. Cite snapshot, coverage and sources, "
             "and disclose any capped detail or unavailable result.",
             DIAGNOSTIC_ARGUMENTS,
+        ),
+        _tool(
+            "forward", "MARKET_FORWARD_ENABLED",
+            "Typed forward-fitting operations over server-selected, continuity-proven tape. "
+            "forward_features returns causal as-of feature vectors; forward_pairs returns aligned "
+            "observations with their forward labels; forward_fit returns the native-horizon fit; "
+            "forward_distribution returns the native-horizon displacement distribution together with "
+            "the probability of a positive terminal displacement; forward_forecast returns the "
+            "composite gated forecast; terminal_threshold returns one probability per requested "
+            "price/comparison pair. Every operation uses the pinned native 30s horizon and the "
+            "proven 60-minute window, and no fit is admitted without at least 30 independent "
+            "out-of-sample labels. A probability is returned in the same call only when the exact "
+            "comparison has a matching calibration receipt; otherwise the typed result withholds it "
+            "with a reason. Cite snapshot, coverage, fit status, validation status and the "
+            "independent-label count, and never substitute another method for a refused or "
+            "insufficient result.",
+            FORWARD_ARGUMENTS,
+            optional_properties={
+                "thresholds": {
+                    "type": "array", "minItems": 1, "maxItems": 8,
+                    "description": "Required only for terminal_threshold: explicit price/comparison pairs.",
+                    "items": {
+                        "type": "object", "additionalProperties": False,
+                        "required": ["price", "comparison"],
+                        "properties": {
+                            "price": {
+                                "type": "string",
+                                "pattern": "^[0-9]{1,12}(\\.[0-9]{1,12})?$",
+                                "description": "Finite positive price as a decimal string.",
+                            },
+                            "comparison": {"type": "string", "enum": ["gte", "lte"]},
+                        },
+                    },
+                },
+            },
         ),
     ]
 }

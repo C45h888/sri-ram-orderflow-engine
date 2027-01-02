@@ -101,6 +101,21 @@ def _normalize_typed_args(
         if price is None:
             return None, "invalid_price"
         request["target_price"] = price
+    if operation == "terminal_threshold":
+        thresholds = args.get("thresholds")
+        if (not isinstance(thresholds, list) or not 1 <= len(thresholds) <= 8
+                or any(
+                    not isinstance(item, dict) or set(item) != {"price", "comparison"}
+                    or not isinstance(item["price"], str)
+                    or item["comparison"] not in ("gte", "lte")
+                    for item in thresholds
+                )):
+            return None, "invalid_thresholds"
+        request["thresholds"] = [
+            {"price": item["price"], "comparison": item["comparison"]} for item in thresholds
+        ]
+    elif "thresholds" in args:
+        return None, "unknown_scenario_argument"
     return request, None
 
 

@@ -20,7 +20,9 @@ from aiohttp import web
 from market_service.market_calculation.contracts import (
     MAX_REQUEST_BYTES, InvalidRequest, parse_request, validation_error,
 )
-from market_service.market_calculation.live_tools import DIAGNOSTIC_ARGUMENTS, PILOT_OPERATION
+from market_service.market_calculation.live_tools import (
+    DIAGNOSTIC_ARGUMENTS, FORWARD_ARGUMENTS, PILOT_OPERATION,
+)
 from market_service.market_calculation.registry import OPERATIONS, input_problem
 from market_service.market_calculation.wall import analyze as analyze_wall
 from market_service.runtime.scenario_inputs import (
@@ -31,7 +33,11 @@ log = logging.getLogger("market_scenarios")
 
 WALL_MAX_REQUEST_BYTES = int(os.environ.get("SCENARIO_WALL_MAX_REQUEST_BYTES", str(16 * 1024)))
 WALL_MAX_RESPONSE_BYTES = int(os.environ.get("SCENARIO_WALL_MAX_RESPONSE_BYTES", str(8 * 1024)))
-DEFAULT_REQUEST_DEADLINE_S = 5.0
+# Chosen from the measured live distribution (60 sequential calls: ok p50
+# 1.80 s, p95 2.80 s, max 3.59 s; one completion-phase outlier overran the
+# previous 5.0 s bound and failed closed with HTTP 503). This is a per-request
+# budget, not a queue or concurrency gate, and stays configurable.
+DEFAULT_REQUEST_DEADLINE_S = 8.0
 DEFAULT_PORT = 8070
 _EVALUATOR_KEY = web.AppKey("evaluator", LiveScenarioEvaluator)
 
@@ -87,6 +93,8 @@ async def _health(request: web.Request) -> web.Response:
     operations = [PILOT_OPERATION]
     if _enabled("SCENARIO_DIAGNOSTICS_ENABLED"):
         operations.extend(DIAGNOSTIC_ARGUMENTS)
+    if _enabled("SCENARIO_FORWARD_ENABLED"):
+        operations.extend(FORWARD_ARGUMENTS)
     return _json_response({
         "status": "ok", "service": "market-scenarios",
         "operations": operations, "routes": ["/v1/market/calculate", "/v1/market/wall"],
@@ -117,9 +125,16 @@ async def _calculate(request: web.Request) -> web.Response:
     if typed.operation in DIAGNOSTIC_ARGUMENTS:
         if not _enabled("SCENARIO_DIAGNOSTICS_ENABLED"):
             return _json_response(input_problem(typed, "refused", "operation_not_enabled").to_dict())
+    elif typed.operation in FORWARD_ARGUMENTS:
+        if not _enabled("SCENARIO_FORWARD_ENABLED"):
+            return _json_response(input_problem(typed, "refused", "operation_not_enabled").to_dict())
     elif typed.operation != PILOT_OPERATION:
+        # A registered operation this route does not admit is a domain refusal,
+        # not a validation error: parse_request already rejected unknown
+        # operations with HTTP 400. The model must receive a typed disposition
+        # with its request echoed, never an opaque transport error.
         return _json_response(
-            validation_error(InvalidRequest("unknown_operation", "operation")), status=400,
+            input_problem(typed, "refused", "operation_not_enabled").to_dict(),
         )
     evaluator: LiveScenarioEvaluator | None = request.app.get(_EVALUATOR_KEY)
     if evaluator is None:
