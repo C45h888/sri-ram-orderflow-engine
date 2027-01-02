@@ -56,9 +56,8 @@ gate data, composed by the chartered answer owner (the retired engine
 composer `nooa_harness/engine/core/answer.py`; deleted at Stage 5) and
 delivered to the operator through the CLI surface. The canonical output row
 (`canonical_output` / `runtime/contracts.CanonicalOutput`) is the retained
-answer OF RECORD — frozen at delivery — plus its run record, readable through
-`python -m market_service.commands.run_archive`. The run record is engine
-bookkeeping and is never the consumable output.
+answer OF RECORD — frozen at delivery — plus its run record. The run record
+is engine bookkeeping and is never the consumable output.
 
 ### Trader
 

@@ -1380,7 +1380,7 @@ class PostgresRuntimeStore:
     # The durable audit of plane legality: EVERY FSM decision lands here,
     # allowed or denied. A denied decision is evidence about the system and
     # must survive the process that produced it. Written only by
-    # GovernanceLedger; read by operators / NOOA.
+    # GovernanceLedger; read by operators.
     # ------------------------------------------------------------------
 
     async def record_governance_decision(

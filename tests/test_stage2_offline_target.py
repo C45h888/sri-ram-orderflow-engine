@@ -313,7 +313,7 @@ import sys
 class OfflineImports:
     @staticmethod
     def find_spec(name, *args):
-        forbidden = ("nooa", "nooa_cli", "market_service.nooa_harness", "market_service.config",
+        forbidden = ("market_service.config",
                      "market_service.clients", "market_service.runtime.postgres_store",
                      "market_service.runtime.redis_store", "redis", "asyncpg", "openai", "socket")
         if any(name == prefix or name.startswith(prefix + ".") for prefix in forbidden):

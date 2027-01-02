@@ -6,7 +6,7 @@ operator CLI mounts (``interaction_plane.control``). No live Redis or
 Binance — all I/O is mocked.
 
 The harness ``--poller-symbols`` flags were pruned with the shell-out
-adapter; the capability now lives on ``nooa market poller …``.
+adapter; the capability now lives on ``market_service.commands.poller_control``.
 """
 
 from __future__ import annotations

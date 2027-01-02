@@ -1,9 +1,9 @@
-"""Raw evidence window builder — shared by the harness planes and substrate workers.
+"""Raw evidence window builder — shared by the calculation and substrate planes.
 
-Extracted from ``nooa_harness.bedrock.read_raw_window`` so the substrate
-workers can build the same evidence window from the Redis raw stream WITHOUT
-importing the harness layer (substrate_worker never imports nooa_harness).
-``calculations.composition`` re-exports this as ``read_raw_window`` — zero behavior change.
+Extracted from the legacy bedrock read helper so the substrate workers can
+build the same evidence window from the Redis raw stream without importing
+the retired runtime layer. ``calculations.composition`` re-exports this as
+``read_raw_window`` — zero behavior change.
 
 Reads the latest raw snapshot (point-in-time: order books, funding, OI,
 tickers) and accumulates the window's trades from the stream, deduped by

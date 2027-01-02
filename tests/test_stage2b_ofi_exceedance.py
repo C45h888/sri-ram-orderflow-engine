@@ -387,7 +387,7 @@ class OFIExceedanceTests(unittest.TestCase):
         forbidden = {
             "aiohttp", "asyncpg", "http", "httpx", "litellm", "redis", "requests", "socket", "urllib",
             "market_service.clients", "market_service.runtime.postgres_store",
-            "market_service.runtime.redis_store", "market_service.nooa_harness",
+            "market_service.runtime.redis_store",
             "market_service.substrate_worker",
         }
         imported = set()

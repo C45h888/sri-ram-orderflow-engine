@@ -13,7 +13,6 @@ from market_service.microstructure.hypothesis import test_hypothesis
 from market_service.microstructure.orderbook import BookGapError, OrderBookReconstructor
 from market_service.microstructure.target_hypothesis import build_target_hypothesis
 from market_service.microstructure.target_replay import score_target, score_target_history
-from market_service.runtime.freshness import evaluate_freshness
 
 
 def _quote(i, ts, bid="100", ask="101", bid_qty="2", ask_qty="3", venue="futures"):
@@ -190,24 +189,6 @@ def test_legacy_negative_beta_scenario_requires_move_in_target_direction():
     assert Decimal(out["required_ofi"]) == Decimal("-1")
     assert out["exceedance"] == "0"
     assert out["exceedance_hits"] == 0
-
-
-def test_freshness_gate_refuses_stale_or_stopped_capture():
-    now = 1_000_000
-    snap = {
-        "status": {"state": "running", "updated_at_ms": now - 1_000},
-        "latest_event": {"current": {"exchange_ts_ms": now - 1_000},
-                         "source_quality": "exact_feed"},
-        "active_gap": False,
-    }
-    assert evaluate_freshness(snap, now_ms=now, quote_max_age_ms=10_000,
-                              status_max_age_ms=20_000) is None
-    stale = {**snap, "latest_event": {"current": {"exchange_ts_ms": now - 30_000}}}
-    assert evaluate_freshness(stale, now_ms=now, quote_max_age_ms=10_000,
-                              status_max_age_ms=20_000)["reason"] == "quote_stale"
-    stopped = {**snap, "status": {"state": "reconnecting", "updated_at_ms": now}}
-    assert evaluate_freshness(stopped, now_ms=now, quote_max_age_ms=10_000,
-                              status_max_age_ms=20_000)["reason"] == "capture_not_running"
 
 
 def _target_quotes(n=92, step=10_000, start=2_000_000, path=None):

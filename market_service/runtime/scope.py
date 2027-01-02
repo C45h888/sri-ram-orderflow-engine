@@ -126,7 +126,7 @@ class Scope:
 class ScopeResolution:
     """A resolved scope plus where each component came from.
 
-    Rendered by ``nooa market scope`` so the operator can see what the
+    Rendered by ``poller_control scope`` so the operator can see what the
     runtime will use before running a cycle, instead of guessing at env.
     """
 

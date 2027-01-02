@@ -55,9 +55,6 @@ docker compose exec -T calculation python -m market_service.commands.probe_cli \
 # Worker state consumer path: the typed offline calculation registry
 docker compose exec -T calculation python -m market_service.commands.calculate \
   --request request.json --frame frozen.json
-
-# Verify every canonical runtime module imports cleanly
-docker compose exec -T calculation python -m market_service.commands.run_all
 ```
 
 **Runtime authority split** — the surviving planes, one rule each:

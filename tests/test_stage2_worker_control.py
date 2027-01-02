@@ -75,14 +75,12 @@ class WorkerControlTests(unittest.TestCase):
         self.assertIn("CALC_CONTROL_PORT", stderr)
         post.assert_not_called()
 
-    def test_command_runs_without_nooa_in_clean_process(self):
+    def test_command_runs_in_clean_process(self):
         result = subprocess.run([sys.executable, "-c", dedent("""
             import runpy
             import sys
             from unittest.mock import AsyncMock, patch
 
-            for name in ("nooa", "nooa_cli", "market_service.nooa_harness"):
-                sys.modules[name] = None
             sys.argv = ["worker_control", "invoke", "SOLUSDT", "tape"]
             with patch("market_service.substrate_worker.control_client.request_invoke",
                        new_callable=AsyncMock, return_value={"fired": 0}) as request:

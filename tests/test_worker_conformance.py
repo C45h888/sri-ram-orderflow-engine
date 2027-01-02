@@ -33,7 +33,6 @@ ALLOWED_DEPENDENCIES: dict[str, tuple[str, ...]] = {
 # Module-scope imports a worker file may NEVER carry.
 _BANNED_TARGETS = (
     "market_service.clients",
-    "market_service.nooa_harness",
     "market_service.calculations.composition",
     "binance",
 )

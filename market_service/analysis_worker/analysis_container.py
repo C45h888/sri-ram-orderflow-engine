@@ -5,7 +5,7 @@ runs every enabled analysis worker as a long-lived task (each task is the
 data-driven ``SubstrateWorkerCore.run_forever`` — blocking XREADGROUP waits,
 no timer), with a tiny HTTP control plane on ``ANALYSIS_CONTROL_PORT``
 (default 8042): GET /health, GET /status, POST /invoke — the ONLY sanctioned
-way for a foreign process (the NOOA container) to request a fire-tick — plus
+way for a foreign process (an operator client) to request a fire-tick — plus
 GET /governance, which reads the analysis governance FSM's decision ledger
 (the plane's legality audit trail; docs/PLANE_GOVERNANCE_SPEC.md).
 """

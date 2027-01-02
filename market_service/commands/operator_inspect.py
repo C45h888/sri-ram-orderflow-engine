@@ -1,4 +1,4 @@
-"""Read-only operator inventory and telemetry, independent of NOOA.
+"""Read-only operator inventory and telemetry, store-independent reads.
 
     python -m market_service.commands.operator_inspect namespaces
     python -m market_service.commands.operator_inspect telemetry status

@@ -7,7 +7,7 @@ machinery of asking (the governor owns that). Two surfaces, both additive:
 * **Redis** (operational): the latest decision projection + a bounded
   decision stream + a denials-only stream, written with the same atomic
   SET+XADD discipline as the substrate and analysis planes. This is the
-  always-fresh observability surface a reader (``/status``, NOOA, an
+  always-fresh observability surface a reader (``/status``, an
   operator) consults without touching Postgres.
 * **Postgres** (institutional): the durable ``governance_ledger`` row. A
   DENIED decision is durable too — a denial is evidence about the system and

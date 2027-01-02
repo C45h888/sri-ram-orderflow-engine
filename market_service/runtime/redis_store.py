@@ -270,7 +270,7 @@ def _fixed_namespaces() -> tuple[Namespace, ...]:
         ),
         Namespace(
             id="agent.artifacts", template="agent:{session}:{artifact}", kind="text",
-            writer="nooa_harness.memory",
+            writer="retired.agent_memory",
             description="Agent-owned memory stream (Postgres is the ledger).",
         ),
         Namespace(

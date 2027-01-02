@@ -20,7 +20,6 @@ class DataPlaneBoundaryTests(unittest.TestCase):
                 import sys
                 from unittest.mock import AsyncMock, Mock, patch
 
-                sys.modules["market_service.nooa_harness"] = None
                 os.environ.update(SUBSTRATE_GOVERNANCE="1", ANALYSIS_GOVERNANCE="1",
                                   POLLER_DERIV_TTL_S="300")
 

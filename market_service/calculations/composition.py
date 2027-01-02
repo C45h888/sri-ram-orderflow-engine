@@ -1,6 +1,6 @@
 """Composition root for the DECOMPOSED calculation layer.
 
-Option-A decomposition (2026-09-06, replaces ``nooa_harness/bedrock.py``):
+Option-A decomposition (2026-09-06, replaces the legacy bedrock module):
 the substrate packages (``market_service.calculations.substrates.*`` and
 ``market_service.analysis.*``) are the CORE OWNERS of their math; this
 module is the single composition root that wires them together — the

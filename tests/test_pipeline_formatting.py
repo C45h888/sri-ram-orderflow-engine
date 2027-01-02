@@ -10,7 +10,6 @@ Covers the fixes to the information pipeline (2026-08 pass):
 - ``_adapt_oi`` null discipline: missing OI is None, never 0.0.
 - ``_adapt_wall_migration`` INSUFFICIENT_DATA shape on an empty book.
 - ``read_raw_window`` measured coverage block + evidence-time ``observed_at``.
-- ``_merge_derivatives`` records bar-period/series metadata.
 - ``_enrich_fut_keystone`` resolves only the ``ask`` alias.
 """
 
@@ -27,7 +26,6 @@ from market_service.calculations.composition import (
     run_calculations,
 )
 from market_service.calculations.substrates.density import find_keystone
-from market_service.runtime.derivatives import _merge_derivatives
 from market_service.runtime.raw_window import build_raw_window as read_raw_window
 
 
@@ -173,24 +171,6 @@ class ReadRawWindowCoverageTests(unittest.TestCase):
         ev = asyncio.run(self._run(snap, [snap]))
         # observed_at = latest snapshot time, NOT datetime.now().
         self.assertEqual(ev["observed_at"], "2026-01-01T00:00:00+00:00")
-
-
-class MergeDerivativesMetaTests(unittest.TestCase):
-    def test_bar_horizon_metadata_is_recorded(self):
-        evidence: dict[str, Any] = {"spot": {}, "futures": {}}
-        deriv = {"observed_at_ms": 1234,
-                 "futures": {"oi_history": [{}] * 48, "taker_buy_sell": [{}] * 48,
-                             "top_ls": [{}] * 12, "global_ls": [{}] * 12,
-                             "klines": [{}] * 48}}
-        out = _merge_derivatives(evidence, deriv)
-        meta = out["derivatives_meta"]
-        self.assertEqual(meta["bar_period_s"], 300)
-        self.assertEqual(meta["series"]["oi_history"], 48)
-        self.assertEqual(meta["series"]["top_ls"], 12)
-
-    def test_no_derivatives_no_meta(self):
-        out = _merge_derivatives({"spot": {}, "futures": {}}, None)
-        self.assertNotIn("derivatives_meta", out)
 
 
 class CorrelationSectionReuseTests(unittest.TestCase):

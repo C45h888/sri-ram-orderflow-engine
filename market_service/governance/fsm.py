@@ -13,8 +13,7 @@ It does NOT own the rules that differ per plane — ``calculation_fsm`` and
 
 Purity: no I/O, no clock, no worker import, no plane import. Every decision
 is a pure function of ``(manifest, observation, event)``, so the same inputs
-always yield the same verdict (replay-safe), exactly like
-``nooa_harness/engine/fsm.py``\\ 's ``AgenticLoopMembrane``.
+always yield the same verdict (replay-safe).
 """
 
 from __future__ import annotations

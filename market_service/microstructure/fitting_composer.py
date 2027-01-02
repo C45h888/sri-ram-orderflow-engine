@@ -164,7 +164,7 @@ def assemble_evidence(
 
     Runs the primary β fit, the sensitivity β fit (requires raw events), and
     the depth-scaling fit over prior block fits (may be ``insufficient``).
-    The result is what NOOA reads — both models with independent diagnostics.
+    The result is the read-only evidence object — both models with independent diagnostics.
     """
     price_fit, _observations = fit_price_impact(
         intervals, symbol=symbol, venue=venue, tick_size=tick_size,

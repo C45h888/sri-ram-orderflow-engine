@@ -13,7 +13,6 @@ from market_service.runtime.contracts import SCHEMA_VERSION_REGISTRY
 # Phase S-4: the interaction-plane contract version resolves to the tree
 # registry (identity, not a local copy).
 INTERACTION_SCHEMA_VERSION = SCHEMA_VERSION_REGISTRY["interaction_budget"]
-INTERACTION_PROMPT_VERSION = "interaction-prompt-v2"
 
 
 def _env_int(name: str, default: int, *, lo: int, hi: int) -> int:
@@ -62,7 +61,6 @@ def list_cap(segment: str) -> int:
 
 
 __all__ = [
-    "INTERACTION_PROMPT_VERSION",
     "INTERACTION_SCHEMA_VERSION",
     "MODE_CHAR_ROOF",
     "SEGMENT_LIST_CAP",

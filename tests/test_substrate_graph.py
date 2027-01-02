@@ -85,7 +85,7 @@ class SubstrateIndependenceTests(unittest.TestCase):
             if mod.name == "__init__.py":
                 continue
             for target in ("market_service.runtime", "market_service.clients",
-                           "market_service.poller", "market_service.nooa_harness"):
+                           "market_service.poller"):
                 hits = _imports_into(mod, target)
                 self.assertEqual(
                     hits, [],

@@ -16,9 +16,9 @@ from typing import Any
 
 # Substrate-composition port: the analysis layer consumes calculation OUTPUT
 # via an injected provider — it never imports a calculation module at module
-# scope. The ``flow_provider`` is ``(trades, book) -> flow summary dict``. The
-# orchestrator (nooa_harness) injects the canonical ``summarize`` binding;
-# standalone callers fall back to the lazy canonical binding below.
+# scope. The ``flow_provider`` is ``(trades, book) -> flow summary dict``. A
+# caller may inject the canonical ``summarize`` binding; standalone callers
+# fall back to the lazy canonical binding below.
 FlowSummaryFn = Callable[[list, dict | None], dict]
 
 _DEFAULT_FLOW_SUMMARY: FlowSummaryFn | None = None

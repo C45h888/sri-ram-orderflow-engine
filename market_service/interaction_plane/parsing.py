@@ -24,10 +24,13 @@ from market_service.interaction_plane.budgets import (
     char_roof,
     list_cap,
 )
-from market_service.interaction_plane.segments import HUMAN_ONLY_MODES
+# `full` is human-only everywhere it appears: models may receive it only
+# with an explicit parse warning (see enforce_mode).
+HUMAN_ONLY_MODES: frozenset[str] = frozenset({"full"})
 
 __all__ = [
     "EMPTY_STATUSES",
+    "HUMAN_ONLY_MODES",
     "cap_lists",
     "empty_read",
     "enforce_mode",

@@ -3,8 +3,8 @@
 Each substrate is ONE independently-testable calculation concern. Hard rules:
 
 1. A substrate NEVER imports another substrate. If a substrate needs another
-   substrate's output, an orchestrator (``nooa_harness``) composes it and
-   passes the value in as an argument.
+   substrate's output, an orchestrator composes it and passes the value in
+   as an argument.
 2. Every substrate is pure and deterministic over normalized inputs (books,
    trades, klines) — no I/O, no Binance, no Redis.
 3. Every substrate declares a single-responsibility boundary; a rule change

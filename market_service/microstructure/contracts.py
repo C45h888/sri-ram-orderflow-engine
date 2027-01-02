@@ -398,7 +398,7 @@ class OFIInterval:
 # Pass 3 — inference artifacts and immutable evidence.
 #
 # Authority split: these objects are produced ONLY by the deterministic
-# fitter (market_service.microstructure.fitting). NOOA agents may read and
+# fitter (market_service.microstructure.fitting). Readers may read and
 # interpret them; they may never recompute any value held here.
 # ---------------------------------------------------------------------------
 
@@ -544,7 +544,7 @@ class DepthScalingFit:
 
 @dataclass(frozen=True)
 class MicrostructureEvidence:
-    """Immutable Pass-3 evidence object handed to NOOA for read-only reading.
+    """Immutable Pass-3 evidence object for read-only consumers.
 
     Contains BOTH fitted models with independent diagnostics. The combined
     expression ΔP = α + c·OFI/AD^λ + (ν·OFI + ε) is deliberately NOT

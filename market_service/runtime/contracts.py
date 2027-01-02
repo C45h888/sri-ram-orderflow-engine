@@ -31,10 +31,10 @@ SCHEMA_VERSION_REGISTRY: dict[str, int] = {
     "interaction_budget": 1,
     "group_envelope": 1,
     "directive": 1,
-    # Retained engine scenario contract (owner nooa_harness/engine/
-    # scenario_contract.py was retired at Stage 5, 2027-01-02) — ONE frozen
-    # price-target question + its prompt-authored divergence permission,
-    # carried by the retired controller and echoed on the artifact.
+    # Retained legacy engine scenario contract (owner retired at Stage 5,
+    # 2027-01-02) — ONE frozen price-target question + its prompt-authored
+    # divergence permission, carried by the retired controller and echoed on
+    # the artifact.
     "scenario_contract": 1,
     # Plane-governance ledger (market_service/governance/contracts.py) —
     # the worker-plane FSMs' durable verdict surface. One registry entry,
@@ -450,7 +450,7 @@ def _json_safe(value: Any) -> Any:
 # layer shares one contract surface with the runtime that produces the
 # evidence it reasons over.
 #
-# NOOA / model output is unstructured text. ``SpecialistReport.from_llm_text``
+# Model output is unstructured text. ``SpecialistReport.from_llm_text``
 # and ``AnalystBriefing.from_controller_text`` are the only sanctioned
 # boundary that turns LLM text into typed state — anything that reaches the
 # Redis agent stream or the durable ``analyst_briefing`` table has already

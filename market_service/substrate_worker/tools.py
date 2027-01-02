@@ -1,10 +1,9 @@
 """Substrate worker tools — the tool-first invocation system.
 
-Each substrate worker is directly invocable as a tool by agents (inference
-dispatch) and CLIs (outer harness, inner ``nooa market``). No cycles, no
+Each substrate worker is directly invocable as a bounded operator tool
+(``worker_control invoke`` / the calculation control plane). No cycles, no
 envelopes, no pull path: one bounded fire-tick per invocation, then a
-report. This module REPLACES ``run_cycle`` as the computation entry point;
-the old cycle methods are deleted after this system verifies green + live.
+report.
 
 Design rules (no legacy debt carried forward):
 
