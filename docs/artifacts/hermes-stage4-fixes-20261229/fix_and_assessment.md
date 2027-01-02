@@ -148,3 +148,138 @@ calculation plane and is not in the migration contract's tool inventory.
    before any forward operation is treated as a release capability.
 5. A staging-only model credential and a staging bot token (D4, gateway leg).
 6. Stage 5 (deleting the old runtime) stays out of scope until Stage 4 acceptance.
+
+## 9. Round 2 (2027-01-02) — forward math gates, probability path, Telegram
+
+### Change vectors
+
+| Vector | Files | Contract effect |
+|---|---|---|
+| Independent-label minimum enforced | `market_calculation/forward.py` | every fit-bearing operation refuses with `insufficient_independent_labels` (required = `MIN_OOS_OBSERVATIONS` = 30) below 30 disjoint out-of-sample labels; method versions `forward-fit/distribution/forecast/terminal-threshold` → v3 |
+| Degenerate-fit guard | `market_calculation/forward.py` | `degenerate_fit` refusal when the residual scale is missing, unparsable, below 0.001 ticks, or the fit rank is < 1 |
+| Pinned live forward window | `market_calculation/live_tools.py` | horizon `30s`, window `60` minutes (≈36 independent labels); `terminal_threshold` added to the live forward surface; `FORWARD_MIN_INDEPENDENT_LABELS` declared |
+| Request-dependent proof range | `runtime/scenario_inputs.py` | the proven range covers the request's own lookback plus one context window (pilot 21 min, forward 61 min) |
+| Same-call probability, declared | `market_calculation/hermes_schema.py`, `hermes/plugins/market/__init__.py`, regenerated `scenario_schemas.json` | `market_forward` exposes six operations; `thresholds` is an optional, closed argument accepted only for `terminal_threshold` |
+| Test contract updates | `tests/test_stage2b_forward.py`, `tests/test_hermes_scenario.py`, `tests/test_forward_route_disposition.py`, `tests/test_live_success_path.py` | fixtures enlarged to satisfy the enforced minimum; assertions moved from a specific fit status to the calibration-receipt invariant |
+| New gate tests | `tests/test_forward_math_gates.py` | 11 tests: label gate on all four fit-bearing operations, degenerate guard (residual floor, unparsable, rank), same-call probability invariants with byte-stable replay, pinned window, proof-lookback derivation, plugin threshold arguments |
+
+### Observed on an adequate fixture (600 s tape, 5 s horizon)
+
+`fit_status: validated`, `validation_status: validated`, prediction interval `model_implied`, and all
+eight requested thresholds **withheld** with `reliability_gate_failed` (minimum bin count 0, maximum
+bin error 0.08–0.37 against the allowed 0.10). The enforced minimum therefore moves the block from
+"fit unvalidated" to "calibration receipt failed", which is the correct place for a probability to be
+withheld.
+
+### Telegram
+
+Fresh disposable project `stage4b` (the previous one lost its synthetic secrets). The supplied bot
+token is in the staging env only; the gateway reports `Connected to Telegram (polling mode)` with
+zero `getUpdates` conflicts. The allowlist is empty, so the gateway denies unknown senders until an
+operator id is configured.
+
+## 10. What this run is trying to prove (goal of the current workflow)
+
+The goal of the current run is narrow and deliberate: **prove that the Hermes analyst can reach the
+deterministic calculation plane for forward questions and receive honest, gated math — and that the
+live route answers typed dispositions instead of errors.**
+
+Concretely, this run proves:
+
+1. **Route disposition.** A registered operation the live route does not admit answers HTTP 200 with
+   a typed `refused operation_not_enabled` and its request echoed; an unknown operation still fails
+   parsing with HTTP 400. Verified live on `stage4b`.
+2. **Independent-label minimum.** No forward fit is admitted with fewer than 30 disjoint
+   out-of-sample labels, so a 20-minute forward fit is not admissible at all. Verified by tests and
+   by the live refusal code.
+3. **Degenerate-fit guard.** A fit whose residual scale is missing, unparsable, below 0.001 ticks, or
+   rank-deficient is refused instead of publishing a zero-width band. Verified by tests.
+4. **Same-call probability.** Probabilities are returned inside the forward distribution, forecast
+   and terminal-threshold results, gated by the calibration receipt. With the enforced minimum the
+   fit can validate and the prediction interval is emitted; probabilities stay withheld until the
+   receipt passes. Verified on an adequate fixture.
+5. **Model comprehension.** The model calls these tools and reports them accurately. Proven on the
+   previous candidate (forward math test: validated/unvalidated status, withheld probability, refused
+   interval, baseline comparison, stale tick observation all reported correctly). It still has to be
+   re-run on this candidate.
+6. **Telegram transport.** The supplied bot connects in polling mode with zero `getUpdates`
+   conflicts. Interaction is blocked until an operator id is allowlisted.
+
+Explicitly **not** being proven in this run: production cutover, Stage 4 acceptance, baseline
+comparison against Stage 0 tolerances, the same-volume rollback drill on this candidate, operator and
+method-owner sign-off, and Stage 5 retirement.
+
+## 11. How each change was made (mechanism)
+
+| Change | Mechanism |
+|---|---|
+| Independent-label gate | `_guard_independent_labels()` in `market_calculation/forward.py`, called from `_estimable_fit()` so it covers `forward_fit`, `forward_distribution`, `forward_forecast` and `terminal_threshold`. It reads `fit.numerical_diagnostics["n_oos_nonoverlapping"]` and raises `insufficient("insufficient_independent_labels", required=MIN_OOS_OBSERVATIONS, available=…, observations=…)`. The threshold is imported from `microstructure/fitting_route_c.py` — one owner, no new constant. Method versions moved to `forward-fit-v3`, `forward-distribution-v3`, `forward-forecast-v3`, `terminal-threshold-v3`. |
+| Degenerate-fit guard | `_guard_degenerate()` in the same module. `ForwardFit.resid_std` is a string, so it is parsed to `Decimal` and refused when missing, unparsable, non-finite, below `MIN_RESIDUAL_STD_TICKS = Decimal("0.001")`, or when the fit rank is below 1 — as `insufficient("degenerate_fit", …)` with the floor and diagnostics in the details. |
+| Pinned live forward window | `market_calculation/live_tools.py` declares `FORWARD_HORIZON = "30s"`, `FORWARD_WINDOW_MINUTES = 60`, `FORWARD_MIN_INDEPENDENT_LABELS = MIN_OOS_OBSERVATIONS` and `FORWARD_ARGUMENTS` for six operations. The evaluator enforces the pins through `pilot_request_problem()`, refusing drift with `unsupported_horizon`, `unsupported_window` or `unsupported_interval`. The window is derived from the minimum (≈30 % of a window reaches the holdout), not chosen for convenience. |
+| Request-dependent proof range | `runtime/scenario_inputs.py` gained `_proof_lookback_ms(request)` = max(pilot 20 min, the request's own declared lookback) + one context window, and `_read_postgres(lookback_ms=…)`. The pilot proves 21 minutes; a forward request proves 61 minutes, so the anchor window can never leave the proof. |
+| Same-call probability, model-reachable | The probability machinery already existed (`_Prediction.probability`, `_reliability_design`, `_score_reliability`, `_probability`). It was made reachable by adding `terminal_threshold` to the live forward surface, generating a closed optional `thresholds` argument in `hermes_schema.py`, regenerating `scenario_schemas.json`, and teaching the plugin's `_normalize_typed_args()` to accept `thresholds` only for that operation (otherwise `unknown_scenario_argument`, malformed → `invalid_thresholds`). |
+| Route disposition | `commands/scenario_server.py` now answers a registered-but-unadmitted operation with `input_problem(typed, "refused", "operation_not_enabled")` at HTTP 200 instead of a 400 validation error, and gates the forward family behind `SCENARIO_FORWARD_ENABLED`. `/health` advertises the admitted inventory. |
+| Contract-test updates | `tests/test_stage2b_forward.py` fixtures were enlarged (600 s; 7,200 s with `lookback_minutes=120` for the 60 s bridge case) so the enforced minimum is satisfiable, and the threshold test now asserts the calibration-receipt invariant instead of a specific fit status. `tests/test_hermes_scenario.py` pins the three-tool inventory and the optional `thresholds` argument. `tests/test_live_success_path.py` follows the new `_read_postgres(lookback_ms=…)` signature. |
+| New gate tests | `tests/test_forward_math_gates.py` — 11 tests over the label gate on all four fit-bearing operations, the degenerate guard (floor, unparsable, rank), same-call probability invariants with byte-stable replay at the maximum threshold count, the pinned window, the proof-lookback derivation and the plugin's threshold arguments. |
+
+## 12. Current state and how to resume
+
+* **Repository.** Every change above is uncommitted. The working tree also carries a concurrent
+  session's edits (`market_calculation/impact.py`, `microstructure/fitting_route_c.py`,
+  `trade_flow.py`, `scenario_flow.py`, `tick.py`, several documents) and two failing
+  `tests/test_causal_forward_replay.py` tests that belong to that work — proven not to be mine by
+  re-running them on a pristine `HEAD` checkout with only my files applied.
+* **Suite.** 1612 passed, 3 skipped, 1098 subtests, 2 failed (the two above).
+* **Runtime.** The `stage4b` staging project was torn down externally: containers removed, while the
+  volumes, the built images and `/tmp/stage4b` (env, synthetic secrets, wrapper) survived. Restart
+  with `/tmp/stage4b/stage33.sh up -d`. Capture restarts with it, so the pilot needs about 21 minutes
+  and the forward surface about 61 minutes of **continuous** capture before a live `ok` can appear —
+  and the machine must stay awake, because the compose services use `restart: no`.
+* **Telegram.** The bot token exists only in the staging env file. The gateway connected in polling
+  mode with zero conflicts; the allowlist is empty, so an operator id is required before the bot will
+  answer anyone.
+
+## 13. Status addendum (2027-01-02, after §12 was written)
+
+§12 describes the tree at the moment it was written. The points below record
+what changed afterwards, so the section above is read as a point-in-time
+snapshot rather than as current state.
+
+* **§12 "Repository" is now stale.** The changes described in §9–§11 are no
+  longer uncommitted. They were committed in six batches on `main`:
+
+  | Commit | Subject |
+  |---|---|
+  | `77e264c` | feat(calc): give book depth and quote notional a single owner |
+  | `deb4098` | refactor(calc): bind the fit identity to the scored queue flows and refuse ineligible evidence |
+  | `defa9a1` | feat(calc): admit a forward fit only on independent labels and refuse a degenerate one |
+  | `498da89` | fix(scenario): bound the live calculation window by the proven exchange time |
+  | `383c5cc` | feat(hermes): expose the forward surface behind its own opt-in flag |
+  | `25e6968` | docs(accuracy): name the revised methods, the replay boundary and the recompute need |
+
+  The concurrent session's own slice (`8b4319c`, trimming the interaction
+  plane and retiring the dead runtime/command surfaces) was committed
+  separately and is not part of the six.
+* **The two failing `tests/test_causal_forward_replay.py` tests are closed.**
+  The cause was identified and was not the forward math: the offline replay
+  computed the interval prefix under the *ambient* decimal context while the
+  production forward population used the canonical `ARITHMETIC` context, so
+  the same tape published two different `ad_10s` values under one shared
+  definition version, and the new frozen replay-window refusal rejected the
+  reversed-tape case because the test derived its window from the tape order
+  rather than declaring a time range. The offline path now computes under the
+  canonical context, and the test pins the value against that named context
+  and declares the window as the span of the events' exchange times. A new
+  test pins that the published feature values do not change with the ambient
+  context; it fails against the previous implementation.
+* **Suite.** The tree at `25e6968` runs 1600 passed, 3 skipped, 1095
+  subtests, with no failures. Each of the six commits was verified
+  independently green, so no batch leaves a broken intermediate state.
+* **Method boundaries.** The revised methods, the recompute boundary and the
+  version transitions are now owned by
+  [docs/CALCULATION_ACCURACY.md](../../CALCULATION_ACCURACY.md).
+* **Still open, unchanged by the commits above:** §8 item 3 (operator and
+  method-owner sign-off), §8 item 4's remaining half — the forward method
+  decision on finding 1 — §8 item 5 (a staging-only model credential and bot
+  token) and §8 item 2 (the same-volume rollback drill). The forward surface
+  is not admitted live; its flags default to false.
