@@ -1,16 +1,16 @@
 # Scenario Evaluation Spec — Phases 1 + 2
 
-Status: **Phases 1 + 2 + 3 INTEGRATED + rationale-discipline finetune**
-(638 green). Open: live-fire validation (real `--task + --target` cycle
-against a healthy tape).
+**Source status** — Section 1.1 describes the current calculation. The older
+phase and invocation notes document the legacy integration. Current transport
+and admission are governed by [runtime conformity](RUNTIME_CONFORMITY.md).
+The [accuracy review](CALCULATION_ACCURACY.md) records the method change.
 
 Interaction plane question: **"according to the statistical inference model,
 is it possible for price to hit X?"**
 
-Probability semantic (frozen, Phase 0): **empirical OFI exceedance rate** —
-the fraction of observed horizon-length OFI sums reaching the required flow.
-No model-based probability; the fitted model supplies the *requirement*,
-the tape supplies the *probability*.
+**Empirical OFI exceedance** measures the fraction of observed horizon-length
+flow sums reaching the fitted requirement. Overlapping samples are dependent.
+This statistic alone cannot establish the probability of a future price touch.
 
 Horizon rule (frozen): the OFI distribution is built at the **question's
 horizon** — `15m | 1h | 4h` (default `1h`). A 10s distribution is rejected
@@ -29,16 +29,16 @@ as a standing limitation. Challenging it is future work, not this change.
 
 ## Phase 1 — Deterministic backbone (no LLM, no prompt changes)
 
-### 1.1 `fitting.evaluate_scenario()` (pure, `microstructure/fitting.py`)
+### 1.1 Scenario calculation in `microstructure/scenario_flow.py`
 
 ```python
 def evaluate_scenario(
-    *,
     target_price: Decimal,
     current_price: Decimal,
     tick_size: Decimal,
     price_fit: PriceImpactFit,          # fitted α/β/SE + status
-    intervals: list,                    # replayed OFI base intervals, time-ordered
+    intervals: list[OFIInterval],
+    *,
     interval_seconds: int,              # 10 | 15 | 30
     horizon: str,                       # "15m" | "1h" | "4h"
     depth_fit: DepthScalingFit | None = None,
@@ -48,41 +48,35 @@ def evaluate_scenario(
 
 Computation (all Decimal, all outputs stringified per repo convention):
 
-1. `delta_req_ticks = (target − current) / tick`, signed. Zero → raise
-   `ValueError("target equals current price")`.
-2. `direction = "up" if delta > 0 else "down"`.
-3. `n = HORIZON_SECONDS[horizon] / interval_seconds`
-   (`{"15m": 900, "1h": 3600, "4h": 14400}`; all divisible by 10/15/30 —
-   non-divisible combos raise rather than round).
-4. `drift = n · α`; `OFI_req = (Δ_req − drift) / β`.
-   Guard: `|β| < 1e-18` → `required_ofi: None`,
-   `reason: "beta_zero"` (forces H0 downstream, never a fabricated number).
-   Decimal `InvalidOperation` on division → same guard, never propagates.
-5. Empirical distribution: rolling sums of OFI over `n`-interval windows,
-   step 1, over the supplied intervals (cap 50_000 for safety; 4h @10s is
-   1_440 sums — the cap never binds in practice).
-   Quality: a window is *usable* iff every interval in it is
-   `quality == "exact_feed"`; degraded windows are counted, never scored.
-   Usable `< 30` → raise `ValueError("insufficient usable windows: k")`.
-6. Exceedance (one-sided, direction-matched):
-   up → `#{s ≥ OFI_req} / N`; down → `#{s ≤ OFI_req} / N`.
-7. Band range: recompute step 4 with `β ± 1.96·SE`, order by value into
-   `[required_ofi_lo, required_ofi_hi]`, exceedance evaluated at both ends
-   → `exceedance_range`. SE null → range null + reason.
-8. Route B (only when `depth_fit` validated/provisional, c/λ non-null,
-   AD > 0): `β_implied = c·AD^(−λ)`, `OFI_req_b`, `exceedance_b`, else
-   `status: unavailable + reason` (same shape as `derive_price_delta`).
-9. Output: `{direction, current_price, target_price, delta_req_ticks,
-   horizon, n_intervals, required_ofi, required_ofi_range,
-   exceedance, exceedance_range, n_windows_usable, n_windows_degraded,
-   fit_id, fit_status, r2, heteroskedasticity_flag, tick_size,
-   scale_assumption_note, route_b}`.
-   Refusals raise `ValueError("<code>: <detail>")` — the dispatcher
-   converts to `refused`, mirroring `derive_price_delta` (null, never zero).
-
-Refusal codes: `insufficient_fit` (fit status gate, same rule as ΔP),
-`beta_zero`, `target_eq_current`, `bad_horizon`, `no_intervals`,
-`insufficient_windows`, `no_market_price` (dispatch-level).
+1. Require a usable primary tick fit for the same market, tick size and base
+   interval. Target and current price must be finite and positive.
+2. Compute signed `delta_req_ticks = (target − current) / tick`. An equal
+   target refuses. The sign determines the requested direction.
+3. Divide the runtime horizon width by the interval width exactly to get
+   `n`. Refuse a partial base interval.
+4. Compute `drift = n · α` and `required_ofi = (delta_req_ticks − drift) / β`.
+   The existing near-zero gate refuses an unidentifiable requirement.
+5. Slide by one interval at a time. Each scored window needs `n` contiguous,
+   nonempty, aligned exact-feed buckets. Missing time or degraded evidence
+   breaks the run. Count rejected candidates separately. Refuse fewer than
+   30 usable windows or more than 50,000 supplied intervals. The cap applies
+   before any reduction. No truncation or invented zero-flow buckets.
+6. Compare each sum directly with the published Decimal requirement.
+   Count equality. Use `sum ≥ required_ofi` if the signs of the requested
+   move and β agree, otherwise use `sum ≤ required_ofi`. Divide hits by
+   usable windows. Remultiplying by a rounded β can lose equality.
+7. Score `β ± 1.96 · SE` on the identical population. Sort the two requirement
+   endpoints and the two rate endpoints separately. Withhold ranges if the
+   error is missing or the interval crosses or approaches zero.
+8. Route B uses the same comparison and the shared `depth_slope` calculation
+   in `fitting_route_b.py`. Only a compatible current fit and positive
+   observed depth can supply `c · AD^(−λ)`. Unavailable Route B leaves
+   the usable Route A result intact.
+9. The legacy return includes the signed requirement, direction, counts,
+   empirical rate, sensitivity, route diagnostics, fit identity and scale
+   assumption. Domain refusals raise `ValueError`. The typed evaluator in
+   `market_calculation/ofi_exceedance.py` owns its response and refusal
+   mapping. Both paths use the same rolling sums, hit count and band logic.
 
 ### 1.2 `dispatch_calc_scenario_evaluate()` (`inference/dispatch.py`)
 

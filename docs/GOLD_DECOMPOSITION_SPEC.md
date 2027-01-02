@@ -290,6 +290,13 @@ and the shell deletion (phase 3).
 
 ## 13. Gap A + Gap B closed (2026-12-16)
 
+**Current calculation methods** — `calculations/substrates/__init__.py`
+owns `METHOD_VERSIONS`. `SubstrateStatePayload.create` tags new computations
+in the existing provenance map. Loading an older projection preserves its
+original provenance. See the [accuracy review](CALCULATION_ACCURACY.md) for
+the affected measurements and the replay boundary. The closeout below is
+historical.
+
 **Gap A — `wall_migration` depth-book keys.** The raw window the core builds
 already carries the full book, so the worker's documented "Pass 2" deferral is
 gone. `wall_migration_worker.compute` now publishes `densest_clusters`,

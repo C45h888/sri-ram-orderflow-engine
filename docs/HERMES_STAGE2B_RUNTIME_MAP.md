@@ -1,5 +1,10 @@
 # Hermes Stage 2B — offline calculation workflow
 
+**Current source** — The [calculation accuracy review](CALCULATION_ACCURACY.md)
+lists revised methods and replay requirements. The Stage 2 qualification
+below records the earlier candidate. The evaluator registry owns current
+method versions and the original operation names remain in place.
+
 **Status:** All 21 contracted operations are implemented in the source tree for
 frozen offline replay. Isolated Docker qualification passed on the fresh
 candidate image and is recorded in

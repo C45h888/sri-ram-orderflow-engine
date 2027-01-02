@@ -4,11 +4,25 @@ Source of truth: `docs/agenitc-theory.md` Part A (§§4–9) + Part C (§§29–
 Scope: `market_service/microstructure/` pure math + frozen types + replay tests.
 Non-goals (explicit): no `dispatch.py` / `engine/` / `controller.py` / `fsm.py` / Redis / PG / API / worker changes in this spec. Those are Phase-12.
 
-Status: **IMPLEMENTED BASE + v2 hardening in progress**. The original xt-v1/forward-ols-v1 specification is retained as historical provenance; the deterministic surface now uses xt-v2 and forward-ols-v2 for corrected feature association, train-only OOS evaluation, schema identity, and calibration gating.
+**Current source** — `contracts.py` owns `xt-v2` and `forward-ols-v5`.
+The sections below retain the historical design and implementation plan.
+For the current calculation and compatibility evidence, see the
+[accuracy review](CALCULATION_ACCURACY.md).
+
+- `fitting_route_c.py` requires finite Decimal inputs and same-market quotes
+  through the feature anchor. `microprice.py` owns the shared `skew-v2`
+  calculation. Feature definition versions participate in the schema.
+- `forward_labels.py` pairs tied legacy origins by occurrence in preserved tape
+  order. Ambiguous origins are excluded. The typed population retains its
+  event identity and bounded resolution delay in `market_calculation/forward_population.py`.
+- `forward_probability.py` computes signed Gaussian tails with the training
+  model and its residual scale. Probability release requires applicable
+  purged holdout evidence for the comparison. A point forecast may remain
+  available when probability is withheld. Refit older models before use.
 
 ---
 
-## 0. Current base (frozen, must keep replaying)
+## 0. Historical base at design time
 
 | File | Owns today | Invariants |
 |---|---|---|

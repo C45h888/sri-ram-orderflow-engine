@@ -87,6 +87,11 @@ docker compose exec -T calculation python -m market_service.commands.probe_cli \
   degradation and no fabrication of closed intervals. Core fit math is reused;
   the versioned fit policy/identity and eligibility are stricter than the old
   publisher. A thin available history is not a claim of full lookback coverage.
+- In source, `operator-fit-v2` binds the immutable evidence ID to the scored
+  queue-only flows as well as the closed intervals. Identical total flow can
+  conceal different sensitivity fits. Existing IDs remain exact-readable.
+  Recompute from the original tape before comparing sensitivity results.
+  See [calculation accuracy](CALCULATION_ACCURACY.md) for method boundaries.
 - Postgres is authoritative. Repeat publication/recovery uses the exact
   durable document; on `kept_newer`, the requested row is still durable but
   not current in Redis. A failed PG commit never authorizes a Redis write.

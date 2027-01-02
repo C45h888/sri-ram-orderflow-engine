@@ -61,7 +61,7 @@ Freeze the following approved scope and versions from the actual response
 | Fit window | `20m` |
 | Distribution lookback | `20m` |
 | Surfaces | Hermes CLI and authorized Telegram |
-| Method version | Record from the response (`ofi-exceedance-v2` for the current implementation) |
+| Method version | Staged response used `ofi-exceedance-v2`. The [revised method](CALCULATION_ACCURACY.md) requires a fresh release qualification. |
 | Policy version | Record from the response; include continuity policy evidence |
 | Enabled operations | Only `ofi_exceedance`; all others and all other horizons explicitly disabled |
 
