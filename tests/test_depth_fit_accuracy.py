@@ -6,12 +6,12 @@ from decimal import ROUND_UP, Decimal, localcontext
 import pytest
 
 from market_service.microstructure.contracts import (
-    FIT_MODEL_VERSION, BestQuoteState, OrderBookEvent, PriceImpactFit,
+    FIT_MODEL_VERSION, PriceImpactFit,
 )
 from market_service.microstructure.fitting_common import MIN_OBSERVATIONS, input_hash, replay_intervals
 from market_service.microstructure.fitting_route_a import fit_price_impact
 from market_service.microstructure.fitting_route_b import fit_depth_scaling
-from market_service.microstructure.ofi import event_contribution
+from tests._queue_tape import queue_tape
 
 
 _MARKET = {"symbol": "BTCUSDT", "venue": "spot"}
@@ -96,32 +96,8 @@ def test_depth_fit_numbers_are_invariant_to_permutation_and_ambient_rounding():
     assert replace(reordered, fit_ids=original.fit_ids) == original
 
 
-def _queue_tape(scale: int) -> list[OrderBookEvent]:
-    """Every bucket has full OFI 20, queue-only OFI scale*k and k ticks of movement."""
-    price = Decimal(100)
-    prev = BestQuoteState(**_MARKET, update_id=0, exchange_ts_ms=9_999, received_ts_ms=9_999,
-                          bid_price=price, ask_price=price + _TICK,
-                          bid_qty=Decimal(10), ask_qty=Decimal(10))
-    events = []
-    for i in range(1, 62):  # 60 closed intervals plus one partial tail
-        k = i % 3 + 1
-        step = scale * k
-        # Offsetting ask sizes keep total sampled depth fixed. The price change
-        # contributes the difference between full and queue-only OFI.
-        for offset, (bid_qty, ask_qty) in enumerate(((8, 10 + step), (10, 10 - step), (10, 10))):
-            if offset == 2:
-                price += k * _TICK
-            ts = i * 10_000 + offset
-            curr = replace(prev, update_id=prev.update_id + 1, exchange_ts_ms=ts,
-                           received_ts_ms=ts, bid_price=price, ask_price=price + _TICK,
-                           bid_qty=Decimal(bid_qty), ask_qty=Decimal(ask_qty))
-            events.append(OrderBookEvent(prev, curr, event_contribution(prev, curr)))
-            prev = curr
-    return events
-
-
 def test_queue_only_identity_binds_consumed_flow_without_changing_primary_identity():
-    left, right = _queue_tape(1), _queue_tape(2)
+    left, right = queue_tape(1, **_MARKET), queue_tape(2, **_MARKET)
     intervals = replay_intervals(left, interval_ms=10_000)
     assert intervals == replay_intervals(right, interval_ms=10_000)
     args = dict(**_MARKET, tick_size=_TICK, interval_seconds=10)
@@ -139,6 +115,19 @@ def test_queue_only_identity_binds_consumed_flow_without_changing_primary_identi
     # The unscored tail cannot change a fit on the same frozen intervals.
     replay, _ = fit_price_impact(intervals, **args, sensitivity=True, events=left[:-3] + right[-3:])
     assert replay == a
+
+
+def test_route_a_retains_default_block_mean_and_fit_under_a_different_decimal_context():
+    tape = queue_tape(1, **_MARKET)
+    intervals = replay_intervals(tape, interval_ms=10_000)
+    intervals = [replace(row, ofi=Decimal(index), average_depth=Decimal(1 if index else 2))
+                 for index, row in enumerate(intervals)]
+    args = dict(**_MARKET, tick_size=_TICK, interval_seconds=10)
+    expected, observations = fit_price_impact(intervals, **args)
+    assert expected.mean_ad == Decimal("1.016666666666666666666666667")
+    with localcontext() as ctx:
+        ctx.prec, ctx.rounding = 6, ROUND_UP
+        assert fit_price_impact(intervals, **args) == (expected, observations)
 
 
 def test_numeric_duplicate_has_one_depth_identity_regardless_of_scale():
@@ -188,7 +177,7 @@ def test_depth_fit_identity_binds_units_even_when_external_ids_are_reused():
 @pytest.mark.parametrize("changes", [{"symbol": "SOLUSDT"}, {"venue": "futures"},
                                      {"end_ts_ms": 30_001}, {"start_ts_ms": 10_000, "end_ts_ms": 20_000}])
 def test_price_fit_checks_every_interval_scope_and_grid(changes):
-    intervals = replay_intervals(_queue_tape(1), interval_ms=10_000)
+    intervals = replay_intervals(queue_tape(1, **_MARKET), interval_ms=10_000)
     intervals[1] = replace(intervals[1], **changes)
     with pytest.raises(ValueError):
         fit_price_impact(intervals, **_MARKET, tick_size=_TICK, interval_seconds=10)
@@ -196,7 +185,7 @@ def test_price_fit_checks_every_interval_scope_and_grid(changes):
 
 @pytest.mark.parametrize("problem", ["absent", "foreign", "duplicate", "degraded"])
 def test_missing_or_unrelated_queue_events_cannot_be_measured_as_zero_flow(problem):
-    events = _queue_tape(1)
+    events = queue_tape(1, **_MARKET)
     intervals = replay_intervals(events, interval_ms=10_000)
     if problem == "absent":
         events = []

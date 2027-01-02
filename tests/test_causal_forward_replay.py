@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from decimal import Decimal
+from decimal import ROUND_UP, Decimal, localcontext
 
 
 import market_service.microstructure as fm
+from market_service.microstructure.fitting_common import ARITHMETIC
 from market_service.microstructure.fitting_route_c import feature_schema_hash
 
 SYMBOL = "BTCUSDT"
@@ -39,13 +40,33 @@ def _regression_tape() -> list[fm.OrderBookEvent]:
     )
 
 
+def _tie_tape() -> list[fm.OrderBookEvent]:
+    # The first quote is only transition context outside the sliced window;
+    # it does not count as a depth sample. The 20_000 event starts a new bucket.
+    # The third bucket's mean depth divides exactly, so the published value
+    # depends on the precision context it was computed in.
+    return _events(
+        _quote(1, 10_100, "1"),
+        _quote(2, 11_000, "2"),
+        _quote(3, 11_000, "4"),
+        _quote(4, 19_999, "28", bid="100.01", ask="102.01"),
+        _quote(5, 20_000, "29", bid="100.01", ask="102.01"),
+        _quote(6, 20_500, "28", bid="100.01", ask="102.01"),
+    )
+
+
 def _replay(events, *, intervals=None, spans=None):
     if intervals is None:
         intervals = fm.replay_intervals(events, interval_ms=10_000)
+    # The replay window is a declared time range, not a function of the order
+    # the tape is supplied in: it is the span of the events' exchange times.
+    # Deriving it from the first and last supplied event instead would make a
+    # reversed tape declare an inverted window, which the frozen-window
+    # contract now refuses.
+    stamps = [event.current.exchange_ts_ms for event in events]
     return fm.replay_forward_window(
         events, intervals, symbol=SYMBOL, venue=VENUE, tick_size=TICK,
-        window_start_ms=events[0].current.exchange_ts_ms,
-        window_end_ms=events[-1].current.exchange_ts_ms, degraded_spans=spans,
+        window_start_ms=min(stamps), window_end_ms=max(stamps), degraded_spans=spans,
     )
 
 
@@ -71,16 +92,7 @@ def test_future_quote_changes_label_and_closed_interval_not_anchor_vector():
 
 
 def test_every_prefix_is_stable_across_ties_and_bucket_boundaries():
-    # The first quote is only transition context outside the sliced window;
-    # it does not count as a depth sample. The 20_000 event starts a new bucket.
-    tape = _events(
-        _quote(1, 10_100, "1"),
-        _quote(2, 11_000, "2"),
-        _quote(3, 11_000, "4"),
-        _quote(4, 19_999, "28", bid="100.01", ask="102.01"),
-        _quote(5, 20_000, "29", bid="100.01", ask="102.01"),
-        _quote(6, 20_500, "28", bid="100.01", ask="102.01"),
-    )
+    tape = _tie_tape()
     full, _, _, _ = _replay(tape)
     for index in range(1, len(tape) + 1):
         prefix, _, prefix_pairs, _ = _replay(tape[:index])
@@ -88,9 +100,15 @@ def test_every_prefix_is_stable_across_ties_and_bucket_boundaries():
         assert [pair.x for pair in prefix_pairs] == prefix
 
     assert [v.fields["ofi_10s"] for v in full] == ["1", "3", "33", "1", "0"]
-    assert [Decimal(v.fields["ad_10s"]) for v in full] == [
-        Decimal(2), Decimal("2.5"), Decimal(20) / 3, Decimal("15.5"), Decimal("15.25"),
-    ]
+    # The mean depth is a division, so it is only defined against a named
+    # precision context. The canonical ARITHMETIC context is the one the
+    # production forward population already used; the offline replay must
+    # publish the same value for the same tape.
+    with localcontext(ARITHMETIC):
+        expected_ad = [
+            Decimal(2), Decimal("2.5"), Decimal(20) / 3, Decimal("15.5"), Decimal("15.25"),
+        ]
+    assert [Decimal(v.fields["ad_10s"]) for v in full] == expected_ad
     assert full[0].def_versions["ofi_10s"] == "interval_ofi_prefix_reset-v3"
     assert full[0].def_versions["ad_10s"] == "event_mean_best_bid_ask_prefix_reset_v2"
     legacy_defs = dict(full[0].def_versions, ofi_10s="interval_ofi-v2",
@@ -99,6 +117,18 @@ def test_every_prefix_is_stable_across_ties_and_bucket_boundaries():
         vector_version=full[0].vector_version, feature_keys=full[0].feature_keys,
         def_versions=legacy_defs,
     )
+
+
+def test_feature_values_do_not_depend_on_the_ambient_decimal_context():
+    # The same tape must publish the same feature values whatever context the
+    # caller happens to be running in: identical versioned inputs must produce
+    # identical typed outputs. The mean depth is a division, so it is the
+    # field that exposes an ambient-precision dependency.
+    tape = _tie_tape()
+    baseline = _replay(tape)
+    with localcontext() as ctx:
+        ctx.prec, ctx.rounding = 6, ROUND_UP
+        assert _replay(tape) == baseline
 
 
 def test_out_of_order_tape_does_not_expose_a_later_exchange_timestamp():

@@ -19,12 +19,14 @@ from typing import Any
 
 from market_service.microstructure import (
     assemble_evidence,
+    build_observations,
     input_hash,
     replay_events_from_payloads,
     replay_intervals,
     resolve_tick_size,
 )
 from market_service.microstructure.contracts import BestQuoteState, OrderBookEvent
+from market_service.microstructure.fitting_route_a import sensitivity_config
 from market_service.runtime.capture_scope import capture_scope, configured_capture_scope
 from market_service.runtime.scope import Scope
 
@@ -33,7 +35,7 @@ INTERVALS_S = (10, 15, 30)
 WINDOWS_M = (15, 30, 60)
 EVENT_LIMIT = 40_000
 TRANSITION_LIMIT = 1_000
-FIT_POLICY_VERSION = "operator-fit-v1"
+FIT_POLICY_VERSION = "operator-fit-v2"
 # This bound only permits mapping a witnessed negative observer-time status
 # inside an exchange-time bracket; it never grants a freshness/quality pass.
 _MAX_BRACKET_SKEW_MS = 10_000
@@ -270,9 +272,11 @@ async def _build_fit(redis: Any, scope: Scope, request: _FitRequest) -> dict[str
         raise _Finding("insufficient", "no_usable_closed_intervals", "no usable closed fit intervals",
                        coverage=coverage)
 
+    queue, _ = build_observations(intervals, tick_size=request.tick, sensitivity=True, events=windowed)
     fit_config = {
         **ids, "tick_size": str(request.tick), "interval_seconds": request.interval_s,
         "window_minutes": request.window_m, "fit_policy_version": FIT_POLICY_VERSION,
+        **sensitivity_config(queue),
     }
     return assemble_evidence(
         intervals, **ids, tick_size=request.tick, interval_seconds=request.interval_s,

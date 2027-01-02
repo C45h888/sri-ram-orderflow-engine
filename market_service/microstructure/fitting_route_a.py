@@ -14,7 +14,7 @@ depth-scaling (Route B) and the full multivariate model (Route C).
 
 from __future__ import annotations
 
-from decimal import Decimal, localcontext
+from decimal import Context, Decimal, localcontext
 from typing import Any
 
 from .contracts import (
@@ -23,11 +23,14 @@ from .contracts import (
     OrderBookEvent,
     PriceImpactFit,
     PriceImpactObservation,
+    decimal_text,
 )
 from .ofi import DEPTH_ESTIMATOR
-from .fitting_common import ARITHMETIC, PRECISION, MIN_OBSERVATIONS, input_hash, _fit_id
+from .fitting_common import ARITHMETIC, MIN_OBSERVATIONS, input_hash, _fit_id
 
 SENSITIVITY_MODEL_VERSION = "ofi-queue-sensitivity-v2"
+# Preserve Route A's original default precision for the stored block mean.
+_BLOCK_DEPTH_CONTEXT = Context(prec=28)
 
 
 def check_price_fit(fit: PriceImpactFit, tick_size: Decimal, interval_seconds: int | None = None) -> None:
@@ -65,7 +68,7 @@ def _queue_flows(intervals: list[OFIInterval], events: list[OrderBookEvent]) -> 
             ids = [row.current.update_id for row in rows]
             if (ids[0] != interval.first_update_id or ids[-1] != interval.last_update_id
                     or any(a >= b for a, b in zip(ids, ids[1:]))
-                    or any(row.source_quality != "exact_feed"
+                    or any(row.source_quality != "exact_feed" or not row.contribution.is_finite()
                            or (row.current.symbol, row.current.venue) != market
                            or (row.previous.symbol, row.previous.venue) != market for row in rows)
                     or sum((row.contribution for row in rows), Decimal(0)) != interval.ofi):
@@ -89,7 +92,7 @@ def build_observations(
     raw ``events`` so contributions can be re-summed; ΔP_k keeps the full
     price change because the interval mid boundaries are unchanged.
     """
-    if not tick_size.is_finite() or tick_size <= 0:
+    if not isinstance(tick_size, Decimal) or not tick_size.is_finite() or tick_size <= 0:
         raise ValueError("tick_size must be positive")
 
     sens_ofi: dict[int, Decimal] | None = None
@@ -105,9 +108,8 @@ def build_observations(
             excluded += 1
             continue
         ofi = interval.ofi if sens_ofi is None else sens_ofi[interval.start_ts_ms]
-        delta_quote = interval.mid_end - interval.mid_start
-        with localcontext() as ctx:
-            ctx.prec = PRECISION
+        with localcontext(ARITHMETIC):
+            delta_quote = interval.mid_end - interval.mid_start
             delta_ticks = delta_quote / tick_size
         observations.append(PriceImpactObservation(
             interval_start_ts_ms=interval.start_ts_ms,
@@ -121,6 +123,14 @@ def build_observations(
             quality=interval.quality,
         ))
     return observations, excluded
+
+
+def sensitivity_config(observations: list[PriceImpactObservation]) -> dict[str, Any]:
+    """Bind the scored queue flows in closed-interval order for both immutable IDs."""
+    return {
+        "sensitivity_model_version": SENSITIVITY_MODEL_VERSION,
+        "queue_ofi": [decimal_text(row.ofi) for row in observations],
+    }
 
 
 def fit_price_impact(
@@ -171,8 +181,7 @@ def fit_price_impact(
     if sensitivity:
         # Equal full-interval OFI can hide different queue-only flows. Bind
         # exactly the consumed regressors in the interval order already hashed.
-        config["sensitivity_model_version"] = SENSITIVITY_MODEL_VERSION
-        config["queue_ofi"] = [format(row.ofi, "f") for row in observations]
+        config.update(sensitivity_config(observations))
     digest = input_hash(intervals, config)
 
     def _make(alpha: Decimal, beta: Decimal, stderr: Decimal | None, r2: Decimal | None,
@@ -194,12 +203,10 @@ def fit_price_impact(
 
     n = len(observations)
     depths = [o.average_depth for o in observations if o.average_depth is not None]
-    mean_ad = (
-        sum(depths, Decimal(0)) / Decimal(len(depths)) if depths else None
-    )
+    with localcontext(_BLOCK_DEPTH_CONTEXT):
+        mean_ad = sum(depths, Decimal(0)) / Decimal(len(depths)) if depths else None
 
-    with localcontext() as ctx:
-        ctx.prec = PRECISION
+    with localcontext(ARITHMETIC):
         if n < 2:
             return _make(Decimal(0), Decimal(0), None, None, None, False,
                          mean_ad, "insufficient", n), observations

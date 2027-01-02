@@ -20,6 +20,7 @@ from market_service.microstructure import (
 )
 from market_service.microstructure.contracts import BestQuoteState, OrderBookEvent
 from market_service.runtime.scope import Scope
+from tests._queue_tape import queue_tape
 
 
 SCOPE = Scope("SOLUSDT", "futures")
@@ -194,6 +195,27 @@ class FitEvidenceTests(unittest.TestCase):
         events_read = ("redis_read", "micro.events", SCOPE.to_state(), cli.EVENT_LIMIT + 1, True)
         self.assertIn(events_read, self.trace)
         self.assertLess(self.operations().index("postgres_insert"), self.operations().index("redis_eval"))
+
+    def test_distinct_queue_fits_survive_publication_and_exact_recovery(self):
+        published = []
+        for scale in (1, 2):
+            events = queue_tape(scale, base=BASE, **SCOPE.to_state())
+            self.redis.tape = [event.to_dict() for event in events]
+            code, result = self.call("fit")
+            self.assertEqual(code, 0, result)
+            self.assertEqual(result["postgres_status"], "inserted")
+            published.append(result["evidence"])
+        first, second = published
+        self.assertEqual(first["price_impact_fit"], second["price_impact_fit"])
+        self.assertEqual([Decimal(row["sensitivity_fit"]["beta"]) for row in published],
+                         [Decimal(1), Decimal("0.5")])
+        self.assertNotEqual(first["evidence_id"], second["evidence_id"])
+        self.assertEqual(len(self.postgres.rows), 2)
+        self.redis.tape = []
+        for row in published:
+            code, recovered = self.call("recover", "--evidence-id", row["evidence_id"])
+            self.assertEqual(code, 0)
+            self.assertEqual(recovered["evidence"], row)
 
     def test_alternative_intervals_windows_and_configured_capture(self):
         with patch.dict(cli.os.environ, {

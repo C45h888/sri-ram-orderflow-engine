@@ -9,7 +9,6 @@ from __future__ import annotations
 
 from collections import deque
 from decimal import Decimal, Inexact, localcontext
-
 from typing import Any
 
 from .contracts import DepthScalingFit, OFIInterval, PriceImpactFit
@@ -25,6 +24,7 @@ METHOD_VERSION = "ofi-exceedance-v3"
 
 def rolling_ofi(
     intervals: list[OFIInterval], *, horizon_intervals: int, interval_ms: int,
+    expected_market: tuple[str, str] | None = None,
 ) -> tuple[list[Decimal], int]:
     """Return eligible rolling sums and the number of rejected candidate windows.
 
@@ -45,6 +45,10 @@ def rolling_ofi(
         # loss before evicting an old value can corrupt subsequent sums.
         context.traps[Inexact] = True
         for item in intervals:
+            if expected_market is None:
+                expected_market = item.symbol, item.venue
+            elif (item.symbol, item.venue) != expected_market:
+                raise ValueError("scenario_scope_mismatch: intervals and fit must share one instrument")
             exact = (item.quality == "exact_feed" and type(item.event_count) is int
                      and item.event_count > 0 and item.start_ts_ms % interval_ms == 0
                      and item.end_ts_ms - item.start_ts_ms == interval_ms)
@@ -163,10 +167,6 @@ def evaluate_scenario(
         )
     if not intervals:
         raise ValueError("no_intervals: empty OFI tape")
-    if len(intervals) > MAX_SCENARIO_INTERVALS:
-        raise ValueError(f"scenario_interval_budget_exceeded: maximum {MAX_SCENARIO_INTERVALS} intervals")
-    if any((i.symbol, i.venue) != (price_fit.symbol, price_fit.venue) for i in intervals):
-        raise ValueError("scenario_scope_mismatch: intervals and fit must share one instrument")
     with localcontext(ARITHMETIC):
         delta_req = (target_price - current_price) / tick_size
         if delta_req == 0:
@@ -180,7 +180,10 @@ def evaluate_scenario(
                 "beta_zero: fitted β indistinguishable from zero — "
                 "no finite flow reaches the target (H0 holds)"
             )
-        usable, degraded = rolling_ofi(intervals, horizon_intervals=n, interval_ms=interval_seconds * 1_000)
+        usable, degraded = rolling_ofi(
+            intervals, horizon_intervals=n, interval_ms=interval_seconds * 1_000,
+            expected_market=(price_fit.symbol, price_fit.venue),
+        )
         if len(usable) < MIN_SCENARIO_WINDOWS:
             raise ValueError(
                 f"insufficient_windows: {len(usable)} usable horizon windows "

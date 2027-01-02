@@ -9,7 +9,42 @@ import market_service.microstructure as fm
 from market_service.market_calculation.forward import _tail
 from market_service.microstructure.contracts import ForwardFit
 from market_service.microstructure.fitting_common import _norm_cdf
-from tests.test_trackd_d6_d11 import _fit_pairs, _vec
+from tests._queue_tape import queue_tape
+from tests.test_trackd_d6_d11 import _fit_pairs, _quote, _vec
+
+
+@pytest.mark.parametrize("changes", [{"symbol": "SOLUSDT"}, {"venue": "futures"},
+                                     {"exchange_ts_ms": 1001}])
+def test_feature_cannot_borrow_foreign_or_future_quote(changes):
+    quote = _quote(1, 1000)
+    args = dict(symbol=quote.symbol, venue=quote.venue, ts_ms=1000)
+    with pytest.raises(ValueError):
+        fm.build_feature_vector(**args, quote=replace(quote, **changes))
+
+
+@pytest.mark.parametrize("bad", [True, Decimal("NaN"), Decimal("Infinity")])
+def test_feature_refuses_fabricated_or_nonfinite_flow(bad):
+    with pytest.raises((ValueError, TypeError)):
+        fm.build_feature_vector(symbol="BTCUSDT", venue="spot", ts_ms=1000, ofi=bad)
+
+
+@pytest.mark.parametrize("defect", ["previous_market", "current_market", "future_origin", "late_endpoint"])
+def test_ineligible_transition_cannot_enter_a_prefix_or_resolve_an_earlier_label(defect):
+    market = dict(symbol="BTCUSDT", venue="spot")
+    events = queue_tape(1, **market)[:6]
+    row = events[3]
+    end = events[-1].current.exchange_ts_ms
+    if defect == "previous_market":
+        events[3] = replace(row, previous=replace(row.previous, symbol="ETHUSDT"))
+    elif defect == "current_market":
+        events[3] = replace(row, current=replace(row.current, venue="futures"))
+    elif defect == "future_origin":
+        events[3] = replace(row, previous=replace(row.previous, exchange_ts_ms=end))
+    else:
+        end -= 1
+    with pytest.raises(ValueError, match="another market|future quote|outside"):
+        fm.replay_forward_window(events, **market, tick_size=Decimal(".01"),
+                                 window_start_ms=10_000, window_end_ms=end)
 
 
 def test_tied_anchors_use_each_occurrence_but_first_resolving_quote():

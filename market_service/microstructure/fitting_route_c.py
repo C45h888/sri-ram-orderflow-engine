@@ -51,7 +51,6 @@ from .forward_labels import build_forward_observations
 from .forward_probability import (
     calibrated_scale, gaussian_tail, matching_receipt, mean_ticks, score_holdout,
 )
-from .ofi import _mid
 from market_service.runtime.horizons import NATIVE_HORIZON_ORDER
 
 # ---------------------------------------------------------------------------
@@ -158,12 +157,19 @@ def build_feature_vector(
     """
     if not symbol or not venue:
         raise ValueError("symbol and venue are required")
-    if ts_ms <= 0:
-        raise ValueError("ts_ms must be positive")
+    if type(ts_ms) is not int or ts_ms <= 0:
+        raise ValueError("ts_ms must be a positive integer")
+    if quote is not None:
+        if (quote.symbol, quote.venue) != (symbol.upper(), venue):
+            raise ValueError("feature quote belongs to another market")
+        if quote.exchange_ts_ms > ts_ms:
+            raise ValueError("feature quote is after the exchange-time anchor")
     for name, value in (("ofi", ofi), ("average_depth", average_depth),
                          ("displacement", displacement), ("cvd_slope", cvd_slope)):
-        if value is not None and isinstance(value, float):
-            raise TypeError(f"{name} must be Decimal, not float — recompute, never copy")
+        if value is not None and not isinstance(value, Decimal):
+            raise TypeError(f"{name} must be Decimal")
+        if value is not None and not value.is_finite():
+            raise ValueError(f"{name} must be finite")
     fields: dict[str, str] = {}
     defs: dict[str, str] = {}
 
@@ -1118,9 +1124,17 @@ def replay_forward_features(
     The external spans are passed on for label exclusions, not used to change
     previously observed feature values or quality.
     """
-    prefixes = replay_interval_prefixes(
-        windowed, interval_ms=FORWARD_BUCKET_MS, degraded_spans=degraded_spans,
-    )
+    market = symbol.upper(), venue
+    for event in windowed:
+        if ((event.previous.symbol, event.previous.venue) != market
+                or (event.current.symbol, event.current.venue) != market):
+            raise ValueError("forward tape belongs to another market")
+        if event.previous.exchange_ts_ms > event.current.exchange_ts_ms:
+            raise ValueError("forward transition contains a future quote")
+    with localcontext(ARITHMETIC):
+        prefixes = replay_interval_prefixes(
+            windowed, interval_ms=FORWARD_BUCKET_MS, degraded_spans=degraded_spans,
+        )
     vectors: list[FeatureVector] = []
     quality_spans: list[dict[str, Any]] = [
         span for span in (degraded_spans or ())
@@ -1133,14 +1147,11 @@ def replay_forward_features(
         if prefix is None and quality == "exact_feed":
             # The external outage span covers this event's observation time.
             quality = "capture_gap"
-        try:
-            vectors.append(build_feature_vector(
-                symbol=symbol, venue=venue, ts_ms=ts,
-                ofi=ofi, average_depth=average_depth,
-                quote=event.current, quality=quality,
-            ))
-        except (TypeError, ValueError):
-            continue
+        vectors.append(build_feature_vector(
+            symbol=symbol, venue=venue, ts_ms=ts,
+            ofi=ofi, average_depth=average_depth,
+            quote=event.current, quality=quality,
+        ))
         if quality != "exact_feed":
             next_ts = (windowed[index + 1].current.exchange_ts_ms
                        if index + 1 < len(windowed) else ts + 1)
@@ -1173,10 +1184,15 @@ def replay_forward_window(
     accepted for backwards compatibility but ignored: neither its presence
     nor its completed quality or measurements is known at an earlier event.
     """
+    if window_end_ms < window_start_ms or any(
+        not window_start_ms <= e.current.exchange_ts_ms <= window_end_ms for e in windowed
+    ):
+        raise ValueError("forward event outside the frozen replay window")
     vectors, quality_spans = replay_forward_features(
         windowed, symbol=symbol, venue=venue, degraded_spans=degraded_spans,
     )
-    mids = [(e.current.exchange_ts_ms, _mid(e.current)) for e in windowed]
+    with localcontext(ARITHMETIC):
+        mids = [(e.current.exchange_ts_ms, quote_mid(e.current)) for e in windowed]
     pairs, log = build_forward_observations(
         vectors, mids, tick_size=tick_size, venue=venue,
         quality_spans=quality_spans,
