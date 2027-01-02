@@ -83,9 +83,10 @@ class ComposeStoreBoundaryTests(unittest.TestCase):
 
     def test_every_shipped_redis_client_has_a_named_credential(self):
         services = self.load("docker-compose.yml")["services"]
+        self.assertNotIn("ooagent", services)
         self.assertEqual({name for name, spec in services.items() if "REDIS_URL" in spec.get("environment", {})},
-                         {"poller", "calculation", "analysis", "ooagent"})
-        for service in ("poller", "calculation", "analysis", "ooagent"):
+                         {"poller", "calculation", "analysis"})
+        for service in ("poller", "calculation", "analysis"):
             spec = services[service]
             self.assertEqual(spec["environment"]["REDIS_URL"], WRITER_URL)
             self.assertIn("redis_writer_password", spec["secrets"])

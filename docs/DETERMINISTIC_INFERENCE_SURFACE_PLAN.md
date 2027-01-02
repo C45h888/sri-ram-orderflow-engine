@@ -1,5 +1,10 @@
 # Deterministic Inference Surface Plan
 
+**Status: HISTORICAL plan record.** This plan predates the Stage 5 retirement
+(2027-01-02) of the OO/NOOA runtime (`nooa_harness/`); the extraction targets
+named below no longer exist in their original paths. Current runtime authority
+is [RUNTIME_CONFORMITY.md](RUNTIME_CONFORMITY.md).
+
 ## Purpose
 
 This document defines the deterministic surface that must change so the current statistical model matches the requirements described in the forward-inference review:

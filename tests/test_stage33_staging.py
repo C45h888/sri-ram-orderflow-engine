@@ -50,7 +50,6 @@ def _config(project="hermes-stage33-test"):
             "poller": {"networks": {"default": {}}},
             "calculation": {"networks": {"default": {}, "toolplane": {}}},
             "analysis": {"networks": {"default": {}}},
-            "ooagent": {"networks": {"default": {}}},
             "scenario-db-init": {"secrets": ["pg_scenario_password"]},
             "hermes-compute": {"networks": {"computeplane": {}}},
             "market-scenarios": {
@@ -132,7 +131,7 @@ class PrepareTests(unittest.TestCase):
                 set(override["services"]),
                 {
                     "redis", "db-init", "scenario-db-init", "poller",
-                    "calculation", "analysis", "ooagent", "market-scenarios",
+                    "calculation", "analysis", "market-scenarios",
                     "hermes", "hermes-compute",
                 },
             )
@@ -180,7 +179,8 @@ class TopologyTests(unittest.TestCase):
         text = (ROOT / "docker-compose.yml").read_text(encoding="utf-8")
         self.assertNotRegex(text, r"^\s*-\s*path:\s*\.env\s*$")
         self.assertIn("${RUNTIME_ENV_FILE:-.env}", text)
-        self.assertIn("HERMES_MINIMAX_API_KEY:-${NOOA_API_KEY:-}", text)
+        self.assertIn("MINIMAX_API_KEY: ${HERMES_MINIMAX_API_KEY:-}", text)
+        self.assertNotIn("NOOA_API_KEY", text)
         self.assertIn("${REDIS_HOST_PORT:-6379}", text)
         self.assertIn("${POSTGRES_HOST_PORT:-5433}", text)
 

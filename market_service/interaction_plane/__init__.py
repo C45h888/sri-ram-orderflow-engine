@@ -15,7 +15,9 @@ Boundary: reads never compute, never invoke workers.
 The Hermes-facing shell-out adapter (``cli``), its tool manifest
 (``manifest``), and the CLI inference trigger (``trigger``) were pruned when
 the interaction surface moved to the runtime's native tool plane: the
-operator surface is ``nooa market …`` (``commands.nooa_cli_ext``), the agent
+operator surface is the stage-2 operator command modules
+(``commands.poller_control``, ``operator_inspect``, ``fit_evidence``,
+``worker_control``, ``target``, ``run_archive``, ``probe_cli``), the agent
 surface is the probe (``runtime.probe``), and the two no longer share a
 second CLI.
 """

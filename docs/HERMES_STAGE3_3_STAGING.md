@@ -5,6 +5,12 @@ This is the execution runbook for the Phase 3-3 work package defined in the
 It does not enable production, retire OOAgent, or widen the approved
 `ofi_exceedance` pilot.
 
+> **Stage 5 note (2027-01-02):** the retained `ooagent` path, `NOOA_API_KEY`
+> staging var and `ooagent` service-list coupling were removed from
+> `scripts/hermes_phase33_staging.py` and the Compose topology when the old
+> runtime was retired. The phase record below reflects the 2026-12-23
+> staging candidate.
+
 **Status:** **COMPLETE on disposable staging (2026-12-23).** Phase 3-3
 packages 33-0 through 33-9 passed on the local disposable staging project;
 production enablement, production cutover, and Stage 4/5 remain separate

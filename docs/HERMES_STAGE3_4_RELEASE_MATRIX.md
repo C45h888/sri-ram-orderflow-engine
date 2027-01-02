@@ -106,8 +106,9 @@ operation-specific limits the release matrix enforces and documents.
   compute image; per-tool limit values may be *documented* from these but
   latency/load rows need the live stack.
 - Full model-enabled shell check only with the staging credential supplied to
-  that process (`HERMES_MINIMAX_API_KEY` path explicitly exercised — the
-  legacy `NOOA_API_KEY` fallback must not be the only proven binding).
+  that process (`HERMES_MINIMAX_API_KEY` path explicitly exercised). Resolved
+  at Stage 5 (2027-01-02): the legacy `NOOA_API_KEY` fallback was removed, so
+  the Hermes-owned binding is the only binding.
 
 ## Sign-off record
 

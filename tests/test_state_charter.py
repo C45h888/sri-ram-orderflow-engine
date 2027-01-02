@@ -3,12 +3,9 @@
 docs/STATE_CHARTER_SPEC.md:
 
 * HORIZON axis: runtime/horizons.py is the tree-wide numeric owner; every
-  claimant (fitting_route_c, horizon_bridge, task_directive, horizon_spans,
-  fitting_common, interaction segments) resolves to it by IDENTITY — no
-  module outside the owner may define a horizon numeric literal.
-* DETERMINISTIC_STATE axis: the keyspace roots are frozen in
-  context.DETERMINISTIC_STATE_ROOTS and every write site in the engine
-  plane is pinned by AST scan.
+  claimant (fitting_route_c, horizon_bridge, horizon_spans, fitting_common,
+  interaction segments) resolves to it by IDENTITY — no module outside the
+  owner may define a horizon numeric literal.
 * SCHEMA_VERSION axis: one registry in runtime/contracts.py; every
   module-level *_SCHEMA_VERSION assignment resolves to it; capture.py's
   hardcoded literal is gone.
@@ -27,11 +24,9 @@ import market_service.microstructure.contracts as micro_contracts
 import market_service.microstructure.fitting_common as fitting_common
 import market_service.microstructure.fitting_route_c as fitting_route_c
 import market_service.microstructure.horizon_bridge as horizon_bridge
-import market_service.nooa_harness.engine.task_directive as task_directive
 import market_service.runtime.contracts as runtime_contracts
 import market_service.runtime.horizons as horizons
 import market_service.substrate_worker.contracts as substrate_contracts
-from market_service.nooa_harness.engine.failure_fsm import FailureClass
 
 _MARKET_DIR = pathlib.Path(horizons.__file__).parent.parent  # market_service/
 _NUMERIC_HORIZON_VALUES = {
@@ -66,7 +61,7 @@ class HorizonNamespaceTests(unittest.TestCase):
 
     def test_worker_cadence_widths_are_the_owner_alias(self):
         # The H1 worker cadence MUST be the long-horizon grain by identity —
-        # the worker plane and the engine's task directives can never fork.
+        # the worker plane and every horizon consumer can never fork.
         self.assertIs(horizons.HORIZON_PERIOD_MS, horizons.LONG_HORIZONS_MS)
         # And the worker plane resolves through it (import identity).
         from market_service.substrate_worker.core import base as worker_base
@@ -81,14 +76,6 @@ class HorizonNamespaceTests(unittest.TestCase):
                       horizons.NATIVE_HORIZON_ORDER)
         self.assertIs(horizon_bridge.LONG_HORIZONS_MS,
                       horizons.LONG_HORIZON_ORDER)
-
-    def test_task_directive_resolves_to_owner(self):
-        self.assertIs(task_directive.NATIVE_HORIZONS_MS,
-                      horizons.NATIVE_HORIZONS_MS)
-        self.assertIs(task_directive.LONG_HORIZONS_MS,
-                      horizons.LONG_HORIZONS_MS)
-        self.assertIs(task_directive.LONG_HORIZONS_SECONDS,
-                      horizons.LONG_HORIZONS_SECONDS)
 
     def test_fitting_common_scenario_horizons_resolve_to_owner(self):
         self.assertIs(fitting_common.SCENARIO_HORIZONS,
@@ -125,86 +112,6 @@ class HorizonNamespaceTests(unittest.TestCase):
                             break
         self.assertEqual(violations, [],
                          "horizon numeric literals defined outside the charter owner")
-
-
-class DeterministicRootsTests(unittest.TestCase):
-    """The keyspace's roots are frozen in context.py and every write site
-    in the engine plane is pinned by AST scan."""
-
-    @staticmethod
-    def _observed_roots():
-        import market_service.nooa_harness.engine.core.runner as _r
-        engine_dir = pathlib.Path(_r.__file__).parent.parent
-        keys: set[str] = set()
-        for p in engine_dir.rglob("*.py"):
-            if "__pycache__" in str(p):
-                continue
-            tree = ast.parse(p.read_text())
-            for node in ast.walk(tree):
-                # deterministic_state["k"] = ... / st.deterministic_state["k"] = ...
-                if (isinstance(node, ast.Subscript)
-                        and isinstance(node.slice, ast.Constant)
-                        and isinstance(node.slice.value, str)
-                        and isinstance(node.value, (ast.Name, ast.Attribute))
-                        and (node.value.id if isinstance(node.value, ast.Name)
-                             else node.value.attr) == "deterministic_state"):
-                    keys.add(node.slice.value)
-                # init dict: (Ann)Assign target named deterministic_state with Dict value
-                if isinstance(node, (ast.Assign, ast.AnnAssign)):
-                    targets = ([node.target] if isinstance(node, ast.AnnAssign)
-                               else node.targets)
-                    for t in targets:
-                        name = t.id if isinstance(t, ast.Name) else (
-                            t.attr if isinstance(t, ast.Attribute) else None)
-                        if name == "deterministic_state" and isinstance(node.value, ast.Dict):
-                            for k in node.value.keys:
-                                if isinstance(k, ast.Constant) and isinstance(k.value, str):
-                                    keys.add(k.value)
-        return keys
-
-    def test_registry_is_frozen(self):
-        self.assertIsInstance(
-            __import__("market_service.nooa_harness.engine.core.context",
-                       fromlist=["x"]).DETERMINISTIC_STATE_ROOTS,
-            frozenset)
-
-    def test_every_observed_write_is_declared(self):
-        observed = self._observed_roots()
-        roots = __import__("market_service.nooa_harness.engine.core.context",
-                           fromlist=["x"]).DETERMINISTIC_STATE_ROOTS
-        undeclared = observed - roots
-        self.assertEqual(undeclared, set(),
-                         "deterministic_state writes outside the declared roots")
-
-    def test_every_declared_root_is_written(self):
-        observed = self._observed_roots()
-        roots = __import__("market_service.nooa_harness.engine.core.context",
-                           fromlist=["x"]).DETERMINISTIC_STATE_ROOTS
-        orphaned = roots - observed
-        self.assertEqual(orphaned, set(),
-                         "declared roots with no engine write/read site")
-
-    def test_no_engine_write_outside_the_keyspace_vocabulary(self):
-        """A write through a DYNAMIC key must name its literal elsewhere —
-        the AST scan above only pins literal keys; this asserts the total
-        count of write sites matches the literal-keyed set size (i.e. no
-        subscript writes with non-literal keys exist)."""
-        import market_service.nooa_harness.engine.core.runner as _r
-        engine_dir = pathlib.Path(_r.__file__).parent.parent
-        dynamic = 0
-        for p in engine_dir.rglob("*.py"):
-            if "__pycache__" in str(p):
-                continue
-            tree = ast.parse(p.read_text())
-            for node in ast.walk(tree):
-                if isinstance(node, ast.Subscript) \
-                        and not isinstance(node.slice, ast.Constant) \
-                        and isinstance(node.value, (ast.Name, ast.Attribute)) \
-                        and (node.value.id if isinstance(node.value, ast.Name)
-                             else node.value.attr) == "deterministic_state":
-                    dynamic += 1
-        self.assertEqual(dynamic, 0,
-                         "dynamic deterministic_state key writes bypass the charter")
 
 
 class SchemaRegistryTests(unittest.TestCase):
@@ -281,18 +188,10 @@ class StatusFamilyTests(unittest.TestCase):
             {"healthy", "degraded", "insufficient_data"},
         )
 
-    def test_failure_family_is_the_declared_enum(self):
-        self.assertEqual(
-            {member.value for member in FailureClass},
-            {"narration", "tool", "gate", "dispatch", "memory",
-             "validation", "inference", "infra"},
-        )
-
     def test_families_are_pairwise_disjoint(self):
         families = {
             "payload_health": set(substrate_contracts.PAYLOAD_STATUSES),
             "transport_liveness": set(capture.STATUS_TRANSITIONS),
-            "failure_class": {m.value for m in FailureClass},
         }
         names = sorted(families)
         for i, a in enumerate(names):
@@ -302,66 +201,11 @@ class StatusFamilyTests(unittest.TestCase):
 
 
 class CanonicalOutputCharterTests(unittest.TestCase):
-    """The answer surface is CHARTERED (canonical output plane, C2/C4).
-
-    Owner: ``engine/core/answer.py`` (format) + PLACEMENT (delivery).
-    Contract: ``runtime/contracts.CanonicalOutput``. The composer's read
-    contract is pinned here: state resolves through the charter owner
-    (``run_record_of``) and only declared record fields may influence the
-    answer — nothing bolted-on, no mirrored views.
-    """
-
-    # The composer's DECLARED read set (record fields it may consume).
-    DECLARED_RECORD_FIELDS = frozenset({
-        "run_id", "artifact_id", "symbol", "venue", "generated_at",
-        "session_id", "status", "interpretation", "hypothesis", "run_record",
-    })
+    """The canonical output schema version resolves to the runtime registry."""
 
     def test_registry_identity(self):
         self.assertIs(runtime_contracts.CANONICAL_OUTPUT_SCHEMA_VERSION,
                       runtime_contracts.SCHEMA_VERSION_REGISTRY["canonical_output"])
-
-    def test_composer_resolves_state_through_the_charter_owner(self):
-        from market_service.nooa_harness.engine.core import answer
-
-        src = inspect.getsource(answer)
-        self.assertIn("from market_service.runtime.contracts import run_record_of",
-                      src)
-        self.assertIn("run_record_of(", src)
-
-    def test_composer_read_contract_is_the_declared_field_set(self):
-        from market_service.nooa_harness.engine.core.answer import (
-            answer_inputs_from_record,
-        )
-
-        record = {
-            "run_id": "00000000-0000-0000-0000-000000000001",
-            "symbol": "BTCUSDT", "venue": "spot",
-            "generated_at": "2026-01-01T00:00:00+00:00",
-            "session_id": "sess", "status": "provisional",
-            "interpretation": {"summary": "s", "confidence": "low"},
-            "hypothesis": {"H0": "h"},
-            "run_record": {"deterministic_state": {"task": "t"}},
-        }
-        base = answer_inputs_from_record(record)
-        # Undeclared extras must never influence the composer's inputs.
-        poisoned = dict(record)
-        poisoned["answer_text"] = "engine-authored leak"
-        poisoned["terminal"] = "flagged"
-        poisoned["run_record"] = dict(record["run_record"],
-                                     errors=[{"source": "poison"}])
-        self.assertEqual(answer_inputs_from_record(poisoned), base)
-        # The declared set is what the composer keys on (allow the legacy
-        # alias only).
-        self.assertLessEqual(
-            {k for k in record if k != "run_record"},
-            self.DECLARED_RECORD_FIELDS)
-
-    def test_run_record_errors_are_never_a_state_root(self):
-        from market_service.nooa_harness.engine.core import context
-
-        self.assertNotIn("run_record_errors", context.DETERMINISTIC_STATE_ROOTS)
-        self.assertNotIn("answer", context.DETERMINISTIC_STATE_ROOTS)
 
 
 if __name__ == "__main__":

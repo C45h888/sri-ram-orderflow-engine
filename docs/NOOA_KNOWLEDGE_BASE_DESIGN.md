@@ -1,6 +1,10 @@
 # NOOA Knowledge Base — Design
 
-Status: Draft (post-brainstorm, awaiting user sign-off)
+**Status: DEFERRED (historical design).** The OO/NOOA runtime that consumed
+this KB was retired at Stage 5 (2027-01-02) and the root `Dockerfile` no
+longer copies `docs/nooa-kb` into the image. The repo copy remains for
+provenance only; current runtime authority is
+[RUNTIME_CONFORMITY.md](RUNTIME_CONFORMITY.md).
 Date: 2026-08-15
 Owner: Claude (with user approval)
 

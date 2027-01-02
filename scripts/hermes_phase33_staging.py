@@ -128,7 +128,6 @@ def make_staging_env(
         "HERMES_MODEL": "z-ai/glm-5.3-flash",
         "OPENROUTER_API_KEY": "",
         "HERMES_MINIMAX_API_KEY": "",
-        "NOOA_API_KEY": "",
         "TELEGRAM_BOT_TOKEN": "",
         "TELEGRAM_ALLOWED_USERS": "",
         "SCENARIO_SERVICE_ENABLED": "true" if scenario_service_enabled else "false",
@@ -177,7 +176,7 @@ def prepare_staging(
     )
     buildable = (
         "redis", "db-init", "scenario-db-init", "poller", "calculation",
-        "analysis", "ooagent", "market-scenarios", "hermes",
+        "analysis", "market-scenarios", "hermes",
         "hermes-compute",
     )
     override = {"services": {}}
@@ -235,8 +234,12 @@ def validate_compose_source(root: Path = ROOT) -> list[str]:
         failures.append("docker-compose.yml still mounts production .env")
     if "path: ${RUNTIME_ENV_FILE:-.env}" not in source:
         failures.append("docker-compose.yml must route env_file through RUNTIME_ENV_FILE")
-    if "HERMES_MINIMAX_API_KEY:-${NOOA_API_KEY:-}" not in source:
-        failures.append("Hermes minimax credential must prefer HERMES_MINIMAX_API_KEY")
+    if "MINIMAX_API_KEY: ${HERMES_MINIMAX_API_KEY:-}" not in source:
+        failures.append(
+            "Hermes minimax credential must be the Hermes-owned HERMES_MINIMAX_API_KEY"
+        )
+    if "NOOA_API_KEY" in source:
+        failures.append("docker-compose.yml must not retain the retired NOOA credential")
     return failures
 
 
@@ -269,7 +272,7 @@ def validate_topology(config: dict, env: dict[str, str]) -> list[str]:
     networks = config.get("networks") or {}
     required = {
         "redis", "postgres", "db-init", "poller", "calculation", "analysis",
-        "ooagent", "market-scenarios", "hermes", "hermes-compute",
+        "market-scenarios", "hermes", "hermes-compute",
         "scenario-db-init",
     }
     missing = sorted(required - set(services))

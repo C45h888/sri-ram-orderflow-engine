@@ -1,5 +1,12 @@
 # CLI Answer Surface (C2) — integration plan
 
+> **Stage 5 note (2027-01-02):** the answer composer and CLI answer path
+> named below (`nooa_harness/engine/core/answer.py`, `commands/nooa_cli_ext.py`)
+> were retired with the old runtime. The `canonical_output` contract and
+> stored legacy rows remain readable through
+> `python -m market_service.commands.run_archive`. Current runtime authority:
+> [RUNTIME_CONFORMITY.md](RUNTIME_CONFORMITY.md).
+
 Status: **LANDED (S1–S4 + the canonical-output pivot).** The answer is
 composed by the pure composer, delivered at PLACEMENT (deliver + confirm),
 and kept as the frozen answer of record in the `canonical_output` row

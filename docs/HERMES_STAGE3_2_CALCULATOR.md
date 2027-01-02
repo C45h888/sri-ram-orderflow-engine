@@ -1,5 +1,11 @@
 # Hermes Phase 3-2 — read-only calculator and Hermes tool route
 
+> **Stage 5 note (2027-01-02):** the old OO/NOOA runtime was retired
+> (`ooagent` service, `nooa_harness/`, `./nooa`/`nooa-market` mount,
+> `nooa`/`nooa-cli` dependencies, NOOA credential fallback). The checklist
+> rows below that name the retained `ooagent` path record the pre-Stage-5
+> state.
+
 **Phase 3-3 status (2026-12-23):** the disposable four-overlay staging proof
 completed all packages 33-0 through 33-9: pinned images, migration/grants,
 topology and reader ACLs, real pinned CLI and authorized Telegram handler
@@ -247,12 +253,11 @@ production deployment.
   reader; scoped Postgres views; opt-in `store-reader` topology; isolated
   Redis/PG qualification.
 - [x] Build/qualify fresh pinned images for Redis and all four writers
-  (`poller`, `calculation`, `analysis`, retained `ooagent`/operator paths).
+  (`poller`, `calculation`, `analysis`, operator paths).
   (Disposable Phase 3-3 staging images; production target rollout remains
   open below.)
-- [ ] Inventory and migrate all external/host/cron/systemd/CI Redis callers;
-  qualify an authenticated legacy/OOAgent binding or private authenticated
-  runtime DSN for the one-shot path.
+- [ ] Inventory and migrate all external/host/cron/systemd/CI Redis callers.
+  (The legacy OOAgent one-shot binding was retired at Stage 5, 2027-01-02.)
 - [ ] Recreate the staging stack with real file-backed secrets, verify
   file ownership/mode, rotation/recreate behavior, restart/AOF recovery and
   same-volume rollback while keeping anonymous access disabled.
@@ -327,7 +332,7 @@ implemented disposable-staging preflight and the completed staging proof.
 Sanitized evidence is in `docs/artifacts/hermes-stage33-20261223164227/`.
 
 - [x] Build fresh pinned candidate images for Redis, `poller`, `calculation`,
-  `analysis`, retained `ooagent`/operator paths, `market-scenarios` and
+  `analysis`, operator paths, `market-scenarios` and
   Hermes; pin the Hermes base by digest, not moving `:latest`, and record
   provenance.
 - [x] Start a disposable four-overlay staging project with synthetic

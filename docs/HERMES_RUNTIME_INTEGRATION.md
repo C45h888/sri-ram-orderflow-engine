@@ -65,7 +65,7 @@ instance**, not a general agent with access to the system:
 | Explicit tools over the **primary read surface of Redis and Postgres** | two declared sources, one tool per capability — no generic "run this" escape hatch |
 | **Its own container, its own system prompt, its own tools** | a separate profile directory and a separate plugin; nothing shared with the CLI agent |
 | **No CodeAct instance** | `code_execution` is not loaded. v2 also drops `terminal`: without an execution tool the capability set *is* the tool list, which is the whole point of an explicit runtime |
-| Same MiniMax key, model **M3.1 Flash** | `MINIMAX_API_KEY: ${NOOA_API_KEY}` — no new credential |
+| Hermes-owned MiniMax key, model **M3.1 Flash** | `MINIMAX_API_KEY: ${HERMES_MINIMAX_API_KEY}` — Hermes-owned; the NOOA fallback was removed at Stage 5 (2027-01-02) |
 | **Web access on** | `web` toolset; egress is open by design and the injection rule becomes mandatory (§6.4) |
 | Bot token supplied later | new bot, owned by this container |
 
@@ -197,8 +197,7 @@ docker compose
 ├── postgres          ├── interpret-read ── market-probe ── toolplane ── hermes
 ├── poller           ─┘                        (creds live here)          (no creds)
 ├── calculation      ─┐
-├── analysis          ├── default  (UNREACHABLE from both)
-└── ooagent          ─┘
+└── analysis          ┴── default  (UNREACHABLE from both)
 ```
 
 Two edges, and they mean different things:
@@ -415,8 +414,8 @@ installed into Hermes' sealed venv and no repo module is importable from
 the agent's interpreter. That is deliberate.
 
 The probe reuses the runtime's existing image (`build: .`, the same one
-`poller`, `calculation`, `analysis`, and `ooagent` use) with a different
-command. It therefore runs the exact code and dependency set as the
+`poller`, `calculation`, and `analysis` use; the retired `ooagent` service
+was removed at Stage 5) with a different command. It therefore runs the exact code and dependency set as the
 runtime, and there is no second image to keep in sync.
 
 ```yaml
@@ -450,7 +449,7 @@ hermes:
     HERMES_UID: "10000"
     HERMES_GID: "10000"
     MARKET_PROBE_URL: http://market-probe:8050
-    MINIMAX_API_KEY: ${NOOA_API_KEY}
+    MINIMAX_API_KEY: ${HERMES_MINIMAX_API_KEY:-}
     TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:?Set TELEGRAM_BOT_TOKEN in .env}
   volumes: [hermes_data:/opt/data]
   depends_on:

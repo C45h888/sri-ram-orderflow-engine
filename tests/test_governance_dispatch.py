@@ -118,12 +118,3 @@ def test_analysis_batches_separately():
     assert set(ticket.allowed) == set(fsm.substrates())
     assert fsm.dispatch_intra_parallel() == 2
     assert _calc_fsm().dispatch_intra_parallel() == 4
-
-
-def test_token_budget_walls():
-    from market_service.nooa_harness.engine.config import token_budget_breakdown
-    budget = token_budget_breakdown()
-    assert budget["max_tokens"] >= 2_000
-    assert budget["reasoning_reserve"] >= 2_000
-    assert budget["final_floor"] >= 0
-    assert budget["reasoning_reserve"] + budget["final_floor"] == budget["max_tokens"]

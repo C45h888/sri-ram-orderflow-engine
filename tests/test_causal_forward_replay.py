@@ -2,15 +2,12 @@
 
 from __future__ import annotations
 
-import asyncio
 from dataclasses import replace
 from decimal import Decimal
 
-import pytest
 
 import market_service.microstructure as fm
 from market_service.microstructure.fitting_route_c import feature_schema_hash
-from market_service.nooa_harness.inference.tooling import tools_forward
 
 SYMBOL = "BTCUSDT"
 VENUE = "spot"
@@ -162,99 +159,3 @@ def test_future_degradation_cannot_regrade_anchor_and_recovery_restarts_prefix()
     assert pairs[2].y_ticks[1_000] == "0"
     assert full[3].fields["ofi_10s"] == "3"
     assert full[3].fields["ad_10s"] == "16.25"
-
-
-class _Store:
-    def __init__(self, events):
-        self.rows = [event.to_dict() for event in events]
-
-    async def read(self, namespace, **kwargs):
-        return self.rows if namespace == "micro.events" else []
-
-
-class _Postgres:
-    def __init__(self, events):
-        self.rows = [event.to_dict() for event in events]
-
-    async def latest_microstructure_tape_ts(self, symbol, venue):
-        return self.rows[-1]["current"]["exchange_ts_ms"]
-
-    async def read_microstructure_tape_events(self, symbol, venue):
-        return self.rows
-
-
-@pytest.mark.parametrize("durable", [False, True])
-def test_join_tool_prefix_and_latest_feature_agree(durable):
-    tape = _regression_tape()
-    tape[-1] = replace(tape[-1], source_quality="sequence_gap")
-    pg = _Postgres(tape[:1]) if durable else None
-
-    async def check():
-        prefix, _ = await tools_forward.dispatch_calc_forward_join(
-            _Store(tape[:1]), SYMBOL, VENUE, postgres=pg,
-        )
-        full, _ = await tools_forward.dispatch_calc_forward_join(
-            _Store(tape), SYMBOL, VENUE, postgres=pg,
-        )
-        current, _ = await tools_forward.dispatch_calc_feature_build(
-            _Store(tape), SYMBOL, VENUE, postgres=pg,
-        )
-        assert prefix["sample"][0]["x"] == full["sample"][0]["x"]
-        assert full["sample"][0]["x"]["fields"]["ofi_10s"] == "1"
-        assert current == full["sample"][-1]["x"]
-        assert full["n_pairs"] == 2
-
-    asyncio.run(check())
-
-
-def test_join_tool_keeps_requested_window_bounds_inside_a_bucket():
-    tape = _events(
-        _quote(0, 10_000, "1"), _quote(1, 11_000, "2"), _quote(2, 11_100, "4"),
-        _quote(3, 71_100, "5"),
-    )
-    joined, _ = asyncio.run(tools_forward.dispatch_calc_forward_join(
-        _Store(tape), SYMBOL, VENUE, window_minutes=1,
-    ))
-    xs = [pair["x"] for pair in joined["sample"]]
-    assert [x["ts_ms"] for x in xs] == [11_100, 71_100]
-    assert xs[0]["fields"]["ofi_10s"] == "2"
-    assert xs[0]["fields"]["ad_10s"] == "3"
-
-
-def test_fit_and_distribution_tools_share_causal_schema():
-    quotes = []
-    for i in range(120):
-        mid = Decimal(100) + Decimal(i * i * 17 % 41) * TICK
-        half = Decimal(1 + i * 13 % 6) * TICK
-        quotes.append(_quote(
-            i, 11_000 + i * 1_000, str(Decimal(1 + i * i * 19 % 71) / 10),
-            bid=str(mid - half), ask=str(mid + half),
-            ask_qty=str(Decimal(1 + (i * 37 + i * i * 7) % 97) / 10),
-        ))
-    store = _Store(_events(*quotes))
-
-    async def check():
-        fit, _ = await tools_forward.dispatch_calc_forward_fit(store, SYMBOL, VENUE)
-        feature, _ = await tools_forward.dispatch_calc_feature_build(store, SYMBOL, VENUE)
-        dist, _ = await tools_forward.dispatch_calc_forward_distribution(store, SYMBOL, VENUE)
-
-        assert fit["status"] in ("provisional", "validated")
-        assert fit["feature_schema_hash"] == feature["feature_schema_hash"]
-        assert fit["feature_definition_versions"] == feature["def_versions"]
-        assert dist["fit_id"] == fit["fit_id"]
-        assert dist["expected_ticks"] is not None
-
-        x = fm.FeatureVector.from_dict(feature)
-        legacy_defs = dict(x.def_versions, ofi_10s="interval_ofi-v2",
-                           ad_10s="event_mean_best_bid_ask_v1")
-        legacy_fit = replace(
-            fm.ForwardFit.from_dict(fit), feature_definition_versions=legacy_defs,
-            feature_schema_hash=feature_schema_hash(
-                vector_version=x.vector_version, feature_keys=x.feature_keys,
-                def_versions=legacy_defs,
-            ),
-        )
-        with pytest.raises(ValueError, match="feature schema hash mismatch"):
-            fm.predict_distribution(legacy_fit, x)
-
-    asyncio.run(check())

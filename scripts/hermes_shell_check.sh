@@ -50,13 +50,7 @@ WANT_MODEL=$(grep -E '^HERMES_MODEL=' "$ENV_FILE" 2>/dev/null | head -1 | cut -d
 [ -n "$WANT_MODEL" ] || WANT_MODEL=MiniMax-M3.1-Flash
 case "$WANT_PROVIDER" in
     openrouter) MODEL_KEY=OPENROUTER_API_KEY ;;
-    *)
-        if grep -qE '^HERMES_MINIMAX_API_KEY=.+' "$ENV_FILE" 2>/dev/null; then
-            MODEL_KEY=HERMES_MINIMAX_API_KEY
-        else
-            MODEL_KEY=NOOA_API_KEY
-        fi
-        ;;
+    *) MODEL_KEY=HERMES_MINIMAX_API_KEY ;;
 esac
 
 FAILED=0

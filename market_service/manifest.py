@@ -7,8 +7,9 @@ This module is the single source of truth for:
 
   1. The domain-split container architecture (target state): data-access,
      calculation, and analysis each map to their own container/domain.
-  2. The clean-market-data surface (`market_service.commands.nooa_cli_ext`):
-     the canonical modules the model and the operator CLI read.
+  2. The clean-market-data surface (stage-2 operator command modules
+     under `market_service.commands`): the canonical modules the model and
+     the operator CLI read.
   3. The run-all verifier (`market_service.commands.run_all`): confirming the
      canonical modules import cleanly.
 

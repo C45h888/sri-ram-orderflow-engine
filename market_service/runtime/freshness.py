@@ -1,8 +1,8 @@
-"""Fail-closed freshness checks for live OO cycles.
+"""Fail-closed freshness checks for live snapshot admission.
 
 The exchange-event clock is compared to the host clock at snapshot read time.
 Historical data remains readable and scoreable offline; it simply cannot
-power a new live inference cycle when the capture is stopped or stale.
+power a new live admission when the capture is stopped or stale.
 """
 from __future__ import annotations
 

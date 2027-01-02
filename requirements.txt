@@ -7,11 +7,3 @@ psycopg2-binary==2.9.12
 # (v3); the image must ship it or alembic/db-init and all postgresql://
 # connections fail with ModuleNotFoundError: No module named 'psycopg'.
 psycopg[binary]==3.2.13
-# NOOA base runtime and CLI. The analyst suite and `market` harness group are
-# mounted through harness.py and the repo-root `nooa` CLI; canonical
-# collection, calculation, persistence, and execution stay outside it.
-# 0.0.8 is the same release the dev venv resolves from PyPI (wheels means no
-# git/build toolchain is required in the Docker image).
-nooa==0.0.8
-nooa-cli==0.0.8
-openai>=1.40

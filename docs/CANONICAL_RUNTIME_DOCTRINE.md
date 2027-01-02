@@ -41,21 +41,24 @@ conditions are active, and whether state is healthy or degraded.
 
 ### Reasoning agents
 
-NOOA, or any future analyst model, is a reasoning participant inside the
+A future analyst model, if approved, is a reasoning participant inside the
 runtime. It may request approved refreshes, read typed state, inspect evidence,
 compare conditions, produce scenarios, and identify missing evidence. It may
 not access Docker directly, bypass the runtime, redefine thresholds, turn
-missing data into neutral data, or execute trades.
+missing data into neutral data, or execute trades. The OO/NOOA runtime that
+previously played this role was **retired at Stage 5 (2027-01-02)**; no
+analyst runtime is live in the surviving tree.
 
 ### Canonical output
 
 The cycle's deliverable is **the answer**: the agent's authored prose with its
-gate data, composed by the chartered answer owner
-(`nooa_harness/engine/core/answer.py`) and delivered to the operator through
-the CLI surface. The canonical output row (`canonical_output` /
-`runtime/contracts.CanonicalOutput`) is the answer OF RECORD — frozen at
-delivery — plus its run record. The run record is engine bookkeeping and is
-never the consumable output.
+gate data, composed by the chartered answer owner (the retired engine
+composer `nooa_harness/engine/core/answer.py`; deleted at Stage 5) and
+delivered to the operator through the CLI surface. The canonical output row
+(`canonical_output` / `runtime/contracts.CanonicalOutput`) is the retained
+answer OF RECORD — frozen at delivery — plus its run record, readable through
+`python -m market_service.commands.run_archive`. The run record is engine
+bookkeeping and is never the consumable output.
 
 ### Trader
 
@@ -145,22 +148,29 @@ coherent state
 ## State charter
 
 The runtime's state model is chartered: one canonical owner per state axis
-(horizon identity → `runtime/horizons.py`; loop identity →
-`nooa_harness/loop_states.py` incl. the `LoopTag` crosswalk; the
-deterministic_state keyspace → `engine/core/context.py` roots registry;
-schema versions → `runtime/contracts.py` registry; status families → their
-per-plane owners, pairwise disjoint; **read/calc cadence →
-`engine/cadence.py`** — `INTERVAL_SECONDS` {10,15,30} × `WINDOW_MINUTES`
-{15,30,60}, bound by the plan, adopted by the controller; **the answer
-(canonical output) → `engine/core/answer.py` format + PLACEMENT delivery,
-contract `runtime/contracts.CanonicalOutput`**). Planes consume
-owners by IMPORT, never by mirrored constants; silent defaults that map
-unknown state identities to authorized behavior are governance errors.
-Enforcement lives in `tests/test_state_charter.py` +
-`tests/test_outer_cycle_charter.py` + `tests/test_governance_boundary.py`;
-the full doctrine is `docs/STATE_CHARTER_SPEC.md`.
+(horizon identity → `runtime/horizons.py`; schema versions →
+`runtime/contracts.py` registry; status families → their per-plane owners,
+pairwise disjoint; **the retained answer (canonical output) → contract
+`runtime/contracts.CanonicalOutput`**). **Stage 5 (2027-01-02):** the
+agentic-loop owners named by the original charter (`nooa_harness/loop_states.py`
+incl. the `LoopTag` crosswalk, `engine/core/context.py` roots registry,
+`engine/cadence.py`, `engine/core/answer.py`) were retired with
+`nooa_harness/` and are no longer importable; they remain historical
+provenance only. Planes consume owners by IMPORT, never by mirrored
+constants; silent defaults that map unknown state identities to authorized
+behavior are governance errors. Enforcement for the surviving axes lives in
+`tests/test_state_charter.py`; the full doctrine is
+`docs/STATE_CHARTER_SPEC.md`.
 
 ## Governance boundary (agentic plane)
+
+> **Stage 5 note (2027-01-02):** the agentic loop and its FSM
+> (`engine/fsm.py`, `engine/gates.py`, `engine/ledger.py`,
+> `engine/projections.py`, `engine/failure_fsm.py`) were retired with
+> `nooa_harness/`. The surviving governance plane is
+> `market_service/governance/`: per-plane FSMs own fire/publication legality
+> with stable rule IDs and denial vocabulary. The paragraphs below record the
+> retired agentic charter as historical provenance.
 
 The FSM (`engine/fsm.py`) is the SOLE source of legality and semantic
 authority over the agentic loops:
@@ -194,6 +204,11 @@ exists anywhere (the fetch semantic and DATA gate are dissolved; run_wake
 owns INTAKE deterministically).
 
 ## Gate substrate and the record plane (2026-10-20 consolidation)
+
+> **Stage 5 note (2027-01-02):** the gate substrate (`engine/gates.py`) and
+> record plane (`engine/ledger.py`, `engine/projections.py`) were retired
+> with `nooa_harness/`; the retained legacy tables/namespaces stay closed.
+> Historical description below.
 
 One deterministic home for every guard and every loop close:
 

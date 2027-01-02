@@ -7,6 +7,10 @@ or live admission. The [Stage 2 runbook](HERMES_MIGRATION_STAGE2.md) still
 owns capture/proof and operator acceptance. A source change or isolated
 test does not mean a deployed stack has switched to these credentials.
 
+> **Stage 5 note (2027-01-02):** the retained `ooagent` service and the
+> `NOOA_API_KEY` fallback referenced below were retired at Stage 5. The
+> writer key is now consumed by `redis` + `poller/calculation/analysis` only.
+
 **Next workflow:** Phase 3-2 now implements the read-only input adapter,
 `market-scenarios`/`/v1/market/calculate`, `market_scenario` and the wall
 calculation route in source; see
@@ -78,7 +82,7 @@ Network layers:
    `REDIS_READER_PASSWORD` value once the authenticated rollout is accepted.
 
    ```text
-   redis-writer-password     redis + poller/calculation/analysis/ooagent
+   redis-writer-password     redis + poller/calculation/analysis
    redis-probe-password      redis + calculation probe
    redis-health-password     redis only
    redis-hygiene-password    redis only
@@ -183,9 +187,10 @@ and staging-safe Compose overrides in place of bare `docker compose`:
 1. Use only base Compose plus staging overrides. Build or pin the Redis
    and four client images. Stop the affected clients and external jobs;
    recreate `redis`, wait for the auth health check, and recreate `poller`,
-   `calculation`, and `analysis` with their existing profiles. Run retained
-   `ooagent` as an authenticated one-shot as needed, then re-enable prepared
-   external jobs. Keep any host Redis mapping on loopback.
+   `calculation`, and `analysis` with their existing profiles. (The retained
+   `ooagent` one-shot named by the original procedure was retired at
+   Stage 5, 2027-01-02; there is no `ooagent` service to run.) Re-enable
+   prepared external jobs. Keep any host Redis mapping on loopback.
 2. Add `-f docker-compose.scenario-grants.yml` (before the staging override).
    Recreate `redis` with the optional file/scope. With the target DB's
    prerequisite ACL/HBA changes approved, run

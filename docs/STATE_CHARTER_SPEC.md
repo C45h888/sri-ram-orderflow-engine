@@ -375,8 +375,8 @@ the §2 audit — each folded onto its owner in the same pass:
 |---|---|
 | `microstructure/fitting_common.py` `SCENARIO_HORIZONS` {15m:900, 1h:3600, 4h:14400} — a seconds-grain mirror | `runtime/horizons.LONG_HORIZONS_SECONDS` (identity) |
 | `interaction_plane/segments.py` `SPAN_HORIZONS` name-tuple — AND the interaction plane had TWO different `SPAN_HORIZONS` (segments' literal vs reads.py's horizon_spans import) — a live in-plane split | `runtime/horizon_spans.SPAN_HORIZONS` → owner (identity) |
-| `nooa_harness/contracts.py` `GROUP_ENVELOPE_SCHEMA_VERSION` | registry `"group_envelope"` |
-| `engine/task_directive.py` `DIRECTIVE_SCHEMA_VERSION` | registry `"directive"` |
+| `nooa_harness/contracts.py` `GROUP_ENVELOPE_SCHEMA_VERSION` | registry `"group_envelope"` (source file retired Stage 5, 2027-01-02) |
+| `engine/task_directive.py` `DIRECTIVE_SCHEMA_VERSION` | registry `"directive"` (source file retired Stage 5, 2027-01-02) |
 
 ### 9.3 What landed where (S-0..S-5)
 

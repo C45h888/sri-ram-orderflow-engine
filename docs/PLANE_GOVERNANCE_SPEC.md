@@ -244,7 +244,8 @@ instead of vanishing; `Governor.inspect()` and `GET /governance` surface it.
 ## 9. Non-goals
 
 - No change to the reasoning plane ("cyclical controlling node"). The
-  `nooa_harness` `AgenticLoopMembrane` is untouched and independent.
+  `nooa_harness` `AgenticLoopMembrane` was retired with the old runtime at
+  Stage 5 (2027-01-02); nothing in the surviving tree owns that plane.
 - No timer-driven supervisor heartbeat for governance; liveness rides the
   decision write.
 - No cross-plane message bus. The two FSMs are independent legality engines;
@@ -259,7 +260,7 @@ silent:
 
 | Surface | Why out of bounds |
 |---|---|
-| `substrate_worker/tools.py::invoke` (used by the container `POST /invoke`) | the refinement vector / NOOA invoke path needs better working semantics first |
+| `substrate_worker/tools.py::invoke` (used by the container `POST /invoke`) | the refinement vector / invoke path needs better working semantics first |
 | `analysis_worker/tools.py::invoke_one` | same |
 | `runner.run_once()` | the runner's semantic boundary is being reworked |
 

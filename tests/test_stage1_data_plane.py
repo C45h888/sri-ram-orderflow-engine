@@ -73,14 +73,3 @@ class DataPlaneBoundaryTests(unittest.TestCase):
             timeout=30,
         )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-
-    def test_legacy_paths_reexport_the_same_objects(self):
-        from market_service.calculations import adapter_contracts
-        from market_service.clients import binance_derivatives
-        from market_service.nooa_harness import contracts, pipeline_interpretation
-
-        for name in contracts.__all__:
-            self.assertIs(getattr(contracts, name), getattr(adapter_contracts, name))
-        self.assertIs(pipeline_interpretation.fetch_derivative_evidence,
-                      binance_derivatives.fetch_derivative_evidence)
-        self.assertIs(pipeline_interpretation.MACRO_SYMBOLS, binance_derivatives.MACRO_SYMBOLS)

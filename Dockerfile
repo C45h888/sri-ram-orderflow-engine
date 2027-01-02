@@ -7,8 +7,8 @@ WORKDIR /app
 
 RUN addgroup --system marketflow && adduser --system --ingroup marketflow marketflow
 
-# nooa / nooa-cli come from PyPI wheels (pinned in requirements.txt), so no
-# git or build toolchain is needed in the image.
+# Dependencies are PyPI wheels (pinned in requirements.txt), so no git or
+# build toolchain is needed in the image.
 COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 
@@ -29,16 +29,9 @@ LABEL crypto-ai-anal.git-sha=${GIT_SHA} \
 RUN printf 'GIT_SHA=%s\nGIT_DIRTY=%s\nBUILD_UTC=%s\n' \
       "${GIT_SHA}" "${GIT_DIRTY}" "${BUILD_UTC}" > /app/BUILD_PROVENANCE
 
-# Engine prompt-payload KBs (tool manifest, memory protocol, paper KB).
-# These are read at inference time by engine.config and injected into the
-# system prompt — without them the engine runs but ships empty KB blocks
-# (null-discipline on KB load failure, see engine.kb.load_kb).
-COPY docs/nooa-kb ./docs/nooa-kb
-
 # The canonical client modules may arrive from a source checkout with private
-# mode bits. The runtime user must be able to import the complete package
-# AND the runtime must be able to read the KB docs.
-RUN chmod -R a+rX /app/market_service /app/alembic /app/alembic.ini /app/docs
+# mode bits. The runtime user must be able to import the complete package.
+RUN chmod -R a+rX /app/market_service /app/alembic /app/alembic.ini
 
 USER marketflow
 

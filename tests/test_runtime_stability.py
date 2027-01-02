@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import asyncio
-import json
 from dataclasses import replace
 from decimal import Decimal
 
@@ -14,7 +13,7 @@ from market_service.microstructure.hypothesis import test_hypothesis
 from market_service.microstructure.orderbook import BookGapError, OrderBookReconstructor
 from market_service.microstructure.target_hypothesis import build_target_hypothesis
 from market_service.microstructure.target_replay import score_target, score_target_history
-from market_service.nooa_harness.live_gate import evaluate_freshness
+from market_service.runtime.freshness import evaluate_freshness
 
 
 def _quote(i, ts, bid="100", ask="101", bid_qty="2", ask_qty="3", venue="futures"):
@@ -27,6 +26,25 @@ def _quote(i, ts, bid="100", ask="101", bid_qty="2", ask_qty="3", venue="futures
 
 def _events(quotes):
     return [fm.OrderBookEvent(a, b, fm.event_contribution(a, b))
+            for a, b in zip(quotes, quotes[1:])]
+
+
+def _frozen_tape(count: int = 130) -> list[dict]:
+    """BTCUSDT/spot quote tape used by the descriptive-hypothesis test."""
+    base_ts = 1_760_000_000_000
+    tick = Decimal("0.01")
+    quotes = []
+    for i in range(count + 1):
+        mid = Decimal(100) + Decimal(i * i * 17 % 41) * tick
+        half = Decimal(1 + i * 13 % 6) * tick
+        quotes.append(fm.BestQuoteState(
+            symbol="BTCUSDT", venue="spot", update_id=i,
+            exchange_ts_ms=base_ts + i * 1000, received_ts_ms=base_ts + i * 1000,
+            bid_price=mid - half, ask_price=mid + half,
+            bid_qty=Decimal(1 + i * i * 19 % 71) / 10,
+            ask_qty=Decimal(1 + (i * 37 + i * i * 7) % 97) / 10,
+        ))
+    return [fm.OrderBookEvent(a, b, fm.event_contribution(a, b)).to_dict()
             for a, b in zip(quotes, quotes[1:])]
 
 
@@ -131,10 +149,8 @@ def test_unsupported_live_notional_forecast_is_refused_not_emitted():
 def test_hypothesis_is_descriptive_without_overlapping_sample_inference():
     fit, vectors = _sol_blowup_tape()
     assert fit.betas
-    # Reuse a real forward observation tape for the descriptive path.
-    from tests.test_cycle_frozen_tape import _tape
     from market_service.microstructure.contracts import OrderBookEvent, ForwardObservation
-    events = [OrderBookEvent.from_dict(row) for row in _tape(120)]
+    events = [OrderBookEvent.from_dict(row) for row in _frozen_tape(120)]
     vecs, mids, obs, _ = fm.replay_forward_window(
         events, symbol="BTCUSDT", venue="spot", tick_size=Decimal("0.01"),
         window_start_ms=events[0].current.exchange_ts_ms,
@@ -174,35 +190,6 @@ def test_legacy_negative_beta_scenario_requires_move_in_target_direction():
     assert Decimal(out["required_ofi"]) == Decimal("-1")
     assert out["exceedance"] == "0"
     assert out["exceedance_hits"] == 0
-
-
-def test_replay_cache_reuses_fit_and_frozen_price_within_cycle():
-    from unittest.mock import patch
-    from market_service.nooa_harness.inference.tooling.replay_adapter import cycle_replay_tape
-    from market_service.nooa_harness.inference.tooling.executor import execute_tool
-    from tests.test_cycle_frozen_tape import _tape, _Redis, _tool
-
-    rows = _tape(130)
-    redis = _Redis(rows)
-    calls = {"n": 0}
-    real_fit = fm.fit_forward_ols
-
-    def counting_fit(*args, **kwargs):
-        calls["n"] += 1
-        return real_fit(*args, **kwargs)
-
-    async def run():
-        async with cycle_replay_tape():
-            with patch.object(fm, "fit_forward_ols", side_effect=counting_fit):
-                for tool in ("calc.forward.fit", "calc.forward.distribution",
-                             "calc.forward.forecast", "calc.hypothesis.test"):
-                    extra = {"hypothesis_id": "cache-probe"} if tool == "calc.hypothesis.test" else {}
-                    result, log = await _tool(redis, None, tool, **extra)
-                    assert result is not None, (tool, log)
-            # One native fit per horizon (default 5s) despite four consumers.
-            assert calls["n"] == 1
-
-    asyncio.run(run())
 
 
 def test_freshness_gate_refuses_stale_or_stopped_capture():
@@ -292,138 +279,6 @@ def test_target_hypothesis_builder_abstains_without_prior_completed_paths():
     assert hyp["price_source"] == "microstructure_mid"
     assert hyp["expires_at_ms"] == hyp["as_of_ms"] + 900_000
     assert hyp["target_price"] == "101" and hyp["invalidation_price"] == "99"
-
-
-def test_frozen_scenario_anchor_ignores_mutable_live_mark():
-    from tests.test_cycle_frozen_tape import _tape, _Redis
-    from market_service.nooa_harness.inference.tooling.replay_adapter import cycle_replay_tape
-    from market_service.nooa_harness.inference.tooling.executor import execute_tool
-
-    # Long enough for the legacy 15m rolling-window scenario to be evaluable.
-    rows = _tape(270)
-    redis = _Redis(rows)
-    marks = {"value": "100.00"}
-
-    async def read(namespace, **kwargs):
-        if namespace == "derivatives.latest":
-            return {"futures": {"funding": {"mark_price": marks["value"]}}}
-        return await _Redis.read(redis, namespace, **kwargs)
-
-    redis.read = read
-
-    async def run():
-        async with cycle_replay_tape():
-            first, receipt = await execute_tool(
-                redis, "calc.forward.scenario",
-                {"symbol": "BTCUSDT", "venue": "spot", "horizon_ms": 5000,
-                 "targets": ["101.0"], "invalidations": ["99.0"]},
-                venue="spot",
-            )
-            assert first is not None, receipt
-            assert first["anchor_source"] == "microstructure_mid"
-            assert first["anchor_ts_ms"] == rows[-1]["current"]["exchange_ts_ms"]
-            price = first["spot_price"]
-            marks["value"] = "123.45"
-            second, _ = await execute_tool(
-                redis, "calc.forward.scenario",
-                {"symbol": "BTCUSDT", "venue": "spot", "horizon_ms": 5000,
-                 "targets": ["101.0"], "invalidations": ["99.0"]},
-                venue="spot",
-            )
-            assert second is not None and second["spot_price"] == price
-
-    asyncio.run(run())
-
-
-def test_live_runner_refuses_stale_capture_before_engine_or_model(monkeypatch):
-    import time
-    from types import SimpleNamespace
-    from unittest.mock import AsyncMock
-    from market_service.nooa_harness import inference_runner
-
-    now = time.time_ns() // 1_000_000
-    settings = SimpleNamespace(
-        symbols=("SOLUSDT",), venue="futures", redis_url="test",
-        redis_key_prefix="test", redis_stream_maxlen=10,
-        micro_live_gate=True, micro_live_quote_max_age_ms=10_000,
-        micro_live_status_max_age_ms=20_000,
-    )
-
-    class Probe:
-        async def read(self, namespace, **kwargs):
-            if namespace == "poller.active":
-                return ["SOLUSDT"]
-            if namespace == "micro.status":
-                return {"state": "running", "updated_at_ms": now}
-            if namespace == "micro.events":
-                return [{"current": {"exchange_ts_ms": now - 60_000},
-                         "source_quality": "exact_feed"}]
-            return None
-
-        async def close(self):
-            return None
-
-    monkeypatch.setattr(inference_runner.Settings, "from_env", lambda: settings)
-    monkeypatch.setattr(inference_runner, "RedisRuntimeStore", lambda *_: Probe())
-    build = AsyncMock(side_effect=AssertionError("engine must not be built"))
-    monkeypatch.setattr(inference_runner, "_build_engine", build)
-    result = asyncio.run(inference_runner.run_inference_once(
-        "SOLUSDT", venue="futures", force=True))
-    assert result["status"] == "refused" and result["reason"] == "quote_stale"
-    build.assert_not_awaited()
-
-
-def test_answer_marks_expired_forecast_and_exposes_target_hypothesis():
-    from market_service.nooa_harness.engine.core.answer import (
-        answer_inputs_from_record, compose_answer_structured, render_answer,
-    )
-
-    record = {
-        "symbol": "SOLUSDT", "venue": "futures", "status": "provisional",
-        "interpretation": {"summary": "A historical estimate.", "limitations": [],
-                           "confidence": "low"},
-        "run_record": {"deterministic_state": {"acquisition": {
-            "forecast_validity": {"status": "expired", "as_of_ms": 1,
-                                  "expires_at_ms": 2, "horizon_ms": 1},
-            "target_hypothesis": {"hypothesis_id": "target-1", "horizon": "15m",
-                                  "target_price": "101", "prediction": "abstain",
-                                  "validation_status": "unvalidated"},
-        }}},
-    }
-    inputs = answer_inputs_from_record(record)
-    structured = compose_answer_structured(*inputs)
-    text = render_answer(structured)
-    assert "validity window ended before this answer was completed" in text
-    assert "--- target hypothesis" in text
-    assert structured["gate_data"]["forecast_validity"]["status"] == "expired"
-    assert structured["gate_data"]["target_hypothesis"]["hypothesis_id"] == "target-1"
-
-
-def test_target_cli_builds_and_scores_offline(tmp_path):
-    from click.testing import CliRunner
-    from market_service.commands.nooa_cli_ext import command
-
-    start = 2_000_000
-    events = _events(_target_quotes(n=92, step=10_000, start=start,
-                                    path=lambda i: "101" if i == 2 else "100"))
-    tape = tmp_path / "tape.json"
-    tape.write_text(json.dumps([event.to_dict() for event in events]), encoding="utf-8")
-    runner = CliRunner()
-    built = runner.invoke(command, ["target", "build", str(tape),
-                                    "--target", "101", "--invalidation", "99",
-                                    "--horizon", "15m"])
-    assert built.exit_code == 0, built.output
-    hypothesis = json.loads(built.output)
-    assert hypothesis["prediction"] in ("abstain", "touch", "no_touch")
-    hyp_file = tmp_path / "hyp.json"
-    scored_hypothesis = _target_hypothesis(start)
-    hyp_file.write_text(json.dumps(scored_hypothesis), encoding="utf-8")
-    scored = runner.invoke(command, ["target", "score", "--hypotheses", str(hyp_file),
-                                     "--tape", str(tape)])
-    assert scored.exit_code == 0, scored.output
-    report = json.loads(scored.output)
-    assert report["scores"][0]["outcome"] == "reached"
-    assert report["groups"][0]["n_matched"] == 1
 
 
 def test_capture_gap_discards_partial_flow_and_publishes_gap_state():

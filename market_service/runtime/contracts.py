@@ -31,9 +31,10 @@ SCHEMA_VERSION_REGISTRY: dict[str, int] = {
     "interaction_budget": 1,
     "group_envelope": 1,
     "directive": 1,
-    # Engine scenario contract (nooa_harness/engine/scenario_contract.py) —
-    # ONE frozen price-target question + its prompt-authored divergence
-    # permission, carried by the controller and echoed on the artifact.
+    # Retained engine scenario contract (owner nooa_harness/engine/
+    # scenario_contract.py was retired at Stage 5, 2027-01-02) — ONE frozen
+    # price-target question + its prompt-authored divergence permission,
+    # carried by the retired controller and echoed on the artifact.
     "scenario_contract": 1,
     # Plane-governance ledger (market_service/governance/contracts.py) —
     # the worker-plane FSMs' durable verdict surface. One registry entry,

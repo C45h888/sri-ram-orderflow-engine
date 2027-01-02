@@ -1,8 +1,7 @@
 """Interaction-plane segments — the one vocabulary for inner + outer models.
 
-Inner engine (``inference/tooling/registry.py``) and the operator CLI
-(``commands/nooa_cli_ext.py``) import this table. Adding a plane means
-adding a row here — never a new flag family.
+The interaction-plane parsing and prompt layers import this table. Adding a
+plane means adding a row here — never a new flag family.
 """
 
 from __future__ import annotations

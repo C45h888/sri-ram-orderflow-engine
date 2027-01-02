@@ -1,19 +1,27 @@
 # Runtime Conformity Doctrine — OO Agent vs Hermes Shell
 
 Status: **CURRENT.** This file is the single source of truth for the runtime
-split as running now (2026-12-15). When this file conflicts with an older
+split as running now (2027-01-02). When this file conflicts with an older
 doc, this file wins. Older docs are kept for provenance but must carry a
 `SUPERSEDED` / `HISTORICAL` banner that points here.
 
 The [Hermes migration contract](HERMES_MIGRATION_CONTRACT.md) describes the
-target after OOAgent retirement. It does not change the currently deployed
-boundaries below.
+target after OOAgent retirement. Stage 5 (remove the old runtime) is complete
+in the repository (2027-01-02): Runtime A below is **RETIRED** — its source
+package, `ooagent` service, `./nooa`/`nooa-market` mount, `nooa`/`nooa-cli`
+dependencies and NOOA credential fallback are deleted. Runtime B and the
+deterministic worker planes are the surviving runtime; retained legacy data
+stays closed (§2). This is repo-side retirement only: deployment cutover,
+store retention and credential rotation remain operator decisions.
 
 ## 1. The two runtimes (plus one deferred)
 
 ### Runtime A — OO Agent (`market_service/nooa_harness/` + `ooagent` service)
 
-The inference owner. The ONLY thing that runs calculations-to-answer.
+**Status: RETIRED (Stage 5, 2027-01-02).** The package, service, CLI mount,
+SDK dependencies and credential fallback were removed. The historical
+description below records what the retired runtime did; nothing in the tree
+runs it, imports it or reads its credentials.
 
 - Entry: `inference_runner.run_inference_once()` — one `WakeEnvelope` -> one
   cycle. No loop, no worker, no chat. CLI `market inference run/answer/read`
@@ -116,9 +124,11 @@ doc is a bug.
 
 ## 2. The semantic boundary (no shared inference work)
 
-1. Inference authority belongs SOLELY to Runtime A. Hermes never consumes
-   `inference.*` / `canonical_output`, never triggers a cycle, never writes
-   memory/governance/telemetry.
+1. Inference authority belonged to Runtime A. With Runtime A retired
+   (Stage 5) there is no inference owner in the live runtime. Hermes never
+   consumes `inference.*` / `canonical_output`, never triggers a cycle,
+   never writes memory/governance/telemetry; the retained legacy data stays
+   closed.
 2. Interaction authority belongs SOLELY to Runtime B. OO never serves chat,
    Telegram, web Q&A, or multi-turn dialogue. Its CLI returns one frozen
    answer document per invocation.
@@ -129,16 +139,20 @@ doc is a bug.
    `surface.require_readable()` + PG role + Redis ACL + `internal: true`
    networks are the boundary. Prompt text is UX.
 
-Code proof (re-verified 2026-12-15):
+Code proof (re-verified 2027-01-02, Stage 5 retirement):
 
-- `nooa_harness/` holds zero `hermes` / `MARKET_PROBE_URL` /
-  `runtime.probe|surface|history` imports; shell holds zero
-  `nooa_harness` / `DATABASE_URL` / `REDIS_URL` references outside comments.
-- `docker-compose.yml` (post-consolidation 2026-12-16): `ooagent` on default
-  net with RW creds; `calculation` on `[default, toolplane]` with RW worker
-  creds + the door's reader creds, and distinct listener aliases on the two
-  networks; `hermes` on `toolplane+egress+computeplane`, with no store URL; no
-  `market-probe`, `microstructure-capture`,
+- The `nooa_harness/` package, `ooagent` service, `./nooa` launcher,
+  `nooa-market` script, `nooa`/`nooa-cli` dependencies and `NOOA_*` env
+  bindings are deleted; `market_service/runtime/tooling/` owns the extracted
+  replay/tool dispatch seam (memory tools excised) and
+  `market_service/runtime/freshness.py` owns `evaluate_freshness`; shell
+  holds zero `nooa_harness` / `DATABASE_URL` / `REDIS_URL` references outside
+  comments.
+- `docker-compose.yml` (post-Stage-5): `ooagent` removed; `calculation` on
+  `[default, toolplane]` with RW worker creds + the door's reader creds, and
+  distinct listener aliases on the two networks; `hermes` on
+  `toolplane+egress+computeplane`, with no store URL and Hermes-owned
+  `MINIMAX_API_KEY` only; no `market-probe`, `microstructure-capture`,
   `db-reader-init`, or `interpret-read` anywhere.
 
 ## 3. Documentation status convention (use these banners verbatim)
@@ -156,6 +170,13 @@ lines. No CURRENT file may cite a SUPERSEDED name (`MarketRunEnvelope`,
 `CodeActStrategy`, `--analyze` collated pipeline) as if live.
 
 ## 4. Prune / keep (explicit)
+
+**Resolved at Stage 5 (2027-01-02):** the `ARCHITECTURE.md` invocation-plane
+keep item, the `nooa_harness/README.md` rewrite item, the `docker-compose.yml`
+comment rewrite item, and the `STATE_CHARTER_SPEC.md` SpecialistReport
+jurisdiction fix below are superseded by the retirement; the Invocation
+plane passage and `docs/NOOA_RUNTIME_AUDIT.md` now carry `Status: HISTORICAL.`
+banners, and `nooa_harness/` no longer exists.
 
 Keep as CURRENT (this file wins on conflict; fix cross-refs only):
 
@@ -216,11 +237,15 @@ segregated from runtime authority per `SYSTEM_AUDIT_LATEST.md` §A-06.
 ## 5. Conformity checks (run after every split edit)
 
 ```bash
+# retired runtime absent from the runtime tree (only the negative preflight
+# guard in scripts/hermes_phase33_staging.py may mention NOOA_API_KEY)
+rg -n "nooa_harness|nooa_cli|ooagent|NOOA_API_KEY|NOOA_MODEL" market_service hermes \
+  docker-compose.yml Dockerfile requirements.txt pyproject.toml || true
 # code boundary still holds
-rg -n "MARKET_PROBE_URL|from hermes|runtime\.probe|runtime\.surface" market_service/nooa_harness || true
+rg -n "MARKET_PROBE_URL|from hermes|runtime\.probe|runtime\.surface" market_service || true
 rg -n "DATABASE_URL|REDIS_URL|nooa_harness|canonical_output" hermes --glob '!profile/HERMES.md' || true
 # docs no longer present retired names as live (CURRENT files only)
-rg -n "MarketRunEnvelope|SpecialistReport|CodeActStrategy|GROUP_MAP|GroupEnvelope" ARCHITECTURE.md docs/CANONICAL_RUNTIME_DOCTRINE.md docs/NOOA_RUNTIME_AUDIT.md docs/RUNTIME_CONFORMITY.md
-# live tests
-.venv/bin/python -m pytest tests/test_probe_surface.py tests/test_probe_tools.py tests/test_hermes_profile.py -q
+rg -n "MarketRunEnvelope|SpecialistReport|CodeActStrategy|GROUP_MAP|GroupEnvelope" ARCHITECTURE.md docs/CANONICAL_RUNTIME_DOCTRINE.md docs/RUNTIME_CONFORMITY.md
+# live tests (Docker qualification image)
+python -m pytest tests/test_probe_surface.py tests/test_probe_tools.py tests/test_hermes_profile.py -q
 ```

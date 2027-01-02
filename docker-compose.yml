@@ -1,8 +1,7 @@
 # Runtime topology — ingest publishes evidence; calculation and analysis
-# workers publish projections. OOAgent runs one-shot inference on the default
-# network. Hermes uses the read probe on toolplane and an isolated Python
-# service on computeplane. The probe shares the calculation process, not its
-# control-plane listener.
+# workers publish projections. Hermes uses the read probe on toolplane and an
+# isolated Python service on computeplane. The probe shares the calculation
+# process, not its control-plane listener.
 x-redis-writer: &redis-writer
   REDIS_URL: redis://market_writer@redis:6379/0
   REDIS_WRITER_PASSWORD_FILE: /run/secrets/redis_writer_password
@@ -167,52 +166,6 @@ services:
     # in .env to opt back into supervised restarts.
     restart: ${RESTART_POLICY:-no}
 
-  # OOAgent container — the interaction plane inside docker. The OO
-  # inference engine (market_service.nooa_harness.engine.InferenceEngine)
-  # lives here and completes all task-directed cycles + artifact reads.
-  # One-shot; the wake plane was retired. Use via:
-  #   docker compose run --rm ooagent market inference run SOLUSDT --venue futures --json
-  # Operator reads/controls and exact archives use the owning service commands
-  # in docs/HERMES_MIGRATION_STAGE2.md. The legacy mount remains for rollback.
-  ooagent:
-    build: .
-    image: crypto-ai-anal-ooagent:latest
-    user: "marketflow"
-    entrypoint: ["python", "-m", "market_service.commands.nooa_cli"]
-    cpus: ${OOAGENT_CPUS:-0.75}
-    mem_limit: ${OOAGENT_MEM_LIMIT:-1024m}
-    env_file:
-      - path: ${RUNTIME_ENV_FILE:-.env}
-        required: false
-    environment:
-      <<: *redis-writer
-      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-marketflow}
-      REDIS_KEY_PREFIX: ${REDIS_KEY_PREFIX:-marketflow}
-      REDIS_STREAM_MAXLEN: ${REDIS_STREAM_MAXLEN:-1200}
-      SYMBOLS: ${SYMBOLS:-${MICROSTRUCTURE_SYMBOL:-SOLUSDT}}
-      MICROSTRUCTURE_VENUE: ${MICROSTRUCTURE_VENUE:-futures}
-      # Worker fire-ticks are requested from the calculation plane, never run
-      # here. Requires `docker compose up -d calculation`.
-      CALC_CONTROL_URL: ${CALC_CONTROL_URL:-http://calculation-control:${CALC_CONTROL_PORT:-8041}}
-      LOG_LEVEL: ${LOG_LEVEL:-INFO}
-      NOOA_MODEL_PROVIDER: ${NOOA_MODEL_PROVIDER:-openai}
-      NOOA_MODEL_NAME: ${NOOA_MODEL_NAME:-}
-      NOOA_MODEL_BASE_URL: ${NOOA_MODEL_BASE_URL:-}
-      NOOA_MODEL_TEMPERATURE: ${NOOA_MODEL_TEMPERATURE:-0.2}
-      NOOA_API_KEY: ${NOOA_API_KEY:-}
-      NOOA_SESSION_ID: ${NOOA_SESSION_ID:-}
-    secrets:
-      - redis_writer_password
-    depends_on:
-      redis:
-        condition: service_healthy
-      postgres:
-        condition: service_healthy
-      db-init:
-        condition: service_completed_successfully
-
-    restart: "no"
-
   # CALCULATION CONTAINER — owns substrate workers; also hosts the read probe.
   # Two aiohttp sites bind distinct network addresses selected by scoped aliases:
   # control on `default`, read probe on `toolplane`. Host-loopback publication
@@ -372,10 +325,9 @@ services:
       HERMES_GID: "10000"
       HERMES_MODEL: ${HERMES_MODEL:-MiniMax-M3.1-Flash}
       HERMES_PROVIDER: ${HERMES_PROVIDER:-minimax}
-      # Same credential the runtime already uses — no new vendor.
-      # Hermes-owned minimax binding; the NOOA key is a temporary fallback
-      # during migration (Stage 5 removes it).
-      MINIMAX_API_KEY: ${HERMES_MINIMAX_API_KEY:-${NOOA_API_KEY:-}}
+      # Hermes-owned minimax binding. The NOOA key fallback was removed at
+      # Stage 5 (old runtime retired).
+      MINIMAX_API_KEY: ${HERMES_MINIMAX_API_KEY:-}
       # Task-model route: the OpenRouter aggregator selected by
       # HERMES_MODEL/HERMES_PROVIDER. Runtime env only — never baked into
       # the image or persisted on the profile volume.

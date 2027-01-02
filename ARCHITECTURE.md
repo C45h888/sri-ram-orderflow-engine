@@ -1,12 +1,16 @@
 # Market Flow — Phase 1 Architecture
 
 Status: CONFORMITY SPLIT — see `docs/RUNTIME_CONFORMITY.md` (CURRENT).
-Governing: `docs/CANONICAL_RUNTIME_DOCTRINE.md` + `docs/NOOA_RUNTIME_AUDIT.md`
-(InferenceEngine + canonical_output + answer). `docs/NOOA_HARNESS_ARCHITECTURE.md`
-is SUPERSEDED. §§Runtime topology / Calculation-model groups / Specialized group
-envelopes below that present `pipeline.run_cycle`, `GROUP_MAP`, `GroupEnvelope`,
-suite four-specialists+controller as live are HISTORICAL; the Invocation-plane
-passage (`inference_runner.run_inference_once`) is CURRENT.
+Governing: `docs/CANONICAL_RUNTIME_DOCTRINE.md` (CURRENT).
+**Stage 5 (2027-01-02):** the OO/NOOA runtime is RETIRED — `nooa_harness/`,
+the `ooagent` service, the `./nooa` CLI mount and the `nooa` SDK are
+deleted. Every passage below that presents `pipeline.run_cycle`, `suite`,
+`inference_runner`, the Invocation plane, `GROUP_MAP` / `GroupEnvelope`, or
+the four-specialists+controller suite as live is HISTORICAL; the surviving
+runtime is the ingest / calculation / analysis / governance workers plus the
+Hermes shell described in `docs/RUNTIME_CONFORMITY.md`.
+`docs/NOOA_RUNTIME_AUDIT.md` and `docs/NOOA_HARNESS_ARCHITECTURE.md` are
+historical records.
 
 ## Goal
 

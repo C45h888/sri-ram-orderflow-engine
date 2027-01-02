@@ -1,8 +1,14 @@
 # NOOA runtime audit: hard track and answer delivery
 
+**Status: HISTORICAL (Stage 5, 2027-01-02).** This audits the retired OO/NOOA
+runtime (`market_service/nooa_harness/`, the `ooagent` service, the `./nooa` /
+`nooa-market` CLI mount), all deleted at Stage 5. Current runtime authority is
+[docs/RUNTIME_CONFORMITY.md](RUNTIME_CONFORMITY.md). "What runs today" below
+reads as "what the retired runtime ran"; nothing here is live.
+
 This describes the Python runtime behind the `ooagent` process and the `nooa market inference` command. It is not the older analyst-suite design or a CodeAct implementation.
 
-## What runs today
+## What ran before retirement
 
 1. **Host:** `market_service/commands/nooa_cli.py` mounts the project's commands into the NOOA CLI. `market inference run` enters `nooa_harness/inference_runner.py`, resolves captured symbol/venue, opens stores and an LLM client, and invokes one wake/cycle. It is not an autonomous worker that wakes itself.
 2. **Outer loop:** `engine/core/runner.py::OUTER_SEQUENCE` runs wake → comprehension → plan-bound acquisition → evidence → reasoning → validation → output. Comprehension freezes a task plan (with one optional assessment); acquisition builds a deterministic digest. The model then asks for registered tools in JSON. `engine/core/driver.py`, `engine/controller.py`, the registry, and the FSM decide which calls run and record outcomes. The LLM cannot execute arbitrary Python in this runtime.
