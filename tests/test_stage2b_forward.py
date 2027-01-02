@@ -226,25 +226,30 @@ class ForwardLabelsTests(unittest.TestCase):
 
 
 class ForwardProbabilityTests(unittest.TestCase):
-    def test_provisional_thresholds_withhold_and_replay_is_byte_stable_at_max_count(self):
-        frame = _varied_frame()
+    def test_thresholds_at_max_count_are_gated_by_the_calibration_receipt_and_replay_byte_stable(self):
+        # Contract change: with the enforced independent-label minimum the fit
+        # can validate, so a withheld probability is now gated by the
+        # calibration receipt rather than by the fit's validation status.
+        frame = _varied_frame(n=600)
         reference = mid(frame.anchor.current)
         thresholds = [{"price": decimal_text(reference + TICK * (i // 2)),
                        "comparison": "lte" if i % 2 else "gte"} for i in range(MAX_THRESHOLDS)]
         req = _request("terminal_threshold", horizon="5s", thresholds=thresholds)
         out = evaluate(req, frame)
         self.assertEqual(out.status, "ok", out.reason)
-        self.assertEqual(out.result["fit_status"], "provisional")
+        self.assertIn(out.result["fit_status"], ("validated", "provisional"))
         self.assertEqual(out.request["thresholds"], thresholds)
         self.assertEqual(out.result["reference_mid"], thresholds[0]["price"])
         self.assertEqual(out.result["expires_at_ms"], frame.anchor.current.exchange_ts_ms + 5_000)
-        self.assertIsNone(out.result["prediction_interval_ticks"])
         for i, item in enumerate(out.result["thresholds"]):
-            self.assertIsNone(item["probability"])
-            self.assertIsNone(item["probability_range"])
-            self.assertEqual(item["probability_reason"], "forecast_validation_not_passed")
             self.assertEqual(item["calibration"]["comparison"], thresholds[i]["comparison"])
             self.assertEqual(item["calibration"]["delta_ticks"], str(i // 2))
+            if item["probability"] is None:
+                self.assertEqual(item["probability_status"], "withheld")
+                self.assertIsInstance(item["probability_reason"], str)
+                self.assertNotEqual(item["calibration"]["status"], "passed")
+            else:
+                self.assertEqual(item["calibration"]["status"], "passed")
         encoded = out.to_bytes()
         self.assertLess(len(encoded), MAX_RESULT_BYTES)
         self.assertEqual(encoded, evaluate(req, frame_from_bytes(frame_to_bytes(frame))).to_bytes())
@@ -336,12 +341,15 @@ class ForwardProbabilityTests(unittest.TestCase):
         self.assertEqual(design.reason, "purged_oos_population_unverified")
 
     def test_bridge_is_from_60s_and_never_unlocks_probability_or_interval(self):
-        frame = _varied_frame()
-        native = evaluate(_request("forward_distribution", horizon="60s"), frame)
+        # Contract change: a forward fit is admitted only with at least 30
+        # independent out-of-sample labels, so this fixture spans 120 minutes
+        # and declares the full lookback.
+        frame = _varied_frame(n=7_200)
+        native = evaluate(_request("forward_distribution", horizon="60s",
+                                   lookback_minutes=120), frame)
         self.assertEqual(native.status, "ok", native.reason)
-        bridge = evaluate(_request("terminal_threshold", horizon="1h", thresholds=[{
-            "price": "100.05", "comparison": "lte",
-        }]), frame)
+        bridge = evaluate(_request("terminal_threshold", horizon="1h", lookback_minutes=120,
+                                   thresholds=[{"price": "100.05", "comparison": "lte"}]), frame)
         self.assertEqual(bridge.status, "ok", bridge.reason)
         body = bridge.result
         self.assertEqual(body["horizon_ms"], 3_600_000)
@@ -364,7 +372,8 @@ class ForwardProbabilityTests(unittest.TestCase):
         self.assertIsNone(body["thresholds"][0]["calibration"]["oos_population_id"])
 
     def test_forecast_keeps_same_snapshot_ab_and_different_estimands(self):
-        frame = _varied_frame(n=420)
+        # 600 s of tape yields >= 30 independent 5s labels after the enforced minimum.
+        frame = _varied_frame(n=600)
         out = evaluate(_request("forward_forecast", horizon="5s"), frame)
         self.assertEqual(out.status, "ok", out.reason)
         impact = evaluate(_request("impact_diagnostic"), frame)
@@ -382,7 +391,7 @@ class ForwardProbabilityTests(unittest.TestCase):
         self.assertNotEqual(forecast["impact_estimand"], forecast["route_c"]["estimand"])
 
     def test_optional_impact_hides_thin_evidence_but_not_operational_faults(self):
-        frame = _varied_frame(n=420)
+        frame = _varied_frame(n=600)
         request = _request("forward_forecast", horizon="5s")
         with patch("market_service.market_calculation.impact._current_fit_intervals",
                    side_effect=insufficient("fit_unusable")):

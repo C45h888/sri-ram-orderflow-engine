@@ -35,6 +35,10 @@ from .operation import Operation, RunContext, insufficient
 
 MAX_THRESHOLDS = 8
 PAIR_DETAIL_LIMIT = 8
+# A residual scale below a thousandth of a tick cannot be observed on this
+# price grid. Such a fit is numerically degenerate: it would publish a
+# zero-width interval and an exact probability.
+MIN_RESIDUAL_STD_TICKS = Decimal("0.001")
 _HORIZONS = {**NATIVE_HORIZONS_MS, **LONG_HORIZONS_MS}
 _TERMINAL_COMPARISONS = ("gte", "lte")
 _ESTIMAND = "conditional_terminal_midpoint_displacement"
@@ -219,7 +223,48 @@ def _estimable_fit(population: ForwardPopulation, horizon_ms: int) -> ForwardFit
     if fit.estimation_status != "fitted":
         raise insufficient("fit_unusable", fit_status=fit.status, observations=fit.n_obs,
                            minimum_observations=MIN_OBSERVATIONS, labels=population.label_summary(horizon_ms))
+    _guard_degenerate(fit)
+    _guard_independent_labels(fit)
     return fit
+
+
+def _guard_degenerate(fit: ForwardFit) -> None:
+    """Refuse a numerically degenerate fit instead of reporting certainty.
+
+    A residual scale below a thousandth of a tick cannot be observed on this
+    grid; it would publish a zero-width band and an exact probability.
+    """
+    diagnostic = fit.numerical_diagnostics
+    residual_text = fit.resid_std
+    try:
+        residual = Decimal(residual_text) if residual_text is not None else None
+    except (ArithmeticError, TypeError, ValueError):
+        residual = None
+    rank = diagnostic.get("rank")
+    if (residual is None or not residual.is_finite() or residual < MIN_RESIDUAL_STD_TICKS
+            or not isinstance(rank, int) or rank < 1):
+        raise insufficient(
+            "degenerate_fit", fit_id=fit.fit_id, horizon_ms=fit.horizon_ms,
+            resid_std_ticks=residual_text, floor_ticks=decimal_text(MIN_RESIDUAL_STD_TICKS),
+            rank=rank, dropped_features=list(diagnostic.get("dropped_features", ())),
+        )
+
+
+def _guard_independent_labels(fit: ForwardFit) -> None:
+    """Enforce the independent out-of-sample label minimum on every fit.
+
+    Overlapping anchors inflate ``observations``; only the disjoint holdout
+    counts. Below the minimum the fit is not admissible evidence, so the
+    operation refuses instead of returning an unvalidated model.
+    """
+    available = fit.numerical_diagnostics.get("n_oos_nonoverlapping")
+    if not isinstance(available, int) or available < MIN_OOS_OBSERVATIONS:
+        raise insufficient(
+            "insufficient_independent_labels", fit_id=fit.fit_id, horizon_ms=fit.horizon_ms,
+            required=MIN_OOS_OBSERVATIONS,
+            available=available if isinstance(available, int) else 0,
+            observations=fit.n_obs,
+        )
 
 
 def _run_fit(request: ForwardFitRequest, ctx: RunContext) -> dict[str, Any]:
@@ -518,9 +563,9 @@ OPERATIONS: tuple[Operation, ...] = (
     Operation(ForwardPairsRequest, lambda body: _parse_horizon(body, ForwardPairsRequest, native=True),
               _run_pairs, "forward-pairs-v2", MAX_FORWARD_ROWS),
     Operation(ForwardFitRequest, lambda body: _parse_horizon(body, ForwardFitRequest, native=True),
-              _run_fit, "forward-fit-v2", MAX_FORWARD_ROWS),
+              _run_fit, "forward-fit-v3", MAX_FORWARD_ROWS),
     Operation(ForwardDistributionRequest, lambda body: _parse_horizon(body, ForwardDistributionRequest, native=False),
-              _run_distribution, "forward-distribution-v2", MAX_FORWARD_ROWS),
-    Operation(ForwardForecastRequest, _parse_forecast, _run_forecast, "forward-forecast-v2", MAX_FORWARD_ROWS),
-    Operation(TerminalThresholdRequest, _parse_terminal, _run_terminal, "terminal-threshold-v2", MAX_FORWARD_ROWS),
+              _run_distribution, "forward-distribution-v3", MAX_FORWARD_ROWS),
+    Operation(ForwardForecastRequest, _parse_forecast, _run_forecast, "forward-forecast-v3", MAX_FORWARD_ROWS),
+    Operation(TerminalThresholdRequest, _parse_terminal, _run_terminal, "terminal-threshold-v3", MAX_FORWARD_ROWS),
 )
