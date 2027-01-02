@@ -199,6 +199,16 @@ def compute_bid_tiers(bids: list[list[float]] | list[tuple[float, float]]) -> di
     return out
 
 
+def _mega_limit(config: TierConfig | None, legacy: float | None) -> tuple[float | None, Decimal]:
+    """Resolve the USD or legacy quantity cutoff identically for both views."""
+    usd = config.mega_usd if config is not None else None
+    cutoff = usd if usd is not None else legacy if legacy is not None else _BID_TIER_THRESHOLDS[0][1]
+    limit = Decimal(str(cutoff))
+    if not limit.is_finite() or limit < 0:
+        raise ValueError("mega threshold must be finite and non-negative")
+    return usd, limit
+
+
 def bid_tier_balance(
     bids: list[list[float]] | list[tuple[float, float]],
     asks: list[list[float]] | list[tuple[float, float]],
@@ -230,9 +240,7 @@ def bid_tier_balance(
     Legacy source: institutional_buyers.py:167-171 (institutional bid vs ask balance).
     """
     bids_p, asks_p = _levels(bids), _levels(asks)
-    usd = tier_config.mega_usd if tier_config is not None else None
-    limit = Decimal(str(usd if usd is not None else
-                        _BID_TIER_THRESHOLDS[0][1] if mega_threshold is None else mega_threshold))
+    usd, limit = _mega_limit(tier_config, mega_threshold)
     bias = Decimal(str(bias_threshold))
     if not bias.is_finite() or bias <= 0:
         raise ValueError("bias threshold must be finite and positive")
@@ -280,9 +288,7 @@ def mega_at_keystone(
     """
     if tol < 0:
         raise ValueError("tol must be non-negative")
-    usd = tier_config.mega_usd if tier_config is not None else None
-    limit = Decimal(str(usd if usd is not None else
-                        _BID_TIER_THRESHOLDS[0][1] if threshold is None else threshold))
+    usd, limit = _mega_limit(tier_config, threshold)
     center, width = Decimal(str(keystone_price)), Decimal(str(tol))
     with localcontext(ARITHMETIC):
         parsed = [(p, q) for p, q in _levels(bids) if abs(p - center) <= width

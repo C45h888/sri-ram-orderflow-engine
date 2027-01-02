@@ -9,11 +9,11 @@ list); deterministic and bias-free.
 from __future__ import annotations
 
 import math
-from bisect import bisect_right
 from collections.abc import Iterable, Sequence
 from decimal import Decimal, ROUND_FLOOR, localcontext
 from typing import Any
 
+from market_service.microstructure.book_depth import BookDepth
 from market_service.microstructure.fitting_common import ARITHMETIC
 from market_service.microstructure.tick import band_edges
 
@@ -34,16 +34,6 @@ def _pairs(levels: Iterable[Sequence[float]] | None) -> list[tuple[float, float]
 def wall_imbalance(levels: Iterable[Sequence[float]], lo: float, hi: float) -> float:
     """Unnormalized one-sided quantity in the closed price interval."""
     return math.fsum(q for p, q in _pairs(levels) if lo <= p <= hi)
-
-
-def _band_quantities(levels: Iterable, edges: list[float]) -> list[float]:
-    amounts = [Decimal(0)] * (len(edges) - 1)
-    with localcontext(ARITHMETIC):
-        for price, qty in _pairs(levels):
-            index = bisect_right(edges, price) - 1
-            if 0 <= index < len(amounts):
-                amounts[index] += Decimal(str(qty))
-    return [float(q) for q in amounts]
 
 
 def _range_totals(grid: dict) -> tuple[float, float, float]:
@@ -79,15 +69,17 @@ def range_imbalance(
         first = ((center - half) / step).to_integral_value(rounding=ROUND_FLOOR)
         edges = band_edges(first * step, center + half, step)
     lo, hi = edges[0], edges[-1]
-    bids = _band_quantities(book.get("bids") or (), edges)
-    asks = _band_quantities(book.get("asks") or (), edges)
+    bids = BookDepth(_pairs(book.get("bids"))).bands(edges)
+    asks = BookDepth(_pairs(book.get("asks"))).bands(edges)
     bands = []
-    for i, (bq, aq) in enumerate(zip(bids, asks)):
-        total = bq + aq
-        bands.append({
-            "lo": edges[i], "hi": edges[i + 1], "bid_qty": bq, "ask_qty": aq,
-            "imbalance": (bq - aq) / total if total > 0 else 0.0,
-        })
+    with localcontext(ARITHMETIC):
+        for i, (bid, ask) in enumerate(zip(bids, asks, strict=True)):
+            total = bid.qty + ask.qty
+            bands.append({
+                "lo": edges[i], "hi": edges[i + 1], "bid_qty": float(bid.qty),
+                "ask_qty": float(ask.qty),
+                "imbalance": float((bid.qty - ask.qty) / total) if total > 0 else 0.0,
+            })
     sum_imb = math.fsum(row["imbalance"] for row in bands)
 
     return {

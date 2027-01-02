@@ -1,7 +1,8 @@
 """Exact grid ties and half-open range accounting, independent of the ambient context."""
 
-from decimal import ROUND_UP, localcontext
+from decimal import Decimal, Inexact, ROUND_UP, localcontext
 import math
+from random import Random
 
 import pytest
 
@@ -9,12 +10,18 @@ from market_service.calculations.substrates.anchors import derive_round_anchors
 from market_service.calculations.substrates.delta import (
     delta_variable, multi_timeframe_delta, range_imbalance,
 )
-from market_service.calculations.substrates.density import find_keystone, zone_buy_sell, zone_ratio_grid
+from market_service.calculations.substrates.density import (
+    find_keystone, rolling_density, zone_buy_sell, zone_depth, zone_ratio_grid,
+)
+from market_service.calculations.substrates.ladders import (
+    absorption_ladder, ask_wall_ladder, keystone_bid_stack,
+)
 from market_service.calculations.substrates.migration import (
     hourly_keystone_migration, keystone_cycle_migration,
 )
 from market_service.calculations.substrates.tape import price_bucketed_flow
 from market_service.calculations.substrates.volume_profile import build_volume_profile
+from market_service.microstructure.book_depth import BookDepth
 
 
 @pytest.mark.parametrize("price, expected", [(1.025, 1.0), (1.075, 1.1), (1.07499999, 1.05)])
@@ -33,7 +40,8 @@ def test_price_bucket_agreement(price, expected):
 def test_keystone_step_threshold_is_strict_on_both_sides():
     prices = [100, 100.20, 100, 100.25, 100]
     cycles = [{"cycle_ts": str(i), "keystone_price": p} for i, p in enumerate(prices)]
-    prints = [{"ts": i * 3_600_000, "qty": 1, "price": p} for i, p in enumerate(prices)]
+    prints = [{"ts": i * 3_600_000, "qty": 1, "price": p, "is_buyer_maker": False}
+              for i, p in enumerate(prices)]
     for rows in (keystone_cycle_migration(cycles)["cycles"], hourly_keystone_migration(prints)["hourly"]):
         assert [r["migration"] for r in rows] == [None, "FLAT", "FLAT", "UP", "DOWN"]
 
@@ -44,11 +52,87 @@ def test_keystone_retains_the_first_level_of_a_stream():
     assert find_keystone(iter(bids), 100) == find_keystone(bids, 100)
 
 
+def test_equal_windows_retain_first_quote_and_first_hourly_buy_level():
+    bids = [(99.95, .3), (99.8, .1), (99.79, .2)]
+    assert find_keystone(iter(bids), 100, width=.05)["keystone"] == 99.95
+    assert [row["price"] for row in rolling_density(bids, .05, "bid")] == [99.95, 99.8, 99.79]
+    prints = [dict(ts=1, price=p, qty=q, is_buyer_maker=False)
+              for p, q in [(100, .3), (101, .1), (101, .2)]]
+    hour = hourly_keystone_migration(prints)["hourly"][0]
+    assert (hour["keystone"], hour["buy_vol"]) == (100, .6)
+    with pytest.raises(ValueError):
+        hourly_keystone_migration([dict(ts=1, price=100, qty=1)])
+
+
+def test_equal_decimal_depth_and_exact_notionals_across_views():
+    levels = [(1.03, .1), (1.01, .2)]
+    book = {"bids": levels, "asks": [(1.04, .3)]}
+    with localcontext(prec=3, rounding=ROUND_UP):
+        zone = zone_ratio_grid(book, 1, 1)[0]
+        assert (zone["bid_qty"], zone["ratio"], zone["net"]) == (.3, 1, 0)
+        depth = zone_depth(book, 1, 1.05)
+        assert (depth["net_qty"], depth["bid_notional"], depth["net_notional"]) == (0, .305, -.007)
+        assert absorption_ladder(levels, 2)[-1]["cum_qty"] == .3
+        ladder = ask_wall_ladder(levels, 1, hi_limit=1)
+        assert (ladder["total_qty"], ladder["total_notional"]) == (.3, .305)
+        delta = range_imbalance(book, 1, half_range=.01, band_step=.05)
+        assert delta["bands"][-1]["imbalance"] == 0
+
+
+def test_keystone_below_at_above_are_disjoint_including_sub_cent_prices():
+    levels = [(1.00001, .1), (1, .2), (.99999, .3)]
+    stack = keystone_bid_stack(levels, 1)
+    assert [[row["price"] for row in stack[key]] for key in ("below", "at", "above")] == [
+        [.99999], [1], [1.00001],
+    ]
+    assert stack["tight"]["total_qty"] == .6
+    assert stack["tight"]["total_notional"] == .599998
+
+
 def test_zone_edges_never_assign_the_lower_boundary_to_the_previous_zone():
     rows = zone_ratio_grid({"bids": [(1.1, 5)], "asks": [(1.1, 2)]}, 1, 1.15)
     assert [r["bid_qty"] for r in rows] == [0, 0, 5, 0]
     assert [r["hi"] for r in rows] == [1.05, 1.1, 1.15, 1.2]
     assert zone_ratio_grid({"bids": [(1, 1)]}, 1, 1)[0]["ratio"] is None
+
+
+def test_three_to_one_is_not_strictly_heavy_on_either_side():
+    for bid, ask in ((.9, .3), (.3, .9)):
+        book = {"bids": [(1, bid)], "asks": [(1.01, ask)]}
+        assert zone_ratio_grid(book, 1, 1)[0]["flag"] == ""
+
+
+def test_decimal_print_on_either_side_of_a_binary_indistinguishable_tie():
+    for price, expected in (("1.0249999999999999999", 1.), ("1.0250000000000000001", 1.05)):
+        trades = [dict(price=price, ts=1, qty=3, is_buyer_maker=False)]
+        assert price_bucketed_flow(trades)[0]["price"] == expected
+        assert hourly_keystone_migration(trades)["hourly"][0]["keystone"] == expected
+
+
+def test_depth_index_matches_integer_sums_with_unsorted_and_repeated_prices():
+    rng = Random(29122026)
+    for _ in range(100):
+        rows = [(rng.randint(95, 125), rng.randint(0, 10000)) for _ in range(rng.randrange(90))]
+        depth = BookDepth((p / 100, q / 1000) for p, q in rows)
+        edges = [1., 1.05, 1.10, 1.15, 1.20]
+        for i, total in enumerate(depth.bands(edges)):
+            start = 100 + i * 5
+            closed = depth.closed(Decimal(start) / 100, Decimal(start + 5) / 100)
+            for actual, last in ((total, start + 4), (closed, start + 5)):
+                selected = [(p, q) for p, q in rows if start <= p <= last]
+                assert actual.count == len(selected)
+                assert actual.qty * 1000 == sum(q for p, q in selected)
+                assert actual.notional * 100000 == sum(p * q for p, q in selected)
+
+
+def test_depth_index_refuses_invalid_levels_collapsed_edges_and_inexact_prefixes():
+    for bad in (float("nan"), float("inf"), -1, True):
+        with pytest.raises(ValueError):
+            BookDepth([(1, bad)])
+    with pytest.raises(ValueError):
+        list(BookDepth([]).bands([1., 1.]))
+    with pytest.raises(Inexact):
+        BookDepth([(1, 1e32), (2, 1e-32)])
 
 
 def test_delta_grid_and_totals_use_the_same_half_open_interval():

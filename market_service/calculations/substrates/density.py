@@ -12,9 +12,12 @@ from __future__ import annotations
 
 import statistics
 from collections.abc import Iterable, Sequence
-from decimal import Decimal
+from decimal import Decimal, localcontext
 from typing import Any
 
+from market_service.microstructure.book_depth import BookDepth
+from market_service.microstructure.contracts import decimal
+from market_service.microstructure.fitting_common import ARITHMETIC
 from market_service.microstructure.trade_flow import price_totals
 from market_service.microstructure.tick import band_edges, nearest_bucket, offset_price
 
@@ -31,21 +34,18 @@ def rolling_density(levels: Iterable[Sequence[float]], width: float, side: str) 
     """
     if width <= 0:
         raise ValueError("width must be positive")
-    levels = [(float(p), float(q)) for p, q in levels]
-    rows: list[dict] = []
-    for price, qty in levels:
-        if side == "bid":
-            lo, hi = offset_price(price, -width), price
-        else:
-            lo, hi = price, offset_price(price, width)
-        window = [(p, q) for p, q in levels if lo <= p <= hi]
-        rows.append({
-            "price": price, "qty": qty,
-            "window_qty": sum(q for _, q in window),
-            "notional": sum(p * q for p, q in window),
-        })
-    rows.sort(key=lambda r: r["window_qty"], reverse=True)
-    return rows
+    if side not in ("bid", "ask"):
+        raise ValueError("side must be 'bid' or 'ask'")
+    depth = BookDepth(levels)
+    step = decimal(width)
+    rows = []
+    with localcontext(ARITHMETIC):
+        for price, qty in depth.levels:
+            lo, hi = (price - step, price) if side == "bid" else (price, price + step)
+            rows.append((price, qty, depth.closed(lo, hi)))
+    rows.sort(key=lambda row: row[2].qty, reverse=True)
+    return [{"price": float(p), "qty": float(q), "window_qty": float(total.qty),
+             "notional": float(total.notional)} for p, q, total in rows]
 
 
 def top_density_windows(book: dict, width: float, side: str, top_n: int = 10) -> list[dict]:
@@ -75,33 +75,22 @@ def find_keystone(
 
     Legacy sources: deep_keystone (band ``[px-0.50, px-0.05]``), keystone_scan.
     """
-    bids = [(float(p), float(q)) for p, q in bids]
-    lo, hi = offset_price(price, lo_offset), offset_price(price, hi_offset)
-    seen: set[float] = set()
-    candidates: list[dict] = []
-    for p, q in bids:
-        center = float(p)
-        if not (lo <= center <= hi):
-            continue
-        c_round = round(center, 4)
-        if c_round in seen:
-            continue
-        seen.add(c_round)
-        lower = offset_price(center, -width)
-        window_qty = sum(bq for bp, bq in bids if lower <= bp <= center)
-        candidates.append({"price": center, "window_qty": window_qty})
-    if not candidates:
-        center = fallback if fallback is not None else lo
-    else:
-        candidates.sort(key=lambda c: c["window_qty"], reverse=True)
-        center = candidates[0]["price"]
+    depth = BookDepth(bids)
+    with localcontext(ARITHMETIC):
+        lo, hi = decimal(price) + decimal(lo_offset), decimal(price) + decimal(hi_offset)
+        step = decimal(width)
+        # max retains the first candidate in tape order on an exact tie.
+        candidates = ((p, depth.closed(p - step, p).qty) for p, _ in depth.levels if lo <= p <= hi)
+        default = (decimal(fallback) if fallback is not None else lo, Decimal(0))
+        best, qty = max(candidates, key=lambda row: row[1], default=default)
+    center = float(best)
     return {
         # ``keystone`` is the densest bid-window center; ``bid`` is the same
         # value under its intrinsic name (a buyer keystone IS a bid-side
         # defense). Downstream readers (briefing summary) read ``bid``.
         "keystone": center,
         "bid": center,
-        "window_qty": max((c["window_qty"] for c in candidates), default=0.0),
+        "window_qty": float(qty),
         "tight": {"lo": offset_price(center, -0.05), "hi": offset_price(center, 0.05)},
         "wide": {"lo": offset_price(center, -0.10), "hi": offset_price(center, 0.10)},
     }
@@ -109,19 +98,17 @@ def find_keystone(
 
 def zone_depth(book: dict, lo: float, hi: float) -> dict:
     """Aggregate bid/ask qty + notional within a price band."""
-    bids = [(float(p), float(q)) for p, q in book.get("bids", []) if lo <= float(p) <= hi]
-    asks = [(float(p), float(q)) for p, q in book.get("asks", []) if lo <= float(p) <= hi]
-    bid_qty = sum(q for _, q in bids)
-    ask_qty = sum(q for _, q in asks)
-    bid_notional = sum(p * q for p, q in bids)
-    ask_notional = sum(p * q for p, q in asks)
-    return {
-        "lo": lo, "hi": hi,
-        "bid_qty": bid_qty, "ask_qty": ask_qty,
-        "bid_notional": bid_notional, "ask_notional": ask_notional,
-        "net_qty": bid_qty - ask_qty,
-        "net_notional": bid_notional - ask_notional,
-    }
+    bounds = decimal(lo), decimal(hi)
+    bid = BookDepth(book.get("bids", [])).closed(*bounds)
+    ask = BookDepth(book.get("asks", [])).closed(*bounds)
+    with localcontext(ARITHMETIC):
+        return {
+            "lo": lo, "hi": hi,
+            "bid_qty": float(bid.qty), "ask_qty": float(ask.qty),
+            "bid_notional": float(bid.notional), "ask_notional": float(ask.notional),
+            "net_qty": float(bid.qty - ask.qty),
+            "net_notional": float(bid.notional - ask.notional),
+        }
 
 
 def significant_levels(levels: Iterable[Sequence[float]], min_qty: float) -> list[dict]:
@@ -136,18 +123,18 @@ def zone_ratio_grid(book: dict, lo: float, hi: float, step: float = 0.05) -> lis
     """Bid/ask ratio per fixed price sub-zone inside a band (keystone_scan grid)."""
     if step <= 0:
         raise ValueError("step must be positive")
-    bids = [(float(p), float(q)) for p, q in book.get("bids", [])]
-    asks = [(float(p), float(q)) for p, q in book.get("asks", [])]
-    zones: list[dict] = []
     start = nearest_bucket(lo, step)
-    edges = band_edges(Decimal(str(start)), Decimal(str(hi)), Decimal(str(step)))
-    for z, z_hi in zip(edges, edges[1:]):
-        bq = sum(q for p, q in bids if z <= p < z_hi)
-        aq = sum(q for p, q in asks if z <= p < z_hi)
-        ratio = bq / aq if aq else None
-        flag = "BID" if bq > aq * 3 else ("ASK" if aq > bq * 3 else "")
-        zones.append({"lo": z, "hi": z_hi, "bid_qty": bq, "ask_qty": aq,
-                      "net": bq - aq, "ratio": ratio, "flag": flag})
+    edges = band_edges(decimal(start), decimal(hi), decimal(step))
+    bids = BookDepth(book.get("bids", [])).bands(edges)
+    asks = BookDepth(book.get("asks", [])).bands(edges)
+    zones: list[dict] = []
+    with localcontext(ARITHMETIC):
+        for i, (bid, ask) in enumerate(zip(bids, asks, strict=True)):
+            bq, aq = bid.qty, ask.qty
+            ratio = float(bq / aq) if aq else None
+            flag = "BID" if bq > aq * 3 else ("ASK" if aq > bq * 3 else "")
+            zones.append({"lo": edges[i], "hi": edges[i + 1], "bid_qty": float(bq),
+                          "ask_qty": float(aq), "net": float(bq - aq), "ratio": ratio, "flag": flag})
     return zones
 
 

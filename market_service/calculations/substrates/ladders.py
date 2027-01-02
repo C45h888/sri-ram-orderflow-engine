@@ -13,21 +13,23 @@ from collections.abc import Iterable, Sequence
 from decimal import Decimal, localcontext
 from typing import Any
 
+from market_service.microstructure.book_depth import BookDepth
+from market_service.microstructure.contracts import decimal
 from market_service.microstructure.fitting_common import ARITHMETIC
 from market_service.microstructure.tick import band_edges
 
 
 def absorption_ladder(bids: Iterable[Sequence[float]], price: float, count: int = 15) -> list[dict]:
     """Cumulative nearest bids below price — how much passive bid is beneath."""
-    near = sorted(
-        ((float(p), float(q)) for p, q in bids if float(p) < price),
-        key=lambda level: level[0], reverse=True,
-    )
-    cum = 0.0
+    limit = decimal(price)
+    near = sorted(((decimal(p), decimal(q)) for p, q in bids if decimal(p) < limit),
+                  key=lambda level: level[0], reverse=True)
+    cum = Decimal(0)
     out: list[dict] = []
-    for p, q in near[:count]:
-        cum += q
-        out.append({"price": p, "qty": q, "cum_qty": cum})
+    with localcontext(ARITHMETIC):
+        for p, q in near[:count]:
+            cum += q
+            out.append({"price": float(p), "qty": float(q), "cum_qty": float(cum)})
     return out
 
 
@@ -43,41 +45,32 @@ def keystone_bid_stack(bids: Iterable[Sequence[float]], keystone: float,
 
     Boards are lists of ``(price, qty)`` pairs.
     """
-    bids = [(float(p), float(q)) for p, q in bids]
-    tight_lo, tight_hi = keystone - tol, keystone + tol
-    floor_lo = keystone - 6 * tol
-    above_hi = keystone + 3 * tol
-
-    tight_levels = sorted((p, q) for p, q in bids if tight_lo <= p <= tight_hi)
-    cum_qty = 0.0
-    cum_notional = 0.0
-    tight_rows: list[dict] = []
-    for p, q in tight_levels:
-        cum_qty += q
-        cum_notional += p * q
-        tight_rows.append({"price": p, "qty": q, "cum_qty": cum_qty,
-                           "cum_notional": cum_notional})
-
-    below = [{"price": p, "qty": q, "notional": p * q}
-             for p, q in sorted(bids) if floor_lo <= p < keystone]
-    k_round = round(keystone, 4)
-    exact = [{"price": p, "qty": q, "notional": p * q}
-             for p, q in sorted(bids) if round(p, 4) == k_round]
-    above = [{"price": p, "qty": q, "notional": p * q}
-             for p, q in sorted(bids) if keystone < p <= above_hi]
+    center, width = decimal(keystone), decimal(tol)
+    if width < 0:
+        raise ValueError("tol must be non-negative")
+    below, exact, above, tight = [], [], [], []
+    with localcontext(ARITHMETIC):
+        lo, hi = center - width, center + width
+        floor, ceiling = center - 6 * width, center + 3 * width
+        qty = notional = Decimal(0)
+        for p, q in sorted((decimal(p), decimal(q)) for p, q in bids):
+            if not floor <= p <= ceiling:
+                continue
+            level = {"price": float(p), "qty": float(q)}
+            section = below if p < center else above if p > center else exact
+            section.append({**level, "notional": float(p * q)})
+            if lo <= p <= hi:
+                qty += q
+                notional += p * q
+                tight.append({**level, "cum_qty": float(qty), "cum_notional": float(notional)})
 
     return {
-        "keystone": keystone,
-        "tol": tol,
+        "keystone": keystone, "tol": tol,
         "tight": {
-            "lo": tight_lo, "hi": tight_hi,
-            "levels": tight_rows,
-            "total_qty": cum_qty,
-            "total_notional": cum_notional,
+            "lo": float(lo), "hi": float(hi), "levels": tight,
+            "total_qty": float(qty), "total_notional": float(notional),
         },
-        "below": below,
-        "at": exact,
-        "above": above,
+        "below": below, "at": exact, "above": above,
     }
 
 
@@ -99,7 +92,6 @@ def ask_wall_ladder(
     """
     if step <= 0:
         raise ValueError("step must be positive")
-    asks = [(float(p), float(q)) for p, q in asks]
     # Generate edges on the decimal grid. Repeated binary increments can
     # put exact boundary prices into the preceding bucket.
     with localcontext(ARITHMETIC):
@@ -109,23 +101,20 @@ def ask_wall_ladder(
         edges = band_edges(start, limit, width)
 
     zones: list[dict] = []
-    cum_notional = 0.0
-    total_qty = 0.0
-    for z, z_hi in zip(edges, edges[1:]):
-        levels = [(p, q) for p, q in asks if z <= p < z_hi]
-        qty = sum(q for _, q in levels)
-        notional = sum(p * q for p, q in levels)
-        cum_notional += notional
-        total_qty += qty
-        zones.append({"lo": z, "hi": z_hi, "n_levels": len(levels),
-                      "qty": qty, "notional": notional,
-                      "cum_notional": cum_notional})
+    cum_notional = total_qty = Decimal(0)
+    with localcontext(ARITHMETIC):
+        for i, depth in enumerate(BookDepth(asks).bands(edges)):
+            cum_notional += depth.notional
+            total_qty += depth.qty
+            zones.append({"lo": edges[i], "hi": edges[i + 1], "n_levels": depth.count,
+                          "qty": float(depth.qty), "notional": float(depth.notional),
+                          "cum_notional": float(cum_notional)})
 
     return {
         "price": price,
         "hi_limit": float(limit),
         "step": step,
         "zones": zones,
-        "total_qty": total_qty,
-        "total_notional": cum_notional,
+        "total_qty": float(total_qty),
+        "total_notional": float(cum_notional),
     }

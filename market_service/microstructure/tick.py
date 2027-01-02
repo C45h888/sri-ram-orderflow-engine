@@ -57,7 +57,7 @@ def resolve_tick_size(symbol: str, venue: str) -> Decimal:
         ) from None
 
 
-def nearest_bucket(price: float, step: float) -> float:
+def nearest_bucket(price: float | Decimal, step: float) -> float:
     """Round a normalized price to the nearest analysis bucket, ties to even.
 
     Step is the caller's analysis width. It never overrides the venue tick.

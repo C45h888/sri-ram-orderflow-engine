@@ -15,6 +15,7 @@ from typing import Any
 
 from market_service.microstructure.fitting_common import ARITHMETIC
 from market_service.microstructure.tick import nearest_bucket
+from market_service.microstructure.trade_flow import TradeTotals
 
 
 def _direction(current: float, previous: float, width: float) -> str:
@@ -34,28 +35,28 @@ def hourly_keystone_migration(trades: Iterable[dict], bucket_size: float = 0.05,
       UP when keystone rises, DOWN when it falls, FLAT otherwise.
     Returns keys: ``hourly`` (list), ``verdict``, ``net_buckets``.
     """
-    hourly: dict[int, dict] = defaultdict(lambda: {"buy": 0.0, "sell": 0.0, "buys_by_px": defaultdict(float)})
-    for t in trades:
-        hr = (int(t["ts"]) // 3600000) * 3600000
-        d = hourly[hr]
-        qty = float(t["qty"])
-        if t.get("is_buyer_maker"):
-            d["sell"] += qty
-        else:
-            d["buy"] += qty
-            d["buys_by_px"][nearest_bucket(float(t["price"]), bucket_size)] += qty
+    hourly: dict[int, TradeTotals] = defaultdict(TradeTotals)
+    by_price: dict[int, dict[float, Decimal]] = defaultdict(dict)
+    with localcontext(ARITHMETIC):
+        for trade in trades:
+            hr = (int(trade["ts"]) // 3_600_000) * 3_600_000
+            price, qty = hourly[hr].add(trade)
+            if not trade["is_buyer_maker"]:
+                level = nearest_bucket(price, bucket_size)
+                buys = by_price[hr]
+                buys[level] = buys.get(level, Decimal(0)) + qty
 
     rows: list[dict] = []
     prev_k = None
     for hr in sorted(hourly):
         d = hourly[hr]
-        buys_by_px = d["buys_by_px"]
+        buys_by_px = by_price[hr]
         keystone = max(buys_by_px, key=buys_by_px.get) if buys_by_px else None
         direction = None
         if keystone is not None and prev_k is not None:
             direction = _direction(keystone, prev_k, width)
-        rows.append({"hour_start_ms": hr, "keystone": keystone, "buy_vol": d["buy"],
-                     "sell_vol": d["sell"], "migration": direction})
+        rows.append({"hour_start_ms": hr, "keystone": keystone, "buy_vol": float(d.buy),
+                     "sell_vol": float(d.sell), "migration": direction})
         if keystone is not None:
             prev_k = keystone
     ascending = sum(1 for r in rows if r["migration"] == "UP")

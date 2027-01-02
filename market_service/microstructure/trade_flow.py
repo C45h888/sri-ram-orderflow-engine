@@ -11,6 +11,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation, localcontext
 
+from .contracts import decimal
 from .fitting_common import ARITHMETIC
 from .tick import nearest_bucket
 
@@ -29,8 +30,8 @@ class TradeTotals:
     def add(self, trade: dict) -> tuple[Decimal, Decimal]:
         """Accumulate one print and return its price and quantity for per-print statistics."""
         try:
-            price = Decimal(str(trade["price"]))
-            qty = Decimal(str(trade["qty"]))
+            price = decimal(trade["price"])
+            qty = decimal(trade["qty"])
         except (InvalidOperation, KeyError) as exc:
             raise ValueError("trade requires numeric price and quantity") from exc
         sell = trade.get("is_buyer_maker")
@@ -71,6 +72,6 @@ def price_totals(trades: Iterable[dict], step: float) -> dict[float, TradeTotals
         raise ValueError("bucket_size must be positive")
     totals: dict[float, TradeTotals] = defaultdict(TradeTotals)
     for trade in trades:
-        level = nearest_bucket(float(trade["price"]), step)
+        level = nearest_bucket(decimal(trade["price"]), step)
         totals[level].add(trade)
     return dict(totals)
