@@ -37,8 +37,8 @@ from market_service.market_calculation.frame import (
 )
 from market_service.market_calculation.inputs import FrozenInputs
 from market_service.market_calculation.live_tools import (
-    DIAGNOSTIC_ARGUMENTS, PILOT_HORIZON, PILOT_INTERVAL_SECONDS, PILOT_SCOPE,
-    PILOT_WINDOW_MINUTES,
+    DIAGNOSTIC_ARGUMENTS, FORWARD_ARGUMENTS, PILOT_HORIZON, PILOT_INTERVAL_SECONDS,
+    PILOT_SCOPE, PILOT_WINDOW_MINUTES,
 )
 from market_service.market_calculation.operation import LiveAttestation, NonOK
 from market_service.market_calculation.registry import evaluate, input_problem
@@ -51,6 +51,10 @@ log = logging.getLogger("market_scenario_inputs")
 
 PILOT_LOOKBACK_MS = PILOT_WINDOW_MINUTES * 60_000
 FRAME_CONTEXT_MS = 60_000
+# The proven range must also cover the gap between the newest durable quote
+# (the frozen anchor) and the frame watermark, so one context window more than
+# the requested lookback is proven.
+PROOF_LOOKBACK_MS = PILOT_LOOKBACK_MS + FRAME_CONTEXT_MS
 STATUS_STALE_MS = 12_000
 CONTINUITY_TRANSITION_LIMIT = 512
 CONTINUITY_SEGMENT_LIMIT = 32
@@ -90,6 +94,47 @@ def _integrity_problem(request: ScopedRequest, exc: FrameError) -> CalculationEn
     return input_problem(request, status, "tape_integrity_failed", detail=exc.code)
 
 
+def _proven_rows(rows: list[TapeRow], proven_through_ms: int) -> list[TapeRow]:
+    """Drop quotes beyond the proven exchange time; they are not proven evidence."""
+    return [row for row in rows if _event_key(row.event)[0] <= proven_through_ms]
+
+
+def _anchor_window(
+    anchor_ms: int, proven_start_ms: int, lookback_ms: int,
+) -> tuple[int, int] | None:
+    """Calculation window ending at the frozen anchor, or None if unproven.
+
+    The anchor is the newest durable quote inside the proven range, so it can
+    lag the frame watermark. The requested lookback is measured from the
+    anchor and must stay inside the proven range.
+    """
+    window_start_ms = anchor_ms - lookback_ms
+    if window_start_ms < proven_start_ms:
+        return None
+    return window_start_ms, anchor_ms
+
+
+def _flag(name: str) -> bool:
+    return os.environ.get(name, "").strip().lower() in {"1", "true", "yes", "on"}
+
+
+
+def _proof_lookback_ms(request: ScopedRequest) -> int:
+    """Prove at least the request's own lookback plus one context window.
+
+    The pilot proves 20 minutes; a forward request declares its own window, and
+    the proven range must cover it or the anchor window would leave the proof.
+    """
+    declared = max(
+        getattr(request, "fit_window_minutes", 0) * 60_000,
+        getattr(request, "distribution_lookback_minutes", 0) * 60_000,
+        getattr(request, "observation_window_minutes", 0) * 60_000,
+        getattr(request, "lookback_minutes", 0) * 60_000,
+        getattr(request, "lookback_seconds", 0) * 1_000,
+    )
+    return max(PILOT_LOOKBACK_MS, declared) + FRAME_CONTEXT_MS
+
+
 def pilot_request_problem(request: ScopedRequest) -> tuple[NonOK, str, dict[str, Any]] | None:
     """Return the stable refusal for a valid request outside the approved pilot."""
     if request.scope != PILOT_SCOPE:
@@ -99,11 +144,17 @@ def pilot_request_problem(request: ScopedRequest) -> tuple[NonOK, str, dict[str,
         }
     if not isinstance(request, OFIRequest):
         allowed = DIAGNOSTIC_ARGUMENTS.get(request.operation)
+        if allowed is None and _flag("SCENARIO_FORWARD_ENABLED"):
+            allowed = FORWARD_ARGUMENTS.get(request.operation)
         if allowed is None:
             return "refused", "operation_not_enabled", {}
         for field, expected in allowed.items():
             if getattr(request, field) != expected:
-                code = {"interval_seconds": "unsupported_interval", "limit": "unsupported_limit"}
+                code = {
+                    "interval_seconds": "unsupported_interval",
+                    "limit": "unsupported_limit",
+                    "horizon": "unsupported_horizon",
+                }
                 return "refused", code.get(field, "unsupported_window"), {f"supported_{field}": expected}
         return None
     if request.horizon != PILOT_HORIZON:
@@ -433,7 +484,9 @@ class LiveScenarioEvaluator:
         except Exception as exc:  # noqa: BLE001 — sanitized startup failure
             raise RuntimeError("scenario Postgres reader is unavailable or unauthorized") from exc
 
-    async def _read_postgres(self) -> tuple[int, dict[str, Any], list[asyncpg.Record], bool]:
+    async def _read_postgres(
+        self, *, lookback_ms: int = PROOF_LOOKBACK_MS,
+    ) -> tuple[int, dict[str, Any], list[asyncpg.Record], bool]:
         from market_service.commands.scenario_reader_role import verify_reader_connection
 
         async with self.postgres.acquire() as conn:
@@ -443,7 +496,7 @@ class LiveScenarioEvaluator:
                     "SELECT CEIL(EXTRACT(EPOCH FROM now()) * 1000)::bigint"
                 ))
                 evidence = await _read_continuity_evidence_views(
-                    conn, self.scope, lookback_ms=PILOT_LOOKBACK_MS, end_ms=db_now_ms,
+                    conn, self.scope, lookback_ms=lookback_ms, end_ms=db_now_ms,
                 )
                 if not evidence["segments"]:
                     return db_now_ms, evidence, [], False
@@ -543,7 +596,9 @@ class LiveScenarioEvaluator:
             status, code, details = problem
             return input_problem(request, status, code, **details)
         try:
-            read_at_ms, evidence, pg_rows, pg_capped = await self._read_postgres()
+            read_at_ms, evidence, pg_rows, pg_capped = await self._read_postgres(
+                lookback_ms=_proof_lookback_ms(request),
+            )
         except Exception as exc:  # noqa: BLE001 — sanitized source error
             log.warning("scenario postgres source unavailable: %s", type(exc).__name__)
             return input_problem(request, "error", "source_unavailable", source="postgres")
@@ -594,18 +649,21 @@ class LiveScenarioEvaluator:
             return input_problem(
                 request, "insufficient", "source_capped", source="redis", max_rows=MAX_ROWS,
             )
-        proven_key = proof["proven_through_ms"], proof["watermark"]["committed_update_id"]
+        # The proof's watermark is a *frame* watermark (final_update_id and the
+        # frame exchange time) while tape rows carry *quote* keys, so the two
+        # are never compared as identities. The frozen window is bounded by the
+        # proven exchange time, and the anchor is the newest durable quote
+        # inside it — which is what the frame already reports.
+        proven_through_ms = int(proof["proven_through_ms"])
+        pg_events = _proven_rows(pg_events, proven_through_ms)
         durable_keys = {_event_key(row.event) for row in pg_events}
-        if proven_key not in durable_keys:
-            return input_problem(request, "refused", "live_continuity_unproved",
-                                 detail="durable_anchor_missing")
         committed_redis_rows = []
         for row in redis_rows:
             key = _event_key(row.event)
             if key in durable_keys:
                 committed_redis_rows.append(row)
-            elif start_ms <= key[0] and key <= proven_key:
-                return input_problem(request, "error", "tape_integrity_failed",
+            elif start_ms <= key[0] <= proven_through_ms:
+                return input_problem(request, "refused", "tape_integrity_failed",
                                      detail="redis_event_missing_from_proven_tape")
         frame_start_ms = start_ms - FRAME_CONTEXT_MS
         pg_slice = TapeSlice(
@@ -628,11 +686,20 @@ class LiveScenarioEvaluator:
             return _integrity_problem(request, exc)
         except (ValueError, ArithmeticError):
             return input_problem(request, "error", "tape_integrity_failed")
-        if frame.anchor is None or _event_key(frame.anchor) != proven_key:
-            return input_problem(request, "refused", "live_continuity_unproved",
-                                 detail="durable_anchor_mismatch")
+        anchor = frame.anchor
+        if anchor is None:
+            return input_problem(request, "insufficient", "empty_event_tape",
+                                 required_events=1, available_events=0)
+        window = _anchor_window(
+            anchor.current.exchange_ts_ms, start_ms, PILOT_LOOKBACK_MS,
+        )
+        if window is None:
+            return input_problem(
+                request, "refused", "live_continuity_unproved",
+                detail="anchor_lookback_outside_proven_window",
+            )
         attestation = LiveAttestation(
-            scope=self.scope, window_start_ms=start_ms, window_end_ms=proven_key[0],
+            scope=self.scope, window_start_ms=window[0], window_end_ms=window[1],
             read_at_ms=read_at_ms, continuity_policy=str(
                 proof.get("policy_version") or CONTINUITY_POLICY_VERSION
             ),
@@ -646,7 +713,7 @@ class LiveScenarioEvaluator:
                 "redis_capture": redis_summary,
                 "postgres_window": {
                     "rows": len(pg_rows), "proven_from_ms": start_ms,
-                    "proven_through_ms": proven_key[0],
+                    "proven_through_ms": proven_through_ms,
                 },
             })
             result = replace(result, coverage=coverage)
